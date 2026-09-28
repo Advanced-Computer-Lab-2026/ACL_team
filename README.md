@@ -7,12 +7,12 @@ MERN stack web platform for managing student advising and schedules at the GUC.
 ```
 ACL_team/
 ├── backend/              Express + MongoDB (Mongoose) API
-│   ├── config/db.js      Database connection
 │   ├── controllers/      Route handler logic
 │   ├── middleware/       Express middleware (auth, validation, ...)
 │   ├── models/           Mongoose schemas
 │   ├── routes/           Express routers (mounted in server.js)
-│   └── server.js         App entry point
+│   ├── seed.js           Fills the database with evaluation data (npm run seed)
+│   └── server.js         App entry point and database connection
 └── frontend/             React (Vite)
     └── src/
         ├── components/   Reusable UI components
