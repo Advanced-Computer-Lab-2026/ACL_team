@@ -5,13 +5,22 @@ import bcrypt from "bcryptjs";
 import User from "./models/User.js";
 import Course from "./models/Course.js";
 import AcademicRecord from "./models/AcademicRecord.js";
+import AcademicTerm from "./models/AcademicTerm.js";
+import CourseOffering from "./models/CourseOffering.js";
+import Slot from "./models/Slot.js";
+import ScheduleTemplate from "./models/ScheduleTemplate.js";
+import StudentSchedule from "./models/StudentSchedule.js";
+import WalletTransaction from "./models/WalletTransaction.js";
 
 /*
 |--------------------------------------------------------------------------
 | Seeds the database with the data required by the "Evaluation DB" sheet,
 | plus the extra data needed to demo Sprint 1 (normal students, advisor
-| assignments, academic history). Safe to run repeatedly: users and courses
-| are upserted, and seeded students' academic records are regenerated.
+| assignments, academic history, one term of schedules and a wallet).
+| Safe to run repeatedly: users, courses, the term, offerings, slots and
+| templates are upserted, seeded students' academic records are
+| regenerated, and student schedules and wallet history are only created
+| when missing so changes made through the app are kept.
 |--------------------------------------------------------------------------
 */
 
@@ -357,6 +366,119 @@ const electives = [
 
 /*
 |--------------------------------------------------------------------------
+| 5. CURRENT TERM SCHEDULES
+|--------------------------------------------------------------------------
+|
+| One term with published CS semester 5 offerings and two standard groups
+| that have the same courses on different days/times, so assigning a group,
+| viewing a weekly schedule and viewing swap destinations can be demoed.
+|
+*/
+
+const SCHEDULE_TERM = {
+  academicYear: "2026/2027",
+  season: "Winter",
+  termStart: new Date("2026-09-20"),
+  termEnd: new Date("2027-01-31"),
+  teachingStart: new Date("2026-10-04"),
+  teachingEnd: new Date("2027-01-14"),
+  advisingDeadline: new Date("2026-10-15"),
+  swapDeadline: new Date("2026-10-20")
+};
+
+const SEMESTER_5_CS_COURSES = [
+  "MATH 501",
+  "DMET 501",
+  "CSEN 501",
+  "CSEN 503",
+  "CSEN 605",
+  "CSEN 502"
+];
+
+const SLOT_CAPACITY = { Lecture: 120, Tutorial: 25, Lab: 20 };
+
+// Group 1's week: [course, type, day, start, end]
+const GROUP_1_WEEK = [
+  ["MATH 501", "Lecture", "Saturday", "08:15", "10:15"],
+  ["MATH 501", "Tutorial", "Saturday", "10:30", "12:30"],
+  ["DMET 501", "Lecture", "Sunday", "08:15", "10:15"],
+  ["DMET 501", "Tutorial", "Sunday", "10:30", "12:30"],
+  ["CSEN 501", "Lecture", "Monday", "08:15", "10:15"],
+  ["CSEN 501", "Tutorial", "Monday", "10:30", "12:30"],
+  ["CSEN 501", "Lab", "Monday", "13:00", "15:00"],
+  // Slot allows one lecture per group, so CSEN 502's 4 lecture hours are one meeting
+  ["CSEN 502", "Lecture", "Tuesday", "08:15", "12:15"],
+  ["CSEN 502", "Tutorial", "Tuesday", "13:00", "15:00"],
+  ["CSEN 503", "Lecture", "Wednesday", "08:15", "10:15"],
+  ["CSEN 503", "Tutorial", "Wednesday", "10:30", "12:30"],
+  ["CSEN 605", "Lecture", "Thursday", "08:15", "10:15"],
+  ["CSEN 605", "Tutorial", "Thursday", "10:30", "12:30"]
+];
+
+// Group 2 meets two hours later in different rooms, so the groups never share a room
+const GROUP_2_SHIFT_MINUTES = 120;
+
+const ROOMS = {
+  1: { Lecture: "H1", Tutorial: "C3.101", Lab: "C7.201" },
+  2: { Lecture: "H2", Tutorial: "C3.102", Lab: "C7.202" }
+};
+
+/*
+| Student schedules, created only when the student has none for the term.
+| Ziad Fathy (64-12356) is left unassigned so assigning a group can be demoed.
+|
+| group:      standard group whose template (normal) or slots (advising) are used
+| processedBy: email of the staff member who processed the schedule
+*/
+const STUDENT_SCHEDULES = [
+  {
+    studentId: "64-12355",
+    studentType: "normal",
+    group: 1,
+    courses: SEMESTER_5_CS_COURSES,
+    status: "Schedule Assigned",
+    processedBy: "coordinator@guc.edu.eg"
+  },
+  {
+    studentId: "64-12349",
+    studentType: "advising",
+    group: 2,
+    courses: SEMESTER_5_CS_COURSES,
+    status: "Processed",
+    processedBy: "dina.samir@guc.edu.eg"
+  },
+  {
+    // Incomplete draft: courses chosen, no slots yet, hidden from the student
+    studentId: "64-12350",
+    studentType: "advising",
+    group: null,
+    courses: ["MATH 501", "DMET 501", "CSEN 501", "CSEN 503", "CSEN 605"],
+    status: "Draft",
+    processedBy: null
+  }
+];
+
+// Ahmed Ali's wallet history, oldest first; created only if he has none
+const WALLET_HISTORY = {
+  studentId: "64-12345",
+  transactions: [
+    {
+      type: "credit",
+      amount: 2400,
+      description: "Refund of cancelled extra-hours payment",
+      createdAt: new Date("2026-09-10T10:00:00Z")
+    },
+    {
+      type: "debit",
+      amount: 800,
+      description: "Extra-hours payment from wallet",
+      createdAt: new Date("2026-09-25T10:00:00Z")
+    }
+  ]
+};
+
+/*
+|--------------------------------------------------------------------------
 | HELPERS
 |--------------------------------------------------------------------------
 */
@@ -403,6 +525,171 @@ function toCourseDocument(course) {
 
 function studentEmail(studentId) {
   return `${studentId.replace("-", "")}@student.guc.edu.eg`;
+}
+
+function shiftTime(time, minutes) {
+  const [hours, mins] = time.split(":").map(Number);
+  const total = hours * 60 + mins + minutes;
+  const pad = (value) => String(value).padStart(2, "0");
+
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+}
+
+function groupWeek(groupNumber) {
+  const shift = (groupNumber - 1) * GROUP_2_SHIFT_MINUTES;
+
+  return GROUP_1_WEEK.map(([code, type, day, start, end]) => ({
+    code,
+    type,
+    day,
+    startTime: shiftTime(start, shift),
+    endTime: shiftTime(end, shift),
+    room: ROOMS[groupNumber][type]
+  }));
+}
+
+async function seedCurrentTermSchedules(coursesByCode) {
+  const term = await AcademicTerm.findOneAndUpdate(
+    { academicYear: SCHEDULE_TERM.academicYear, season: SCHEDULE_TERM.season },
+    { $set: SCHEDULE_TERM },
+    { upsert: true, returnDocument: "after", runValidators: true }
+  );
+
+  // Offerings, eligible for every major whose curriculum has the course in semester 5
+  const offeringsByCode = new Map();
+
+  for (const code of SEMESTER_5_CS_COURSES) {
+    const course = coursesByCode.get(code);
+    const eligibleGroups = course.curriculum
+      .filter((entry) => entry.semester === 5)
+      .map((entry) => ({ major: entry.major, semester: entry.semester }));
+
+    offeringsByCode.set(
+      code,
+      await CourseOffering.findOneAndUpdate(
+        { course: course._id, term: term._id },
+        { $set: { eligibleGroups, published: true } },
+        { upsert: true, returnDocument: "after", runValidators: true }
+      )
+    );
+  }
+
+  // Slots and one published CS semester 5 template per group
+  const slotIdsByGroup = new Map();
+
+  for (const groupNumber of [1, 2]) {
+    const slotIds = [];
+
+    for (const meeting of groupWeek(groupNumber)) {
+      const offering = offeringsByCode.get(meeting.code);
+      const slot = await Slot.findOneAndUpdate(
+        { offering: offering._id, type: meeting.type, groupNumber },
+        {
+          $set: {
+            course: offering.course,
+            term: term._id,
+            day: meeting.day,
+            startTime: meeting.startTime,
+            endTime: meeting.endTime,
+            room: meeting.room,
+            maxCapacity: SLOT_CAPACITY[meeting.type]
+          }
+        },
+        { upsert: true, returnDocument: "after", runValidators: true }
+      );
+
+      slotIds.push(slot._id);
+    }
+
+    slotIdsByGroup.set(groupNumber, slotIds);
+  }
+
+  const templatesByGroup = new Map();
+
+  for (const [groupNumber, slotIds] of slotIdsByGroup) {
+    templatesByGroup.set(
+      groupNumber,
+      await ScheduleTemplate.findOneAndUpdate(
+        { term: term._id, major: "CS", semester: 5, groupNumber },
+        { $set: { slots: slotIds, published: true } },
+        { upsert: true, returnDocument: "after", runValidators: true }
+      )
+    );
+  }
+
+  // Student schedules: only inserted, so a group assigned through the app is kept
+  for (const schedule of STUDENT_SCHEDULES) {
+    const student = await User.findOne({ studentId: schedule.studentId });
+    const processedBy = schedule.processedBy
+      ? await User.findOne({ email: schedule.processedBy })
+      : null;
+
+    const fields = {
+      student: student._id,
+      term: term._id,
+      studentType: schedule.studentType,
+      courses: schedule.courses.map((code) => coursesByCode.get(code)._id),
+      slots: schedule.group ? slotIdsByGroup.get(schedule.group) : [],
+      status: schedule.status
+    };
+
+    if (schedule.studentType === "normal") {
+      fields.template = templatesByGroup.get(schedule.group)._id;
+    }
+
+    if (processedBy) {
+      fields.processedAt = SCHEDULE_TERM.termStart;
+      fields.processedBy = processedBy._id;
+    }
+
+    await StudentSchedule.updateOne(
+      { student: student._id, term: term._id },
+      { $setOnInsert: fields },
+      { upsert: true, runValidators: true }
+    );
+  }
+
+  // assignedCount always matches the schedules that hold each slot in the term
+  const counts = await StudentSchedule.aggregate([
+    { $match: { term: term._id } },
+    { $unwind: "$slots" },
+    { $group: { _id: "$slots", count: { $sum: 1 } } }
+  ]);
+  const countBySlot = new Map(counts.map((entry) => [String(entry._id), entry.count]));
+  const termSlots = await Slot.find({ term: term._id }, { _id: 1 });
+
+  await Slot.bulkWrite(
+    termSlots.map((slot) => ({
+      updateOne: {
+        filter: { _id: slot._id },
+        update: { $set: { assignedCount: countBySlot.get(String(slot._id)) || 0 } }
+      }
+    }))
+  );
+
+  return term;
+}
+
+async function seedWalletHistory() {
+  const student = await User.findOne({ studentId: WALLET_HISTORY.studentId });
+
+  if (await WalletTransaction.exists({ student: student._id })) {
+    return;
+  }
+
+  let balance = 0;
+  const transactions = WALLET_HISTORY.transactions.map((transaction) => {
+    balance += transaction.type === "credit" ? transaction.amount : -transaction.amount;
+
+    return { ...transaction, student: student._id, balanceAfter: balance };
+  });
+
+  await WalletTransaction.insertMany(transactions);
+  await User.updateOne(
+    { _id: student._id },
+    { $set: { walletBalance: balance } },
+    { runValidators: true }
+  );
 }
 
 // Walks back from the current term one regular semester at a time
@@ -711,6 +998,17 @@ async function seedDatabase() {
     console.log(`${records.length} academic records created`);
 
     /*
+    | Current term schedules and wallet history
+    */
+
+    const scheduleTerm = await seedCurrentTermSchedules(coursesByCode);
+    await seedWalletHistory();
+
+    console.log(
+      `${scheduleTerm.season} ${scheduleTerm.academicYear} term, offerings, slots, templates and schedules created/updated`
+    );
+
+    /*
     | Summary
     */
 
@@ -726,6 +1024,12 @@ async function seedDatabase() {
     console.log("Total courses:", await Course.countDocuments());
     console.log("Electives:", await Course.countDocuments({ courseType: "elective" }));
     console.log("Academic records:", await AcademicRecord.countDocuments());
+    console.log("Academic terms:", await AcademicTerm.countDocuments());
+    console.log("Course offerings:", await CourseOffering.countDocuments());
+    console.log("Slots:", await Slot.countDocuments());
+    console.log("Schedule templates:", await ScheduleTemplate.countDocuments());
+    console.log("Student schedules:", await StudentSchedule.countDocuments());
+    console.log("Wallet transactions:", await WalletTransaction.countDocuments());
     console.log("");
     console.log("Seeded GPA vs GPA from generated grades:");
 
