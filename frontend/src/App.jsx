@@ -6,6 +6,7 @@ import {
 } from "react-router-dom";
 
 import Sidebar from "./components/Sidebar";
+import RegisteredCourses from "./pages/RegisteredCourses";
 
 function Schedule() {
   return (
@@ -212,10 +213,7 @@ function App() {
           <Routes>
             <Route path="/" element={<Schedule />} />
 
-            <Route
-              path="/courses"
-              element={<Placeholder title="Registered Courses" />}
-            />
+            <Route path="/courses" element={<RegisteredCourses />} />
 
             <Route
               path="/offerings"
