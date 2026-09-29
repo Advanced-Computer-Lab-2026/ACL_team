@@ -3,6 +3,8 @@ import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
 
+import scheduleRoutes from "./routes/scheduleRoutes.js";
+
 const app = express();
 
 app.use(cors());
@@ -23,6 +25,7 @@ app.get("/api/health", (req, res) => {
 // Feature routes go here, e.g.:
 // import courseRoutes from "./routes/courseRoutes.js";
 // app.use("/api/courses", courseRoutes);
+app.use("/api/schedules", scheduleRoutes);
 
 const PORT = process.env.PORT || 5000;
 
