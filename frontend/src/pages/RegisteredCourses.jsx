@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { getMyRegisteredCourses } from '../services/registeredCoursesService.js'
 
 function RegisteredCourses() {
@@ -86,8 +87,12 @@ function RegisteredCourses() {
               <tbody>
                 {courses.courses.map((course) => (
                   <tr key={course.id}>
-                    <td>{course.code}</td>
-                    <td>{course.name}</td>
+                    <td>
+                      <Link to={`/courses/${course.id}`}>{course.code}</Link>
+                    </td>
+                    <td>
+                      <Link to={`/courses/${course.id}`}>{course.name}</Link>
+                    </td>
                     <td>{course.creditHours}</td>
                   </tr>
                 ))}

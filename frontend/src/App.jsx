@@ -8,6 +8,7 @@ import {
 import Sidebar from "./components/Sidebar";
 import Schedule from "./pages/Schedule";
 import RegisteredCourses from "./pages/RegisteredCourses";
+import CourseSlotDetails from "./pages/CourseSlotDetails";
 
 function Placeholder({ title }) {
   return (
@@ -55,6 +56,11 @@ function App() {
             <Route
               path="/students/:studentId/schedule"
               element={<Schedule />}
+            />
+
+            <Route
+              path="/courses/:courseId"
+              element={<CourseSlotDetails />}
             />
 
             <Route path="/courses" element={<RegisteredCourses />} />
