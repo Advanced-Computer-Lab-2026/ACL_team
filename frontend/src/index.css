@@ -999,6 +999,69 @@ input {
   border-color: transparent;
 }
 
+/* ---------- Eligible swap groups ---------- */
+
+.swap-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.swap-group {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.swap-group.is-open {
+  border-color: var(--blue);
+}
+
+.swap-group-toggle {
+  width: 100%;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  padding: 16px 18px;
+
+  border: 0;
+  background: transparent;
+  color: inherit;
+
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.swap-group-toggle strong {
+  display: block;
+  font-size: 16px;
+}
+
+.swap-group-meta {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.swap-chevron {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.swap-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.swap-group-body {
+  padding: 0 18px 18px;
+}
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 850px) {
