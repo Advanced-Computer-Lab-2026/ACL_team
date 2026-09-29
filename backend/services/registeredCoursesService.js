@@ -2,6 +2,8 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import StudentSchedule, {
   NORMAL_STUDENT_STATUSES,
 } from "../models/StudentSchedule.js";
+// Populate on courses needs Course registered. This service does not query it.
+import "../models/Course.js";
 
 // Advising students can see their courses once the schedule is ready for
 // review, and they keep seeing them through processing. Drafts and reopened
