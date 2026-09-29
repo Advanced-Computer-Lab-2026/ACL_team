@@ -130,3 +130,67 @@ export const createCourseOffering = async (req, res) => {
     });
   }
 };
+export const getCourseOfferingsByTerm = async (req, res) => {
+  try {
+    const { term } = req.query;
+
+    if (!term) {
+      return res.status(400).json({
+        message: "term is required",
+      });
+    }
+
+    const offerings = await CourseOffering.find({ term })
+      .populate("course")
+      .populate("term");
+
+    return res.status(200).json({
+      term,
+      count: offerings.length,
+      offerings,
+    });
+  } catch (error) {
+    console.error("Get course offerings error:", error);
+
+    return res.status(500).json({
+      message: "Failed to retrieve course offerings",
+      error: error.message,
+    });
+  }};
+
+export const getCourseOfferingById = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const offering = await CourseOffering.findById(id)
+      .populate("course")
+      .populate("term");
+
+    if (!offering) {
+      return res.status(404).json({
+        message: "Course offering not found",
+      });
+    }
+
+    const slots = await Slot.find({
+      offering: offering._id,
+    }).sort({
+      type: 1,
+      groupNumber: 1,
+      day: 1,
+      startTime: 1,
+    });
+
+    return res.status(200).json({
+      offering,
+      slots,
+    });
+  } catch (error) {
+    console.error("Get course offering error:", error);
+
+    return res.status(500).json({
+      message: "Failed to retrieve course offering",
+      error: error.message,
+    });
+  }
+};
