@@ -3,6 +3,7 @@ import {
   CalendarDays,
   BookOpen,
   ArrowLeftRight,
+  Users,
   Search,
   GraduationCap,
   FileText,
@@ -13,6 +14,7 @@ import {
 function Sidebar({ theme, toggleTheme }) {
   const links = [
     { to: "/", label: "Schedule", icon: CalendarDays },
+    { to: "/assign-group", label: "Assign group", icon: Users },
     { to: "/swap-groups", label: "Swap groups", icon: ArrowLeftRight },
     { to: "/courses", label: "Registered Courses", icon: BookOpen },
     { to: "/offerings", label: "Offerings", icon: Search },

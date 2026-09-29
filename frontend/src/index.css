@@ -836,6 +836,11 @@ input {
   background: var(--surface-hover);
 }
 
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* ---------- Registered courses ---------- */
 
 .courses-heading {
@@ -997,6 +1002,78 @@ input {
   color: var(--red);
   background: var(--red-soft);
   border-color: transparent;
+}
+
+/* ---------- Assign standard group ---------- */
+
+.assign-lookup {
+  margin-bottom: 22px;
+}
+
+.assign-result:not(:empty) {
+  margin-bottom: 22px;
+}
+
+.assign-panel {
+  margin-top: 0;
+}
+
+.assign-feedback {
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border-radius: 13px;
+  font-size: 14px;
+}
+
+.assign-feedback.success {
+  background: var(--green-soft);
+}
+
+.assign-feedback.error {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.group-choices {
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.group-choices legend {
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.group-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 14px 16px;
+
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.group-choice.is-selected {
+  border-color: var(--blue);
+}
+
+.group-choice-text strong {
+  display: block;
+  font-size: 15px;
+}
+
+.group-choice-text span {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 /* ---------- Eligible swap groups ---------- */

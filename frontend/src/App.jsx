@@ -10,6 +10,7 @@ import Schedule from "./pages/Schedule";
 import RegisteredCourses from "./pages/RegisteredCourses";
 import CourseSlotDetails from "./pages/CourseSlotDetails";
 import EligibleSwapGroups from "./pages/EligibleSwapGroups";
+import AssignStandardGroup from "./pages/AssignStandardGroup";
 
 function Placeholder({ title }) {
   return (
@@ -67,6 +68,8 @@ function App() {
             <Route path="/courses" element={<RegisteredCourses />} />
 
             <Route path="/swap-groups" element={<EligibleSwapGroups />} />
+
+            <Route path="/assign-group" element={<AssignStandardGroup />} />
 
             <Route
               path="/offerings"
