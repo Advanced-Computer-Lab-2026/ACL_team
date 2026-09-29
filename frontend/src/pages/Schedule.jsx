@@ -1,0 +1,245 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
+
+import Timetable from "../components/Timetable";
+import ScheduleState from "../components/ScheduleState";
+import { getMySchedule, getStudentSchedule } from "../services/scheduleService";
+
+const STUDENT_ID_PATTERN = /^\d{2}-\d{4,5}$/;
+
+const ERROR_STATES = {
+  UNAUTHENTICATED: { tone: "locked", title: "You're not signed in" },
+  FORBIDDEN: { tone: "locked", title: "No access to this schedule" },
+  STUDENT_NOT_FOUND: { tone: "empty", title: "Student not found" },
+  INVALID_STUDENT_ID: { tone: "error", title: "Invalid student ID" },
+  NO_CURRENT_TERM: { tone: "empty", title: "No term in progress" },
+  NO_SCHEDULE: { tone: "empty", title: "No schedule yet" },
+  SCHEDULE_NOT_READY: { tone: "info", title: "Schedule not available yet" },
+  SERVER_ERROR: { tone: "error", title: "Couldn't load the schedule", retry: true },
+  NETWORK_ERROR: { tone: "error", title: "Couldn't reach the server", retry: true },
+};
+
+function useSchedule(studentId) {
+  const [result, setResult] = useState({ key: null, data: null, error: null });
+  const [attempt, setAttempt] = useState(0);
+  const requestKey = `${studentId ?? "me"}#${attempt}`;
+
+  useEffect(() => {
+    let ignore = false;
+    const load = studentId ? getStudentSchedule(studentId) : getMySchedule();
+
+    load
+      .then((data) => !ignore && setResult({ key: requestKey, data, error: null }))
+      .catch((error) => !ignore && setResult({ key: requestKey, data: null, error }));
+
+    return () => {
+      ignore = true;
+    };
+  }, [studentId, requestKey]);
+
+  const isCurrent = result.key === requestKey;
+
+  return {
+    loading: !isCurrent,
+    data: isCurrent ? result.data : null,
+    error: isCurrent ? result.error : null,
+    retry: () => setAttempt((count) => count + 1),
+  };
+}
+
+function StudentLookup({ message }) {
+  const navigate = useNavigate();
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    const studentId = value.trim();
+
+    if (!STUDENT_ID_PATTERN.test(studentId)) {
+      setError("Enter a student ID like 64-12345.");
+      return;
+    }
+
+    navigate(`/students/${studentId}/schedule`);
+  }
+
+  return (
+    <section className="schedule-section lookup-card">
+      <div className="section-heading">
+        <h2>View a student's schedule</h2>
+        <p>{message}</p>
+      </div>
+
+      <form className="lookup-form" onSubmit={handleSubmit} noValidate>
+        <label htmlFor="student-id">Student ID</label>
+
+        <div className="lookup-row">
+          <input
+            id="student-id"
+            type="text"
+            inputMode="numeric"
+            placeholder="64-12345"
+            value={value}
+            onChange={(event) => {
+              setValue(event.target.value);
+              setError("");
+            }}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "student-id-error" : undefined}
+          />
+          <button type="submit" className="button primary">
+            View schedule
+          </button>
+        </div>
+
+        {error && (
+          <p id="student-id-error" className="field-error">
+            {error}
+          </p>
+        )}
+      </form>
+    </section>
+  );
+}
+
+function ScheduleSummary({ data }) {
+  const items = [
+    { label: "Student", value: `${data.student.fullName} · ${data.student.studentId}` },
+    {
+      label: "Program",
+      value: `${data.student.major ?? "—"} · Semester ${data.student.currentSemester ?? "—"}`,
+    },
+    data.groupNumber !== null && { label: "Group", value: `Group ${data.groupNumber}` },
+    {
+      label: "Days off",
+      value:
+        data.meetings.length === 0
+          ? "—"
+          : data.daysOff.length > 0
+            ? data.daysOff.join(", ")
+            : "None",
+    },
+  ].filter(Boolean);
+
+  return (
+    <dl className="schedule-summary">
+      {items.map((item) => (
+        <div key={item.label}>
+          <dt>{item.label}</dt>
+          <dd>{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Schedule() {
+  const { studentId } = useParams();
+  const { loading, data, error, retry } = useSchedule(studentId);
+  const isStaffView = Boolean(studentId);
+  const isLookup = error?.code === "NOT_A_STUDENT";
+
+  let description = "Your current weekly timetable";
+  if (isStaffView) {
+    description = `Current weekly schedule of student ${studentId}`;
+  } else if (isLookup) {
+    description = "Open a student's current weekly schedule";
+  }
+
+  let body;
+
+  if (loading) {
+    body = <ScheduleState tone="loading" title="Loading schedule…" />;
+  } else if (isLookup) {
+    body = <StudentLookup message={error.message} />;
+  } else if (error) {
+    const state = ERROR_STATES[error.code] ?? ERROR_STATES.SERVER_ERROR;
+    const showDevHint = error.code === "UNAUTHENTICATED" && import.meta.env.DEV;
+
+    body = (
+      <ScheduleState
+        tone={state.tone}
+        title={state.title}
+        message={error.message}
+        action={state.retry ? { label: "Try again", onClick: retry } : undefined}
+      >
+        {showDevHint && (
+          <p className="dev-hint">
+            Development: set <code>DEV_USER_EMAIL</code> in <code>backend/.env</code> to a
+            seeded account and restart the backend.
+          </p>
+        )}
+      </ScheduleState>
+    );
+  } else {
+    body = (
+      <>
+        <ScheduleSummary data={data} />
+
+        {data.unscheduledCourses.length > 0 && (
+          <div className="unscheduled-courses" role="note">
+            <strong>Courses without assigned slots</strong>
+            <ul>
+              {data.unscheduledCourses.map((course) => (
+                <li key={course.code}>
+                  <span>{course.code}</span> {course.name}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <section className="schedule-section">
+          <div className="section-heading">
+            <h2>Weekly Timetable</h2>
+            <p>
+              Saturday – Thursday · {data.meetings.length}{" "}
+              {data.meetings.length === 1 ? "class" : "classes"} per week
+            </p>
+          </div>
+
+          {data.meetings.length > 0 ? (
+            <Timetable meetings={data.meetings} days={data.days} daysOff={data.daysOff} />
+          ) : (
+            <ScheduleState
+              tone="empty"
+              title="No slots assigned yet"
+              message="Lecture, tutorial and lab slots will appear here once they are assigned."
+            />
+          )}
+        </section>
+      </>
+    );
+  }
+
+  return (
+    <div>
+      {isStaffView && (
+        <Link to="/" className="back-link">
+          <ArrowLeft size={16} aria-hidden="true" />
+          Look up another student
+        </Link>
+      )}
+
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">{data ? data.term.label.toUpperCase() : "WEEKLY SCHEDULE"}</p>
+          <h1>{isStaffView && data ? `${data.student.fullName}'s schedule` : "Schedule"}</h1>
+          <p className="page-description">{description}</p>
+        </div>
+
+        {data && (
+          <div className="schedule-badges">
+            <span className="status-badge">{data.status}</span>
+          </div>
+        )}
+      </div>
+
+      {body}
+    </div>
+  );
+}
+
+export default Schedule;
