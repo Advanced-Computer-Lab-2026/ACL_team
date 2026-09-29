@@ -565,6 +565,64 @@ input {
   margin-top: 0;
 }
 
+/* ---------- Course slot details ---------- */
+
+.slot-components {
+  display: grid;
+  gap: 16px;
+}
+
+.slot-card {
+  padding: 22px 24px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.slot-card h2 {
+  margin: 0 0 14px;
+  font-size: 18px;
+}
+
+.slot-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.slot-list li {
+  display: grid;
+  grid-template-columns: 110px 140px 150px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  font-size: 14px;
+}
+
+.slot-message,
+.slot-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.slot-message {
+  padding: 22px 24px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.slot-error {
+  color: var(--red);
+  background: var(--red-soft);
+  border-color: transparent;
+}
+
 /* ---------- Responsive ---------- */
 
 @media (max-width: 850px) {
@@ -584,5 +642,9 @@ input {
 
   .sidebar-bottom {
     margin-top: 25px;
+  }
+
+  .slot-list li {
+    grid-template-columns: 1fr 1fr;
   }
 }
