@@ -1,0 +1,34 @@
+import mongoose from "mongoose";
+
+// One movement in a student's wallet. The current balance is
+// User.walletBalance; these rows are its history.
+const walletTransactionSchema = new mongoose.Schema(
+  {
+    student: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    // credit = money in (refunds), debit = money out (payments)
+    type: { type: String, required: true, enum: ["credit", "debit"] },
+    // Always positive; the type gives the direction. In EGP.
+    amount: { type: Number, required: true, min: 0.01 },
+    description: { type: String, required: true, trim: true },
+    // The wallet balance right after this transaction
+    balanceAfter: { type: Number, required: true, min: 0 },
+    // The request or payment this transaction belongs to (Sprint 2 models)
+    relatedType: { type: String },
+    relatedId: { type: mongoose.Schema.Types.ObjectId },
+  },
+  { timestamps: true }
+);
+
+// Loading a student's history, newest first
+walletTransactionSchema.index({ student: 1, createdAt: -1 });
+
+const WalletTransaction = mongoose.model(
+  "WalletTransaction",
+  walletTransactionSchema
+);
+
+export default WalletTransaction;

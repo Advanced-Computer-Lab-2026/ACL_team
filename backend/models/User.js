@@ -18,6 +18,14 @@ const userSchema = new mongoose.Schema(
     },
     active: { type: Boolean, default: true },
 
+    // Password reset: the one-time password is stored hashed, like the password
+    passwordResetOtp: { type: String },
+    passwordResetOtpExpires: { type: Date },
+
+    // Advisor-only: whether the Coordinator has added them to the advising
+    // system. Removing sets this to false instead of deleting the account.
+    inAdvisingSystem: { type: Boolean, default: false },
+
     // Student-only fields
     studentType: { type: String, enum: ["normal", "advising"] },
     studentId: { type: String, unique: true, sparse: true },
@@ -46,6 +54,19 @@ const userSchema = new mongoose.Schema(
       ],
     },
     assignedAdvisor: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    // Every assignment and reassignment is kept; the current one has no unassignedAt
+    advisorHistory: [
+      {
+        _id: false,
+        advisor: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        assignedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        assignedAt: { type: Date, default: Date.now },
+        unassignedAt: { type: Date },
+      },
+    ],
+
+    // Student-only: wallet used for extra-hours payments and refunds
+    walletBalance: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true }
 );

@@ -1,0 +1,72 @@
+import mongoose from "mongoose";
+
+export const NORMAL_STUDENT_STATUSES = [
+  "Schedule Assigned",
+  "Swap Request Open",
+  "Swap Completed",
+  "Swap Withdrawn",
+  "Swap Expired",
+];
+
+export const ADVISING_STUDENT_STATUSES = [
+  "Not Started",
+  "Draft",
+  "Ready for Student Review",
+  "Change Request Pending",
+  "Pending Approval",
+  "Awaiting Payment Choice",
+  "Deferred to Next Installment",
+  "Ready to Process",
+  "Processed",
+  "Reopened",
+];
+
+// A student's schedule for one term. The status is set by the system as
+// workflow actions complete; there is no manual status edit.
+const studentScheduleSchema = new mongoose.Schema(
+  {
+    student: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    term: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "AcademicTerm",
+      required: true,
+    },
+    studentType: {
+      type: String,
+      required: true,
+      enum: ["normal", "advising"],
+    },
+    // Normal students only: the standard group the schedule comes from
+    template: { type: mongoose.Schema.Types.ObjectId, ref: "ScheduleTemplate" },
+    // Chosen courses. Kept separate from slots because advising schedules
+    // select courses first and assign their slots afterwards.
+    courses: [{ type: mongoose.Schema.Types.ObjectId, ref: "Course" }],
+    slots: [{ type: mongoose.Schema.Types.ObjectId, ref: "Slot" }],
+    status: {
+      type: String,
+      required: true,
+      enum: [...NORMAL_STUDENT_STATUSES, ...ADVISING_STUDENT_STATUSES],
+    },
+    // What the schedule is waiting on, e.g. "Pending slot-change request"
+    blockingStep: { type: String },
+    // Increases every time the schedule is reopened
+    version: { type: Number, default: 1, min: 1 },
+    processedAt: { type: Date },
+    processedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+  },
+  { timestamps: true }
+);
+
+// One schedule per student per term
+studentScheduleSchema.index({ student: 1, term: 1 }, { unique: true });
+
+const StudentSchedule = mongoose.model(
+  "StudentSchedule",
+  studentScheduleSchema
+);
+
+export default StudentSchedule;
