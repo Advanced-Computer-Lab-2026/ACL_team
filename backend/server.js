@@ -2,17 +2,25 @@ import "dotenv/config";
 import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
+import courseOfferingRoutes from "./routes/courseOfferingRoutes.js";
 import assignStandardGroupRoutes from "./routes/assignStandardGroupRoutes.js";
 import eligibleSwapGroupsRoutes from "./routes/eligibleSwapGroupsRoutes.js";
 import registeredCoursesRoutes from "./routes/registeredCoursesRoutes.js";
 import scheduleRoutes from "./routes/scheduleRoutes.js";
 import courseSlotRoutes from "./routes/courseSlotRoutes.js";
-
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
+
+app.use("/api/course-offerings", courseOfferingRoutes);
+
+app.use("/api/schedules", scheduleRoutes);
+app.use("/api/schedules", assignStandardGroupRoutes);
+app.use("/api/me/registered-courses", registeredCoursesRoutes);
+app.use("/api/me/eligible-swap-groups", eligibleSwapGroupsRoutes);
+app.use("/api/registered-courses", courseSlotRoutes);
 app.get("/", (req, res) => {
   res.json({
     message: "University Schedule Management System API is running"
@@ -25,15 +33,10 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+
 // Feature routes go here, e.g.:
 // import courseRoutes from "./routes/courseRoutes.js";
 // app.use("/api/courses", courseRoutes);
-app.use("/api/schedules", scheduleRoutes);
-app.use("/api/schedules", assignStandardGroupRoutes);
-app.use("/api/me/registered-courses", registeredCoursesRoutes);
-app.use("/api/me/eligible-swap-groups", eligibleSwapGroupsRoutes);
-
-app.use("/api/registered-courses", courseSlotRoutes);
 
 const PORT = process.env.PORT || 5000;
 
