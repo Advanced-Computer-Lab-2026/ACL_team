@@ -612,7 +612,8 @@ async function seedDatabase() {
             email: advisor.email,
             password: hashedPassword,
             role: "advisor",
-            active: true
+            active: true,
+            inAdvisingSystem: true
           }
         )
       );
