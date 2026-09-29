@@ -2,6 +2,9 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import Slot from "../models/Slot.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
+// Populate needs these registered. This service does not query them directly.
+import "../models/ScheduleTemplate.js";
+import "../models/Course.js";
 
 // Saturday to Thursday, in the order defined by the Slot model
 export const WEEK_DAYS = Slot.schema.path("day").enumValues;
