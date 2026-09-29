@@ -1,0 +1,36 @@
+---
+description: Git workflow for feature branches, commits, and pushes
+alwaysApply: true
+---
+
+# Git workflow
+
+- Never implement features on `main`. Never push directly to `main`.
+- Before modifying code, check the current branch (`git status` / `git branch --show-current`).
+- Each independent feature gets its own branch named `feat/<feature-name>`.
+- Before creating a feature branch, update the local base (`git checkout main` then `git pull origin main`).
+- Commit only changes related to that feature.
+- Push only the feature branch to `origin` (`git push -u origin feat/<feature-name>`).
+- Never merge into `main` automatically. Never delete branches automatically. Never force-push.
+- If there are uncommitted changes before switching branches, stop and tell the user.
+- Before any destructive Git command, ask for confirmation.
+
+```bash
+# ❌ BAD — work and push on main
+git checkout main
+# edit files, commit, git push origin main
+
+# ✅ GOOD
+git checkout main && git pull origin main
+git checkout -b feat/add-course-search
+# edit and commit only this feature
+git push -u origin feat/add-course-search
+```
+
+After implementing a feature, report:
+
+1. Files changed
+2. Tests or checks performed
+3. Commit created
+4. Branch pushed
+5. Anything still dependent on teammates' work
