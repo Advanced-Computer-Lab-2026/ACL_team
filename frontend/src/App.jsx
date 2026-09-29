@@ -7,6 +7,7 @@ import {
 
 import Sidebar from "./components/Sidebar";
 import Schedule from "./pages/Schedule";
+import RegisteredCourses from "./pages/RegisteredCourses";
 
 function Placeholder({ title }) {
   return (
@@ -56,10 +57,7 @@ function App() {
               element={<Schedule />}
             />
 
-            <Route
-              path="/courses"
-              element={<Placeholder title="Registered Courses" />}
-            />
+            <Route path="/courses" element={<RegisteredCourses />} />
 
             <Route
               path="/offerings"

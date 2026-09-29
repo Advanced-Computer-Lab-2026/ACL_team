@@ -836,6 +836,96 @@ input {
   background: var(--surface-hover);
 }
 
+/* ---------- Registered courses ---------- */
+
+.courses-heading {
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.courses-total {
+  min-width: 180px;
+  padding: 14px 16px;
+
+  border: 1px solid var(--border);
+  border-radius: 12px;
+
+  background: var(--surface);
+  text-align: right;
+}
+
+.courses-total span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.courses-total strong {
+  display: block;
+  margin-top: 4px;
+
+  font-size: 28px;
+  letter-spacing: -0.04em;
+}
+
+.courses-panel {
+  padding: 22px;
+
+  border: 1px solid var(--border);
+  border-radius: 18px;
+
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.courses-message {
+  margin: 0;
+  color: var(--muted);
+}
+
+.courses-error {
+  color: var(--red);
+}
+
+.courses-table-wrap {
+  overflow-x: auto;
+}
+
+.courses-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.courses-table th,
+.courses-table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--border);
+
+  text-align: left;
+  font-size: 14px;
+}
+
+.courses-table th {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.courses-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.courses-table td:first-child {
+  white-space: nowrap;
+}
+
+.courses-table th:last-child,
+.courses-table td:last-child {
+  text-align: right;
+}
+
 /* ---------- Placeholder pages ---------- */
 
 .placeholder-card {
