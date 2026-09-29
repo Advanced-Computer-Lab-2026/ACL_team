@@ -2,12 +2,14 @@ import "dotenv/config";
 import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
-
+import courseOfferingRoutes from "./routes/courseOfferingRoutes.js";
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
+
+app.use("/api/course-offerings", courseOfferingRoutes);
 app.get("/", (req, res) => {
   res.json({
     message: "University Schedule Management System API is running"
