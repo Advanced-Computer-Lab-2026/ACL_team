@@ -8,6 +8,7 @@ import {
 import Sidebar from "./components/Sidebar";
 import Schedule from "./pages/Schedule";
 import RegisteredCourses from "./pages/RegisteredCourses";
+import Wallet from "./pages/Wallet";
 import CourseSlotDetails from "./pages/CourseSlotDetails";
 import EligibleSwapGroups from "./pages/EligibleSwapGroups";
 import AssignStandardGroup from "./pages/AssignStandardGroup";
@@ -68,6 +69,8 @@ function App() {
             />
 
             <Route path="/courses" element={<RegisteredCourses />} />
+
+            <Route path="/wallet" element={<Wallet />} />
 
             <Route path="/swap-groups" element={<EligibleSwapGroups />} />
 
