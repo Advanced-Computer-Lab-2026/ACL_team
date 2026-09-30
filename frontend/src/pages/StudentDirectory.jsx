@@ -1,0 +1,402 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+
+import { getStudents } from "../services/studentManagementService.js";
+
+function StudentDirectory() {
+  const navigate = useNavigate();
+
+  const [students, setStudents] = useState([]);
+  const [total, setTotal] = useState(0);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [filters, setFilters] = useState({
+    q: "",
+    studentType: "",
+    advisorId: "",
+    major: "",
+    currentSemester: "",
+    academicStanding: "",
+    workflowStatus: "",
+    blockingStep: "",
+    accountStatus: "",
+  });
+
+  const [advisors, setAdvisors] = useState([]);
+
+  async function loadStudents() {
+    try {
+      setLoading(true);
+      setError("");
+
+      const data = await getStudents(filters);
+
+      setStudents(data.students || []);
+      setTotal(data.total || 0);
+
+      const uniqueAdvisors = (data.students || [])
+        .filter((student) => student.assignedAdvisor)
+        .map((student) => student.assignedAdvisor)
+        .filter(
+          (advisor, index, array) =>
+            array.findIndex((item) => item.id === advisor.id) === index
+        );
+
+      setAdvisors(uniqueAdvisors);
+    } catch (err) {
+      setError(err.message || "Failed to load students.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadStudents();
+  }, []);
+
+  function handleFilterChange(event) {
+    const { name, value } = event.target;
+
+    setFilters((current) => ({
+      ...current,
+      [name]: value,
+    }));
+  }
+
+  function handleSearch(event) {
+    event.preventDefault();
+    loadStudents();
+  }
+
+  function clearFilters() {
+    const emptyFilters = {
+      q: "",
+      studentType: "",
+      advisorId: "",
+      major: "",
+      currentSemester: "",
+      academicStanding: "",
+      workflowStatus: "",
+      blockingStep: "",
+      accountStatus: "",
+    };
+
+    setFilters(emptyFilters);
+
+    setTimeout(() => {
+      getStudents(emptyFilters)
+        .then((data) => {
+          setStudents(data.students || []);
+          setTotal(data.total || 0);
+        })
+        .catch((err) => {
+          setError(err.message || "Failed to load students.");
+        });
+    }, 0);
+  }
+
+  function getStatusClass(status) {
+    if (!status) {
+      return "";
+    }
+
+    return status
+      .toLowerCase()
+      .replace(/\s+/g, "-")
+      .replace(/_/g, "-");
+  }
+
+  return (
+    <div className="student-directory-page">
+      <div className="student-directory-header">
+        <div>
+          <h1>Student Management</h1>
+          <p>
+            View, search, and filter all normal and advising students.
+          </p>
+        </div>
+
+        <div className="student-directory-count">
+          {total} student{total !== 1 ? "s" : ""}
+        </div>
+      </div>
+
+      <form
+        className="student-directory-filters"
+        onSubmit={handleSearch}
+      >
+        <div className="search-row">
+          <input
+            type="text"
+            name="q"
+            value={filters.q}
+            onChange={handleFilterChange}
+            placeholder="Search by student ID, name, or GUC email..."
+          />
+
+          <button type="submit">
+            Search
+          </button>
+
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="secondary-button"
+          >
+            Clear Filters
+          </button>
+        </div>
+
+        <div className="filter-grid">
+          <select
+            name="studentType"
+            value={filters.studentType}
+            onChange={handleFilterChange}
+          >
+            <option value="">All Student Types</option>
+            <option value="normal">Normal</option>
+            <option value="advising">Advising</option>
+          </select>
+
+          <select
+            name="advisorId"
+            value={filters.advisorId}
+            onChange={handleFilterChange}
+          >
+            <option value="">All Advisors</option>
+            <option value="unassigned">No Advisor</option>
+
+            {advisors.map((advisor) => (
+              <option key={advisor.id} value={advisor.id}>
+                {advisor.fullName}
+              </option>
+            ))}
+          </select>
+
+          <select
+            name="major"
+            value={filters.major}
+            onChange={handleFilterChange}
+          >
+            <option value="">All Majors</option>
+            <option value="Computer Science">
+              Computer Science
+            </option>
+            <option value="Computer Engineering">
+              Computer Engineering
+            </option>
+            <option value="Electronics Engineering">
+              Electronics Engineering
+            </option>
+            <option value="Communications Engineering">
+              Communications Engineering
+            </option>
+          </select>
+
+          <select
+            name="currentSemester"
+            value={filters.currentSemester}
+            onChange={handleFilterChange}
+          >
+            <option value="">All Semesters</option>
+
+            {Array.from({ length: 10 }, (_, index) => (
+              <option key={index + 1} value={index + 1}>
+                Semester {index + 1}
+              </option>
+            ))}
+          </select>
+
+          <select
+            name="academicStanding"
+            value={filters.academicStanding}
+            onChange={handleFilterChange}
+          >
+            <option value="">All Academic Standing</option>
+            <option value="Good">Good</option>
+            <option value="Probation">Probation</option>
+            <option value="Dismissed">Dismissed</option>
+          </select>
+
+          <select
+            name="workflowStatus"
+            value={filters.workflowStatus}
+            onChange={handleFilterChange}
+          >
+            <option value="">All Workflow Statuses</option>
+            <option value="Not Started">Not Started</option>
+            <option value="Not Assigned">Not Assigned</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Completed">Completed</option>
+            <option value="Blocked">Blocked</option>
+          </select>
+
+          <select
+            name="blockingStep"
+            value={filters.blockingStep}
+            onChange={handleFilterChange}
+          >
+            <option value="">All Blocking Steps</option>
+            <option value="Course Selection">
+              Course Selection
+            </option>
+            <option value="Advisor Assignment">
+              Advisor Assignment
+            </option>
+            <option value="Registration">
+              Registration
+            </option>
+            <option value="Payment">Payment</option>
+          </select>
+
+          <select
+            name="accountStatus"
+            value={filters.accountStatus}
+            onChange={handleFilterChange}
+          >
+            <option value="">All Account Statuses</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+      </form>
+
+      {error && (
+        <div className="student-directory-error">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="student-directory-loading">
+          Loading students...
+        </div>
+      ) : students.length === 0 ? (
+        <div className="student-directory-empty">
+          No students match the selected filters.
+        </div>
+      ) : (
+        <div className="student-table-container">
+          <table className="student-table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Student ID</th>
+                <th>Type</th>
+                <th>Major</th>
+                <th>Semester</th>
+                <th>Advisor</th>
+                <th>Workflow</th>
+                <th>Blocking Step</th>
+                <th>Last Update</th>
+                <th>Account</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {students.map((student) => (
+                <tr key={student.id}>
+                  <td>
+                    <div className="student-name">
+                      {student.fullName}
+                    </div>
+
+                    <div className="student-email">
+                      {student.email}
+                    </div>
+                  </td>
+
+                  <td>{student.studentId}</td>
+
+                  <td>
+                    <span
+                      className={`status-badge ${getStatusClass(
+                        student.studentType
+                      )}`}
+                    >
+                      {student.studentType}
+                    </span>
+                  </td>
+
+                  <td>{student.major || "—"}</td>
+
+                  <td>
+                    {student.currentSemester
+                      ? `Semester ${student.currentSemester}`
+                      : "—"}
+                  </td>
+
+                  <td>
+                    {student.assignedAdvisor ? (
+                      <div>
+                        <div>
+                          {student.assignedAdvisor.fullName}
+                        </div>
+
+                        <small>
+                          {student.assignedAdvisor.email}
+                        </small>
+                      </div>
+                    ) : (
+                      "Unassigned"
+                    )}
+                  </td>
+
+                  <td>
+                    <span
+                      className={`status-badge ${getStatusClass(
+                        student.workflowStatus
+                      )}`}
+                    >
+                      {student.workflowStatus || "—"}
+                    </span>
+                  </td>
+
+                  <td>
+                    {student.blockingStep || "—"}
+                  </td>
+
+                  <td>
+                    {student.lastUpdateTime
+                      ? new Date(
+                          student.lastUpdateTime
+                        ).toLocaleDateString()
+                      : "—"}
+                  </td>
+
+                  <td>
+                    <span
+                      className={`status-badge ${getStatusClass(
+                        student.accountStatus
+                      )}`}
+                    >
+                      {student.accountStatus}
+                    </span>
+                  </td>
+
+                  <td>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(
+                          `/students/${student.studentId}`
+                        )
+                      }
+                    >
+                      View Details
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default StudentDirectory;
