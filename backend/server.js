@@ -8,10 +8,12 @@ import eligibleSwapGroupsRoutes from "./routes/eligibleSwapGroupsRoutes.js";
 import registeredCoursesRoutes from "./routes/registeredCoursesRoutes.js";
 import scheduleRoutes from "./routes/scheduleRoutes.js";
 import courseSlotRoutes from "./routes/courseSlotRoutes.js";
+import studentDirectoryRoutes from "./routes/studentDirectoryRoutes.js";
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.use("/api/student-management", studentDirectoryRoutes);
 
 
 app.use("/api/course-offerings", courseOfferingRoutes);

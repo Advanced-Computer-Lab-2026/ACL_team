@@ -11,6 +11,8 @@ import RegisteredCourses from "./pages/RegisteredCourses";
 import CourseSlotDetails from "./pages/CourseSlotDetails";
 import EligibleSwapGroups from "./pages/EligibleSwapGroups";
 import AssignStandardGroup from "./pages/AssignStandardGroup";
+import StudentDirectory from "./pages/StudentDirectory.jsx";
+import StudentDetails from "./pages/StudentDetails.jsx";
 
 function Placeholder({ title }) {
   return (
@@ -85,6 +87,11 @@ function App() {
               path="/requests"
               element={<Placeholder title="Requests" />}
             />
+            <Route path="/students" element={<StudentDirectory />} />
+<Route
+  path="/students/:studentId"
+  element={<StudentDetails />}
+/>
           </Routes>
         </main>
       </div>
