@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Download, Printer } from "lucide-react";
 
 import Timetable from "../components/Timetable";
 import ScheduleState from "../components/ScheduleState";
 import { getMySchedule, getStudentSchedule } from "../services/scheduleService";
+import { canExportSchedule, downloadScheduleHtml } from "../utils/scheduleExport";
 
 const STUDENT_ID_PATTERN = /^\d{2}-\d{4,5}$/;
 
@@ -140,6 +141,7 @@ function Schedule() {
   const { loading, data, error, retry } = useSchedule(studentId);
   const isStaffView = Boolean(studentId);
   const isLookup = error?.code === "NOT_A_STUDENT";
+  const canExport = !isStaffView && canExportSchedule(data);
 
   let description = "Your current weekly timetable";
   if (isStaffView) {
@@ -233,6 +235,23 @@ function Schedule() {
         {data && (
           <div className="schedule-badges">
             <span className="status-badge">{data.status}</span>
+
+            {canExport && (
+              <div className="schedule-export">
+                <button type="button" className="button secondary" onClick={() => window.print()}>
+                  <Printer size={16} aria-hidden="true" />
+                  Print
+                </button>
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => downloadScheduleHtml(data)}
+                >
+                  <Download size={16} aria-hidden="true" />
+                  Download
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
