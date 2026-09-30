@@ -6,7 +6,7 @@ import {
   listStudents,
 } from "../controllers/studentDirectoryController.js";
 
-import { devCurrentUser } from "../middleware/devCurrentUser.js";
+import devCurrentUser from "../middleware/devCurrentUser.js";
 
 const router = express.Router();
 
