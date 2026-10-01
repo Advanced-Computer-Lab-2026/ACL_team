@@ -10,22 +10,22 @@ import scheduleRoutes from "./routes/scheduleRoutes.js";
 import courseSlotRoutes from "./routes/courseSlotRoutes.js";
 import studentDirectoryRoutes from "./routes/studentDirectoryRoutes.js";
 import walletRoutes from "./routes/walletRoutes.js";
-
+import notificationRoutes from "./routes/notificationRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
-const app = express();
 import 'dotenv/config';
+const app = express();
+
 app.use(cors());
 app.use(express.json());
+
 app.use("/api/student-management", studentDirectoryRoutes);
-
-
 app.use("/api/course-offerings", courseOfferingRoutes);
-
 app.use("/api/schedules", scheduleRoutes);
 app.use("/api/schedules", assignStandardGroupRoutes);
 app.use("/api/me/registered-courses", registeredCoursesRoutes);
 app.use("/api/me/eligible-swap-groups", eligibleSwapGroupsRoutes);
 app.use("/api/me/wallet", walletRoutes);
+app.use("/api/me/notifications", notificationRoutes);
 app.use("/api/registered-courses", courseSlotRoutes);
 
 app.use("/api/courses", courseRoutes);
@@ -40,11 +40,6 @@ app.get("/api/health", (req, res) => {
     status: "ok"
   });
 });
-
-
-// Feature routes go here, e.g.:
-// import courseRoutes from "./routes/courseRoutes.js";
-// app.use("/api/courses", courseRoutes);
 
 const PORT = process.env.PORT || 5000;
 
