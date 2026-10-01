@@ -1,5 +1,6 @@
-import jwt from "jsonwebtoken";
-import User from "../models/User.js";
+import jwt from 'jsonwebtoken';
+import User from '../models/User.js'; // adjust path to your existing User model
+
 /**
  * protect
  * Reads the JWT from the httpOnly cookie set at login, verifies it,
@@ -8,8 +9,31 @@ import User from "../models/User.js";
  * making the request.
  */
 async function protect(req, res, next) {
+  // DEV-ONLY bypass: set DISABLE_AUTH=true in your .env to skip login
+  // checks while testing in Postman. Never set this in production or
+  // leave it set before your Sprint evaluation — restrictTo below
+  // also short-circuits when this is on, so BOTH checks are skipped.
+  if (process.env.DISABLE_AUTH === 'true') {
+    req.user = {
+      _id: process.env.DEV_FAKE_ADMIN_ID || '000000000000000000000000',
+      role: 'Administrator',
+      isActive: true,
+    };
+    return next();
+  }
+
   try {
-    const token = req.cookies?.token;
+    // Prefer the Authorization header (Bearer <token>) if present —
+    // this is what Postman will send when testing manually.
+    // Fall back to the httpOnly cookie, which is what the real
+    // React frontend uses.
+    let token = req.cookies?.token;
+
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      token = authHeader.split(' ')[1];
+    }
+
     if (!token) {
       return res.status(401).json({ message: 'Not authenticated' });
     }
@@ -38,6 +62,9 @@ async function protect(req, res, next) {
  */
 function restrictTo(...allowedRoles) {
   return (req, res, next) => {
+    if (process.env.DISABLE_AUTH === 'true') {
+      return next(); // bypass is already fully "admin" from protect()
+    }
     if (!allowedRoles.includes(req.user.role)) {
       return res.status(403).json({
         message: 'You do not have permission to perform this action',

@@ -30,12 +30,13 @@ const courseSchema = new mongoose.Schema(
 
     // Stored as course codes, e.g. ["CSEN 102", "CSEN 202"]
     prerequisites: [{ type: String }],
-
+/* ? */
     lectureHours: { type: Number, default: 0 },
     tutorialHours: { type: Number, default: 0 },
     labHours: { type: Number, default: 0 },
     totalHours: { type: Number, default: 0 },
     active: { type: Boolean, default: true },
+/* ? */    
   },
   { timestamps: true }
 );

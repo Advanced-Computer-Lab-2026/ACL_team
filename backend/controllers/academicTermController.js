@@ -26,7 +26,7 @@ async function createTerm(req, res) {
       swapDeadline,
     } = req.body;
 
-    const term = new Term({
+    const term = new AcademicTerm({
       academicYear,
       season,
       termStart: new Date(termStart),
@@ -79,7 +79,7 @@ async function createTerm(req, res) {
  */
 async function updateTerm(req, res) {
   try {
-    const term = await Term.findById(req.params.id);
+    const term = await AcademicTerm.findById(req.params.id);
     if (!term) {
       return res.status(404).json({ message: 'Term not found' });
     }
@@ -122,7 +122,7 @@ async function updateTerm(req, res) {
  * but needed for the UI to function.
  */
 async function getTerms(req, res) {
-  const terms = await Term.find().sort({ academicYear: -1, season: 1 });
+  const terms = await AcademicTerm.find().sort({ academicYear: -1, season: 1 });
   return res.status(200).json({ terms });
 }
 
@@ -132,7 +132,7 @@ async function getTerms(req, res) {
  * Used to pre-fill the edit form.
  */
 async function getTermById(req, res) {
-  const term = await Term.findById(req.params.id);
+  const term = await AcademicTerm.findById(req.params.id);
   if (!term) return res.status(404).json({ message: 'Term not found' });
   return res.status(200).json({ term });
 }
