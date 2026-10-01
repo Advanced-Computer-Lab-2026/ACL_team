@@ -11,12 +11,12 @@ import courseSlotRoutes from "./routes/courseSlotRoutes.js";
 import studentDirectoryRoutes from "./routes/studentDirectoryRoutes.js";
 import walletRoutes from "./routes/walletRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
-
+import advisingRoutes from "./routes/advisingRoutes.js";
 const app = express();
 
 app.use(cors());
 app.use(express.json());
-
+app.use("/api/advising", advisingRoutes);
 app.use("/api/student-management", studentDirectoryRoutes);
 app.use("/api/course-offerings", courseOfferingRoutes);
 app.use("/api/schedules", scheduleRoutes);

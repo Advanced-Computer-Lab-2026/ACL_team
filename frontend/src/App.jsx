@@ -4,7 +4,7 @@ import {
   Routes,
   Route,
 } from "react-router-dom";
-
+import Advising from "./pages/Advising.jsx";
 import Sidebar from "./components/Sidebar";
 import Schedule from "./pages/Schedule";
 import RegisteredCourses from "./pages/RegisteredCourses";
@@ -69,7 +69,7 @@ function App() {
             />
 
             <Route path="/courses" element={<RegisteredCourses />} />
-
+            <Route path="/advising" element={<Advising />} />
             <Route path="/wallet" element={<Wallet />} />
 
             <Route path="/swap-groups" element={<EligibleSwapGroups />} />
