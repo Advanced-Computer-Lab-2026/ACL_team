@@ -28,6 +28,40 @@ const academicTermSchema = new mongoose.Schema(
 
 academicTermSchema.index({ academicYear: 1, season: 1 }, { unique: true });
 
+termSchema.methods.validateDateLogic = function validateDateLogic() {
+  const {
+    termStart,
+    termEnd,
+    teachingStart,
+    teachingEnd,
+    advisingDeadline,
+    swapDeadline,
+  } = this;
+
+  if (termStart >= termEnd) {
+    throw new Error('Term start must be before term end');
+  }
+  if (teachingStart >= teachingEnd) {
+    throw new Error('Teaching start must be before teaching end');
+  }
+  if (teachingStart < termStart || teachingEnd > termEnd) {
+    throw new Error('Teaching period must fall within the term period');
+  }
+  if (advisingDeadline < termStart || advisingDeadline > termEnd) {
+    throw new Error('Advising deadline must fall within the term period');
+  }
+  if (swapDeadline < termStart || swapDeadline > termEnd) {
+    throw new Error('Swap deadline must fall within the term period');
+  }
+};
+
+//check again this function
+termSchema.methods.isPastDeadline = function isPastDeadline(type) {
+  const now = new Date();
+  if (type === 'advising') return now > this.advisingDeadline;
+  if (type === 'swap') return now > this.swapDeadline;
+  throw new Error(`Unknown deadline type: ${type}`);
+};
 const AcademicTerm = mongoose.model("AcademicTerm", academicTermSchema);
 
 export default AcademicTerm;
