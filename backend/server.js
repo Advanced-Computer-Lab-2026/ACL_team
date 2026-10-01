@@ -10,6 +10,7 @@ import scheduleRoutes from "./routes/scheduleRoutes.js";
 import courseSlotRoutes from "./routes/courseSlotRoutes.js";
 import studentDirectoryRoutes from "./routes/studentDirectoryRoutes.js";
 import walletRoutes from "./routes/walletRoutes.js";
+import academicTermRoutes from "./routes/academicTermRoutes.js";
 const app = express();
 
 app.use(cors());
@@ -25,6 +26,7 @@ app.use("/api/me/registered-courses", registeredCoursesRoutes);
 app.use("/api/me/eligible-swap-groups", eligibleSwapGroupsRoutes);
 app.use("/api/me/wallet", walletRoutes);
 app.use("/api/registered-courses", courseSlotRoutes);
+app.use("/api/academic-term", academicTermRoutes);
 app.get("/", (req, res) => {
   res.json({
     message: "University Schedule Management System API is running"

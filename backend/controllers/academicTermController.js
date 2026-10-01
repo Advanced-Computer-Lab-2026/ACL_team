@@ -1,4 +1,4 @@
-const Term = require('../models/Term');
+import AcademicTerm from "../models/AcademicTerm.js";
 
 /**
  * createTerm  (Requirement 16)
@@ -137,4 +137,4 @@ async function getTermById(req, res) {
   return res.status(200).json({ term });
 }
 
-module.exports = { createTerm, updateTerm, getTerms, getTermById };
+export { createTerm, updateTerm, getTerms, getTermById };

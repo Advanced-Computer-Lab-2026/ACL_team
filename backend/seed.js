@@ -386,6 +386,36 @@ const SCHEDULE_TERM = {
   swapDeadline: new Date("2026-10-20")
 };
 
+/*
+|--------------------------------------------------------------------------
+| 6.Academic Term
+|--------------------------------------------------------------------------
+|*/
+
+[
+  {
+    "academicYear": 2026/2027,
+    "season": "Winter",
+    "termStart": "2026-09-20",
+    "termEnd": "2027-01-15",
+    "teachingStart": "2026-09-27",
+    "teachingEnd": "2026-12-31",
+    "advisingDeadline": "2026-10-20",
+    "swapDeadline": "2026-10-10"
+  },
+  {
+    "academicYear": 2026/2027,
+    "season": "Spring",
+    "termStart": "2027-02-07",
+    "termEnd": "2027-06-10",
+    "teachingStart": "2027-02-14",
+    "teachingEnd": "2027-05-27",
+    "advisingDeadline": "2027-03-01",
+    "swapDeadline": "2027-02-21"
+  }
+]
+
+
 const SEMESTER_5_CS_COURSES = [
   "MATH 501",
   "DMET 501",

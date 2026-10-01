@@ -28,7 +28,7 @@ const academicTermSchema = new mongoose.Schema(
 
 academicTermSchema.index({ academicYear: 1, season: 1 }, { unique: true });
 
-termSchema.methods.validateDateLogic = function validateDateLogic() {
+academicTermSchema.methods.validateDateLogic = function validateDateLogic() {
   const {
     termStart,
     termEnd,
@@ -56,7 +56,7 @@ termSchema.methods.validateDateLogic = function validateDateLogic() {
 };
 
 //check again this function
-termSchema.methods.isPastDeadline = function isPastDeadline(type) {
+academicTermSchema.methods.isPastDeadline = function isPastDeadline(type) {
   const now = new Date();
   if (type === 'advising') return now > this.advisingDeadline;
   if (type === 'swap') return now > this.swapDeadline;
