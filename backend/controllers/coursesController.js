@@ -149,6 +149,13 @@ async function updateCourse(req, res) {
   }
 }
 
+/*
+Only run this check if prerequisites were part of the update at all. If the client isn't touching that field, skip it.
+Ask MongoDB: "of the codes the client sent, which ones match a real course?" → found
+Compare: take the codes they sent, and keep only the ones that weren't in that "real" list → missing.
+If anything ended up in missing, reject the whole update with a 400 and name the bad codes, instead of silently saving a broken prerequisite chain.
+*/
+
 /**
  * deleteCourse  (Requirement 21)
  * DELETE /api/courses/:id
