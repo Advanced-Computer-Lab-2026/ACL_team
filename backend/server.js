@@ -10,8 +10,10 @@ import scheduleRoutes from "./routes/scheduleRoutes.js";
 import courseSlotRoutes from "./routes/courseSlotRoutes.js";
 import studentDirectoryRoutes from "./routes/studentDirectoryRoutes.js";
 import walletRoutes from "./routes/walletRoutes.js";
-const app = express();
 
+import courseRoutes from "./routes/courseRoutes.js";
+const app = express();
+import 'dotenv/config';
 app.use(cors());
 app.use(express.json());
 app.use("/api/student-management", studentDirectoryRoutes);
@@ -25,6 +27,8 @@ app.use("/api/me/registered-courses", registeredCoursesRoutes);
 app.use("/api/me/eligible-swap-groups", eligibleSwapGroupsRoutes);
 app.use("/api/me/wallet", walletRoutes);
 app.use("/api/registered-courses", courseSlotRoutes);
+
+app.use("/api/courses", courseRoutes);
 app.get("/", (req, res) => {
   res.json({
     message: "University Schedule Management System API is running"
