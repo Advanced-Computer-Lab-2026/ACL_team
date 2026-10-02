@@ -14,6 +14,8 @@ import EligibleSwapGroups from "./pages/EligibleSwapGroups";
 import AssignStandardGroup from "./pages/AssignStandardGroup";
 import StudentDirectory from "./pages/StudentDirectory.jsx";
 import StudentDetails from "./pages/StudentDetails.jsx";
+import AdvisorStudents from "./pages/AdvisorStudents";
+import StudentAdvisingDetails from "./pages/StudentAdvisingDetails";
 
 function Placeholder({ title }) {
   return (
@@ -95,6 +97,10 @@ function App() {
   path="/students/:studentId"
   element={<StudentDetails />}
 />
+            <Route path="/advisor/students" element={<AdvisorStudents />} />
+            <Route path="/students/:studentId/advising" element={<StudentAdvisingDetails />} />
+            <Route path="/my/academic-history" element={<StudentAdvisingDetails />} />
+            <Route path="/my/transcript" element={<StudentAdvisingDetails />} />
           </Routes>
         </main>
       </div>

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 function Sidebar({ theme, toggleTheme }) {
+  // Note: In a real app, these would be filtered by user role from a global state/context
   const links = [
     { to: "/", label: "Schedule", icon: CalendarDays },
     { to: "/assign-group", label: "Assign group", icon: Users },
@@ -48,6 +49,31 @@ function Sidebar({ theme, toggleTheme }) {
               <span>{label}</span>
             </NavLink>
           ))}
+          
+          {/* Conditional links for Advisor/Advising Student (Logic to be connected to actual Auth context) */}
+          <NavLink 
+            to="/advisor/students" 
+            className={({ isActive }) => `sidebar-link ${isActive ? "active" : ""}`}
+          >
+            <Users size={19} />
+            <span>Advising Students</span>
+          </NavLink>
+          
+          <NavLink 
+            to="/my/academic-history" 
+            className={({ isActive }) => `sidebar-link ${isActive ? "active" : ""}`}
+          >
+            <GraduationCap size={19} />
+            <span>My Academic History</span>
+          </NavLink>
+          
+          <NavLink 
+            to="/my/transcript" 
+            className={({ isActive }) => `sidebar-link ${isActive ? "active" : ""}` }
+          >
+            <FileText size={19} />
+            <span>My Transcript</span>
+          </NavLink>
         </nav>
       </div>
 
@@ -70,7 +96,7 @@ function Sidebar({ theme, toggleTheme }) {
 
           <div>
             <strong>Student</strong>
-            <span>Computer Science</span>
+            <span>Computer Science</strong>
           </div>
         </div>
       </div>
