@@ -11,6 +11,7 @@ import {
   Moon,
 } from "lucide-react";
 
+
 function Sidebar({ theme, toggleTheme }) {
   const links = [
     { to: "/", label: "Schedule", icon: CalendarDays },
@@ -20,6 +21,7 @@ function Sidebar({ theme, toggleTheme }) {
     { to: "/offerings", label: "Offerings", icon: Search },
     { to: "/plan", label: "Graduation Plan", icon: GraduationCap },
     { to: "/requests", label: "Requests", icon: FileText },
+     { to: "/students", label: "Student Directory", icon: Users },
   ];
 
   return (

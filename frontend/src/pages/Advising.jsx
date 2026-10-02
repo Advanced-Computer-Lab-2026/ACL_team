@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import {
   addAdvisor,
   removeAdvisor,
-  getAdvisors,cd
+  getAdvisors,
   getAdvisingStudents,
   assignAdvisor,
 } from "../services/advisingService";

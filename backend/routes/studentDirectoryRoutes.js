@@ -7,17 +7,23 @@ import {
 } from "../controllers/studentDirectoryController.js";
 
 import devCurrentUser from "../middleware/devCurrentUser.js";
+import requireRole from "../middleware/requireRole.js";
 
 const router = express.Router();
 
-// All student-directory routes require a logged-in development user.
 router.use(devCurrentUser);
 
-// Coordinator and administrator can view the student directory.
-router.get("/students", listStudents);
+router.get(
+  "/students",
+  requireRole("coordinator", "administrator"),
+  listStudents
+);
 
-// Coordinator and administrator can view one student's details.
-router.get("/students/:studentId", getStudentDetails);
+router.get(
+  "/students/:studentId",
+  requireRole("coordinator", "administrator"),
+  getStudentDetails
+);
 
 // Only administrator should be allowed to activate/deactivate accounts.
 // The role check is done from req.user, never from the frontend request.
