@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getStudentAcademicHistory, getStudentTranscript } from "../services/advisingService";
+import jsPDF from "jspdf";
+import "jspdf-autotable";
 
 function StudentAdvisingDetails() {
   const { studentId } = useParams();
@@ -46,6 +48,42 @@ function StudentAdvisingDetails() {
     }
   }, [activeTab, selectedYear, studentId]);
 
+  const downloadPDF = () => {
+    if (!transcript) return;
+    const doc = new jsPDF();
+
+    doc.setFontSize(18);
+    doc.text("Official Academic Transcript", 105, 20, { align: "center" });
+    doc.setFontSize(12);
+    doc.text(`Student: ${history?.student?.fullName}`, 14, 30);
+    doc.text(`Academic Year: ${selectedYear}`, 14, 37);
+
+    let currentY = 45;
+    const seasons = ["Winter", "Spring", "Summer", "First Makeup", "Second Makeup"];
+
+    seasons.forEach(season => {
+      const records = transcript.records[season] || [];
+      if (records.length > 0) {
+        doc.setFontSize(14);
+        doc.text(season, 14, currentY);
+        currentY += 7;
+
+        const tableData = records.map(r => [r.code, r.name, r.grade, r.creditHours]);
+        doc.autoTable({
+          startY: currentY,
+          head: [['Code', 'Course Name', 'Grade', 'Hours']],
+          body: tableData,
+          theme: 'striped',
+          headStyles: { fillColor: [41, 128, 185] }
+        });
+
+        currentY = doc.lastAutoTable.finalY + 10;
+      }
+    });
+
+    doc.save(`Transcript_${history?.student?.fullName || "student"}_${selectedYear}.pdf`);
+  };
+
   if (loading) return <div className="page-container"><p>Loading student data...</p></div>;
   if (error && !history) return <div className="page-container"><p className="error-message">{error}</p></div>;
 
@@ -62,20 +100,20 @@ function StudentAdvisingDetails() {
       </div>
 
       <div className="tabs-container">
-        <button 
-          className={`tab-button ${activeTab === "history" ? "active" : ""}`} 
+        <button
+          className={`tab-button ${activeTab === "history" ? "active" : ""}`}
           onClick={() => setActiveTab("history")}
         >
           Academic History
         </button>
-        <button 
-          className={`tab-button ${activeTab === "transcript" ? "active" : ""}`} 
+        <button
+          className={`tab-button ${activeTab === "transcript" ? "active" : ""}`}
           onClick={() => setActiveTab("transcript")}
         >
           Transcript
         </button>
-        <button 
-          className={`tab-button ${activeTab === "mandatory" ? "active" : ""}`} 
+        <button
+          className={`tab-button ${activeTab === "mandatory" ? "active" : ""}`}
           onClick={() => setActiveTab("mandatory")}
         >
           Mandatory Candidates
@@ -117,7 +155,7 @@ function StudentAdvisingDetails() {
               <h2>Remaining Courses</h2>
               <table>
                 <thead>
-                  <tr><th>Code</th><th>Name</th><th>Hours</th><th>Prerequisites</th><th>Season</th></tr>
+                  <tr><th>Code</th><th>Name</th><th>Hours</th><th>Prerequisites</th><th>Szn</th></tr>
                 </thead>
                 <tbody>
                   {history?.remaining.map((c, i) => (
@@ -137,7 +175,7 @@ function StudentAdvisingDetails() {
                 <option value="2024/2025">2024/2025</option>
                 <option value="2025/2026">2025/2026</option>
               </select>
-              <button className="success-button" onClick={() => window.print()}>Download PDF (Print)</button>
+              <button className="success-button" onClick={downloadPDF}>Download PDF</button>
             </div>
             {error && <p className="error-message">{error}</p>}
             {transcript && (
@@ -173,8 +211,6 @@ function StudentAdvisingDetails() {
             <h2>Mandatory Course Candidates</h2>
             <p>These courses are required because they were failed or are unattended core requirements.</p>
             <table>
-              <thead>
-                </thead>
               <tbody>
                 {history?.mandatoryCandidates.length === 0 ? (
                   <tr><td colSpan="2" style={{ textAlign: "center" }}>No mandatory candidates found.</td></tr>
