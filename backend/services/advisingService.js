@@ -555,59 +555,6 @@ REQUIREMENT 54, 61
 Academic History: Completed, Current, Remaining, and Mandatory Candidates.
 ============================================================
 */
-export async function getStudentAcademicHistory(studentId) {
-  if (!mongoose.isValidObjectId(studentId)) {
-    throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID provided.");
-  }
-  const student = await User.findOne({ _id: studentId, role: "student" })
-    .select("fullName major currentSemester assignedAdvisor")
-    .populate("assignedAdvisor", "fullName email");
-  if (!student) throw new AdvisingError(404, "STUDENT_NOT_FOUND", "Student not found.");
-  const completedRecords = await AcademicRecord.find({ student: studentId, status: "passed" })
-    .populate("course", "code name creditHours").lean();
-  const completedCourses = completedRecords.map(r => ({
-    code: r.course?.code || r.courseCode, name: r.course?.name || "Unknown",
-    grade: r.grade, creditHours: r.creditHours, season: r.season, year: r.academicYear
-  }));
-  const currentRecords = await AcademicRecord.find({ student: studentId, status: { $nin: ["passed", "failed"] } })
-    .populate("course", "code name creditHours").lean();
-  const currentCourses = currentRecords.map(r => ({
-    code: r.course?.code || r.courseCode, name: r.course?.name || "Unknown",
-    creditHours: r.creditHours, season: r.season
-  }));
-  const allMajorCourses = await Course.find({ major: student.major }).lean();
-  const completedCourseCodes = new Set(completedCourses.map(c => c.code));
-  const remaining = [];
-  const mandatoryCandidates = [];
-  for (const course of allMajorCourses) {
-    if (!completedCourseCodes.has(course.code)) {
-      remaining.push({
-        code: course.code, name: course.name, creditHours: course.creditHours,
-        prerequisites: course.prerequisites, offeringSeason: course.offeringSeason
-      });
-      const failure = await AcademicRecord.findOne({ student: studentId, course: course._id, status: "failed" });
-      if (failure) {
-        mandatoryCandidates.push({ code: course.code, name: course.name, reason: "Failed attempt" });
-      }
-    }
-  }
-  return {
-    student: {
-      fullName: student.fullName, major: student.major, currentSemester: student.currentSemester,
-      assignedAdvisor: student.assignedAdvisor,
-    },
-    completed: completedCourses, current: currentCourses, remaining: remaining,
-    mandatoryCandidates: mandatoryCandidates
-  };
-}
-
-/*
-============================================================================
-REQUIREMENT 55
-Transcript by Academic Year.
-============================================================================
-*/
-export async function getStudentTranscriptByYear(studentId, year) {
   if (!mongoose.isValidObjectId(studentId)) throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID.");
   const records = await AcademicRecord.find({ student: studentId, academicYear: year })
     .populate("course", "code name creditHours").lean();
@@ -621,4 +568,99 @@ export async function getStudentTranscriptByYear(studentId, year) {
     }));
   });
   return { year, studentId, records: transcript };
+}
+export async function getStudentAcademicHistory(studentId) {
+  if (!mongoose.isValidObjectId(studentId)) {
+    throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID provided.");
+  }
+  const student = await User.findOne({ _id: studentId, role: "student" })
+    .select("fullName major currentSemester assignedAdvisor")
+    .populate("assignedAdvisor", "fullName email");
+  if (!student) throw new AdvisingError(404, "STUDENT_NOT_FOUND", "Student not found.");
+
+  // 1. Completed Courses
+  const completedRecords = await AcademicRecord.find({ student: studentId, status: "passed" })
+    .populate("course", "code name creditHours").lean();
+  const completedCourses = completedRecords.map(r => ({
+    code: r.course?.code || r.courseCode, name: r.course?.name || "Unknown",
+    grade: r.grade, creditHours: r.creditHours, season: r.season, year: r.academicYear
+  }));
+
+  // 2. Current Courses
+  const currentRecords = await AcademicRecord.find({ student: studentId, status: { $nin: ["passed", "failed"] } })
+    .populate("course", "code name creditHours").lean();
+  const currentCourses = currentRecords.map(r => ({
+    code: r.course?.code || r.courseCode, name: r.course?.name || "Unknown",
+    creditHours: r.creditHours, season: r.season
+  }));
+
+  // 3. Remaining & Mandatory (Req 61)
+  const allMajorCourses = await Course.find({
+    $or: [
+      { major: student.major },
+      { major: "both" }
+    ]
+  }).lean();
+  
+  const completedCourseCodes = new Set(completedCourses.map(c => c.code));
+  const remaining = [];
+  const mandatoryCandidates = [];
+
+  // Approved removals stub (Requirement 61)
+  const approvedRemovals = await getApprovedRemovals(studentId);
+
+  for (const course of allMajorCourses) {
+    if (completedCourseCodes.has(course.code)) continue;
+    if (approvedRemovals.includes(course.code)) continue;
+
+    // It is a remaining course
+    remaining.push({
+      code: course.code, name: course.name, creditHours: course.creditHours,
+      prerequisites: course.prerequisites, offeringSeason: course.offeringSeason
+    });
+
+    // Check if it's mandatory (Failed OR Unattended)
+    let isMandatory = false;
+    let reason = "";
+
+    // Case A: Failed (and never passed later)
+    const failure = await AcademicRecord.findOne({ student: studentId, course: course._id, status: "failed" });
+    if (failure) {
+      isMandatory = true;
+      reason = "Failed attempt";
+    } else {
+      // Case B: Unattended
+      // Requirement: Required curriculum course, recommended semester < current, never attempted (no records)
+      const hasAnyRecord = await AcademicRecord.findOne({ student: studentId, course: course._id });
+      const isCore = course.courseType === "core";
+      const isEnglishOrGerman = course.code.startsWith("AS") || course.code.startsWith("SM") || 
+                                course.code.startsWith("CPS") || course.code.startsWith("RPW") || 
+                                course.code.startsWith("DE");
+
+      if ((isCore || isEnglishOrGerman) && 
+          course.recommendedSemester < student.currentSemester && 
+          !hasAnyRecord) {
+        isMandatory = true;
+        reason = "Unattended core course";
+      }
+    }
+
+    if (isMandatory) {
+      mandatoryCandidates.push({ code: course.code, name: course.name, reason: reason });
+    }
+  }
+
+  return {
+    student: {
+      fullName: student.fullName, major: student.major, currentSemester: student.currentSemester,
+      assignedAdvisor: student.assignedAdvisor,
+    },
+    completed: completedCourses, current: currentCourses, remaining: remaining,
+    mandatoryCandidates: mandatoryCandidates
+  };
+}
+
+async function getApprovedRemovals(studentId) {
+  // Stub: removes nothing for now as per requirements
+  return [];
 }
