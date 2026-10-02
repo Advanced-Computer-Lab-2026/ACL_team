@@ -3,6 +3,7 @@ import {
   getStudentAcademicHistory,
   getStudentTranscriptByYear,
   getStudentYears,
+  listAdvisorOptions,
 } from "../services/advisingService.js";
 
 function handleError(res, error) {
@@ -24,6 +25,20 @@ function handleError(res, error) {
 
 function currentUserId(req) {
   return req.user?._id || req.user?.id;
+}
+
+/*
+ * Requirement 52
+ * Advisor: list of advisors for the "Advisor" filter.
+ * GET /api/advising/advisor/advisor-options
+ */
+export async function getAdvisorOptions(req, res) {
+  try {
+    const advisors = await listAdvisorOptions();
+    return res.status(200).json({ advisors });
+  } catch (error) {
+    return handleError(res, error);
+  }
 }
 
 /*

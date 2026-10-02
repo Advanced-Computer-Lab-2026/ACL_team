@@ -16,6 +16,7 @@ import {
 
 import {
   getYearsForStudent,
+  getAdvisorOptions,
   getMyHistory,
   getMyYears,
   getMyTranscript,
@@ -227,6 +228,8 @@ router.get("/students/:studentId/years", requireAdvisorOrCoordinator, getYearsFo
 router.get("/my/history", requireAdvisingStudent, getMyHistory);
 router.get("/my/years", requireAdvisingStudent, getMyYears);
 router.get("/my/transcript/:year", requireAdvisingStudent, getMyTranscript);
+router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
 
+router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
 export default router;
 
