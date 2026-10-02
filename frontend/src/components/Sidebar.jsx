@@ -96,7 +96,7 @@ function Sidebar({ theme, toggleTheme }) {
 
           <div>
             <strong>Student</strong>
-            <span>Computer Science</strong>
+            <span>Computer Science</span>
           </div>
         </div>
       </div>
