@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getStudentAcademicHistory, getStudentTranscript } from "../services/advisingService";
 import jsPDF from "jspdf";
-import "jspdf-autotable";
+import autoTable from "jspdf-autotable";
 
 function StudentAdvisingDetails() {
   const { studentId } = useParams();
@@ -54,11 +54,15 @@ function StudentAdvisingDetails() {
 
     doc.setFontSize(18);
     doc.text("Official Academic Transcript", 105, 20, { align: "center" });
-    doc.setFontSize(12);
-    doc.text(`Student: ${history?.student?.fullName}`, 14, 30);
-    doc.text(`Academic Year: ${selectedYear}`, 14, 37);
 
-    let currentY = 45;
+    doc.setFontSize(12);
+    doc.text(`Student ID: ${studentId}`, 14, 30);
+    doc.text(`Name: ${history?.student?.fullName}`, 14, 37);
+    doc.text(`Major: ${history?.student?.major}`, 14, 44);
+    doc.text(`Academic Year: ${selectedYear}`, 14, 51);
+    doc.text(`Cumulative GPA: ${history?.student?.cumulativeGPA || "N/A"}`, 14, 58);
+
+    let currentY = 65;
     const seasons = ["Winter", "Spring", "Summer", "First Makeup", "Second Makeup"];
 
     seasons.forEach(season => {
@@ -69,7 +73,7 @@ function StudentAdvisingDetails() {
         currentY += 7;
 
         const tableData = records.map(r => [r.code, r.name, r.grade, r.creditHours]);
-        doc.autoTable({
+        autoTable(doc, {
           startY: currentY,
           head: [['Code', 'Course Name', 'Grade', 'Hours']],
           body: tableData,
@@ -81,7 +85,7 @@ function StudentAdvisingDetails() {
       }
     });
 
-    doc.save(`Transcript_${history?.student?.fullName || "student"}_${selectedYear}.pdf`);
+    doc.save(`Transcript_${studentId}_${selectedYear}.pdf`);
   };
 
   if (loading) return <div className="page-container"><p>Loading student data...</p></div>;
@@ -155,7 +159,7 @@ function StudentAdvisingDetails() {
               <h2>Remaining Courses</h2>
               <table>
                 <thead>
-                  <tr><th>Code</th><th>Name</th><th>Hours</th><th>Prerequisites</th><th>Szn</th></tr>
+                  <tr><th>Code</th><th>Name</th><th>Hours</th><th>Prerequisites</th><th>Offering Season</th></tr>
                 </thead>
                 <tbody>
                   {history?.remaining.map((c, i) => (
