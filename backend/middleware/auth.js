@@ -1,5 +1,5 @@
-const jwt = require('jsonwebtoken');
-const User = require('../models/User'); // adjust path to your existing User model
+import jwt from "jsonwebtoken";
+import User from "../models/User.js"; // adjust path to your existing User model
 
 /**
  * protect
@@ -16,7 +16,7 @@ async function protect(req, res, next) {
   if (process.env.DISABLE_AUTH === 'true') {
     req.user = {
       _id: process.env.DEV_FAKE_ADMIN_ID || '000000000000000000000000',
-      role: 'Administrator',
+      role: 'administrator',
       active: true,  // user model has active not isActive
     };
     return next();
@@ -74,4 +74,4 @@ function restrictTo(...allowedRoles) {
   };
 }
 
-module.exports = { protect, restrictTo };
+export { protect, restrictTo };
