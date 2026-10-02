@@ -575,7 +575,7 @@ export async function getStudentAcademicHistory(studentId) {
     throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID provided.");
   }
   const student = await User.findOne({ _id: studentId, role: "student" })
-    .select("fullName major currentSemester assignedAdvisor")
+    .select("fullName major currentSemester assignedAdvisor studentId gpa")
     .populate("assignedAdvisor", "fullName email");
   if (!student) throw new AdvisingError(404, "STUDENT_NOT_FOUND", "Student not found.");
 
@@ -586,6 +586,9 @@ export async function getStudentAcademicHistory(studentId) {
     code: r.course?.code || r.courseCode, name: r.course?.name || "Unknown",
     grade: r.grade, creditHours: r.creditHours, season: r.season, year: r.academicYear
   }));
+
+  // Compute completed hours
+  const completedHours = completedCourses.reduce((sum, r) => sum + (r.creditHours || 0), 0);
 
   // 2. Current Courses
   const currentRecords = await AcademicRecord.find({ student: studentId, status: { $nin: ["passed", "failed"] } })
@@ -602,7 +605,7 @@ export async function getStudentAcademicHistory(studentId) {
       { major: "both" }
     ]
   }).lean();
-  
+
   const completedCourseCodes = new Set(completedCourses.map(c => c.code));
   const remaining = [];
   const mandatoryCandidates = [];
@@ -634,12 +637,12 @@ export async function getStudentAcademicHistory(studentId) {
       // Requirement: Required curriculum course, recommended semester < current, never attempted (no records)
       const hasAnyRecord = await AcademicRecord.findOne({ student: studentId, course: course._id });
       const isCore = course.courseType === "core";
-      const isEnglishOrGerman = course.code.startsWith("AS") || course.code.startsWith("SM") || 
-                                course.code.startsWith("CPS") || course.code.startsWith("RPW") || 
+      const isEnglishOrGerman = course.code.startsWith("AS") || course.code.startsWith("SM") ||
+                                course.code.startsWith("CPS") || course.code.startsWith("RPW") ||
                                 course.code.startsWith("DE");
 
-      if ((isCore || isEnglishOrGerman) && 
-          course.recommendedSemester < student.currentSemester && 
+      if ((isCore || isEnglishOrGerman) &&
+          course.recommendedSemester < student.currentSemester &&
           !hasAnyRecord) {
         isMandatory = true;
         reason = "Unattended core course";
@@ -653,9 +656,17 @@ export async function getStudentAcademicHistory(studentId) {
 
   return {
     student: {
-      fullName: student.fullName, major: student.major, currentSemester: student.currentSemester,
-      assignedAdvisor: student.assignedAdvisor,
+      fullName: student.fullName,
+      studentId: student.studentId,
+      major: student.major,
+      currentSemester: student.currentSemester,
+      gpa: student.gpa,
+      assignedAdvisor: student.assignedAdvisor ? {
+        fullName: student.assignedAdvisor.fullName,
+        email: student.assignedAdvisor.email
+      } : null,
     },
+    completedHours,
     completed: completedCourses, current: currentCourses, remaining: remaining,
     mandatoryCandidates: mandatoryCandidates
   };

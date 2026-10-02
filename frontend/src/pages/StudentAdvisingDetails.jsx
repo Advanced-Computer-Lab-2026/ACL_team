@@ -60,7 +60,7 @@ function StudentAdvisingDetails() {
     doc.text(`Name: ${history?.student?.fullName}`, 14, 37);
     doc.text(`Major: ${history?.student?.major}`, 14, 44);
     doc.text(`Academic Year: ${selectedYear}`, 14, 51);
-    doc.text(`Cumulative GPA: ${history?.student?.cumulativeGPA || history?.student?.gpa || "N/A"}`, 14, 58);
+    doc.text(`Cumulative GPA: ${history?.student?.gpa || "N/A"}`, 14, 58);
 
     let currentY = 65;
     const seasons = ["Winter", "Spring", "Summer", "First Makeup", "Second Makeup"];
@@ -99,7 +99,13 @@ function StudentAdvisingDetails() {
         </button>
         <div className="header-content">
           <h1>{history?.student?.fullName}</h1>
-          <p>Major: {history?.student?.major} | Semester: {history?.student?.currentSemester}</p>
+          <p>
+            Advisor: {history?.student?.assignedAdvisor?.fullName || "Not Assigned"} |{" "}
+            Major: {history?.student?.major} |{" "}
+            GPA: {history?.student?.gpa || "N/A"} |{" "}
+            Completed Hours: {history?.completedHours || 0} |{" "}
+            Semester: {history?.student?.currentSemester}
+          </p>
         </div>
       </div>
 
