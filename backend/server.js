@@ -12,13 +12,14 @@ import studentDirectoryRoutes from "./routes/studentDirectoryRoutes.js";
 import walletRoutes from "./routes/walletRoutes.js";
 import academicTermRoutes from "./routes/academicTermRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
+import advisingRoutes from "./routes/advisingRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
 import 'dotenv/config';
 const app = express();
 
 app.use(cors());
 app.use(express.json());
-
+app.use("/api/advising", advisingRoutes);
 app.use("/api/student-management", studentDirectoryRoutes);
 app.use("/api/course-offerings", courseOfferingRoutes);
 app.use("/api/schedules", scheduleRoutes);
