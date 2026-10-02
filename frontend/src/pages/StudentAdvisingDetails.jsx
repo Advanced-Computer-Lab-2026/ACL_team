@@ -1,133 +1,245 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { getStudentAcademicHistory, getStudentTranscript } from "../services/advisingService";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import {
+  getStudentAcademicHistory,
+  getStudentYears,
+  getStudentTranscript,
+  getMyAcademicHistory,
+  getMyYears,
+  getMyTranscript,
+} from "../services/advisingService";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
-function StudentAdvisingDetails() {
+function errorMessage(err, fallback) {
+  return (
+    err?.response?.data?.error?.message ||
+    err?.response?.data?.message ||
+    fallback
+  );
+}
+
+function formatGpa(value) {
+  return typeof value === "number" ? value.toFixed(2) : "N/A";
+}
+
+function joinList(value, empty = "—") {
+  if (Array.isArray(value)) return value.length ? value.join(", ") : empty;
+  return value || empty;
+}
+
+/*
+ * Requirements 53, 54, 55, 56, 61
+ * mode = "advisor"     -> /students/:studentId/advising            (all tabs)
+ * mode = "coordinator" -> /coordinator/students/:studentId/academic (all tabs)
+ * mode = "self"        -> /my/academic-history, /my/transcript      (no mandatory tab)
+ */
+function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   const { studentId } = useParams();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState("history");
+  const location = useLocation();
+  const isSelf = mode === "self";
+
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [history, setHistory] = useState(null);
-  const [transcript, setTranscript] = useState(null);
-  const [selectedYear, setSelectedYear] = useState("2025/2026");
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [pageError, setPageError] = useState("");
 
-  async function loadData() {
-    try {
-      setLoading(true);
-      setError("");
-      const data = await getStudentAcademicHistory(studentId);
-      setHistory(data);
-    } catch (err) {
-      setError(err.message || "Failed to load academic history.");
-    } finally {
-      setLoading(false);
-    }
-  }
+  const [years, setYears] = useState([]);
+  const [selectedYear, setSelectedYear] = useState("");
+  const [transcript, setTranscript] = useState(null);
+  const [transcriptLoading, setTranscriptLoading] = useState(false);
+  const [transcriptError, setTranscriptError] = useState("");
 
-  useEffect(() => {
-    loadData();
-  }, [studentId]);
-
-  async function loadTranscript() {
-    try {
-      setError("");
-      const data = await getStudentTranscript(studentId, selectedYear);
-      setTranscript(data);
-    } catch (err) {
-      setError(err.message || "Failed to load transcript.");
-      setTranscript(null);
-    }
-  }
+  const backTarget =
+    mode === "advisor"
+      ? location.state?.backTo || "/advisor/students"
+      : mode === "coordinator"
+      ? `/students/${studentId}`
+      : "/";
+  const backLabel =
+    mode === "advisor"
+      ? "← Back to students"
+      : mode === "coordinator"
+      ? "← Back to student details"
+      : "← Back to home";
 
   useEffect(() => {
-    if (activeTab === "transcript") {
-      loadTranscript();
-    }
-  }, [activeTab, selectedYear, studentId]);
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
-  const downloadPDF = () => {
+  // Academic history + attended years
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        setLoading(true);
+        setPageError("");
+        const [historyData, yearsData] = await Promise.all([
+          isSelf ? getMyAcademicHistory() : getStudentAcademicHistory(studentId),
+          isSelf ? getMyYears() : getStudentYears(studentId),
+        ]);
+        if (cancelled) return;
+        setHistory(historyData);
+        const attended = yearsData?.years || [];
+        setYears(attended);
+        setSelectedYear(attended[0] || "");
+      } catch (err) {
+        if (!cancelled) {
+          setPageError(errorMessage(err, "Failed to load the student's academic information."));
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [studentId, isSelf]);
+
+  // Transcript for the selected year
+  useEffect(() => {
+    if (activeTab !== "transcript" || !selectedYear) return;
+    let cancelled = false;
+
+    async function loadTranscript() {
+      try {
+        setTranscriptLoading(true);
+        setTranscriptError("");
+        const data = isSelf
+          ? await getMyTranscript(selectedYear)
+          : await getStudentTranscript(studentId, selectedYear);
+        if (!cancelled) setTranscript(data);
+      } catch (err) {
+        if (!cancelled) {
+          setTranscript(null);
+          setTranscriptError(errorMessage(err, "Failed to load the transcript."));
+        }
+      } finally {
+        if (!cancelled) setTranscriptLoading(false);
+      }
+    }
+
+    loadTranscript();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, selectedYear, studentId, isSelf]);
+
+  // Requirement 56: download the displayed transcript as a PDF file
+  function downloadPDF() {
     if (!transcript) return;
+    const student = transcript.student || history?.student || {};
     const doc = new jsPDF();
 
-    doc.setFontSize(18);
-    doc.text("Official Academic Transcript", 105, 20, { align: "center" });
+    doc.setFontSize(16);
+    doc.text("Academic Transcript", 105, 18, { align: "center" });
 
-    doc.setFontSize(12);
-    doc.text(`Student ID: ${history?.student?.studentId || "N/A"}`, 14, 30);
-    doc.text(`Name: ${history?.student?.fullName}`, 14, 37);
-    doc.text(`Major: ${history?.student?.major}`, 14, 44);
-    doc.text(`Academic Year: ${selectedYear}`, 14, 51);
-    doc.text(`Cumulative GPA: ${history?.student?.gpa || "N/A"}`, 14, 58);
+    doc.setFontSize(11);
+    const lines = [
+      `Name: ${student.fullName || "-"}`,
+      `Student ID: ${student.studentId || "-"}`,
+      `Major: ${student.major || "-"}`,
+      `Academic Year: ${transcript.year}`,
+      `Cumulative GPA: ${formatGpa(student.gpa)}`,
+    ];
+    lines.forEach((line, i) => doc.text(line, 14, 30 + i * 7));
 
-    let currentY = 65;
-    const seasons = ["Winter", "Spring", "Summer", "First Makeup", "Second Makeup"];
-
-    seasons.forEach(season => {
-      const records = transcript.records[season] || [];
-      if (records.length > 0) {
-        doc.setFontSize(14);
-        doc.text(season, 14, currentY);
-        currentY += 7;
-
-        const tableData = records.map(r => [r.code, r.name, r.grade, r.creditHours]);
-        autoTable(doc, {
-          startY: currentY,
-          head: [['Code', 'Course Name', 'Grade', 'Hours']],
-          body: tableData,
-          theme: 'striped',
-          headStyles: { fillColor: [41, 128, 185] }
-        });
-
-        currentY = doc.lastAutoTable.finalY + 10;
+    let y = 30 + lines.length * 7 + 6;
+    transcript.sessions.forEach((session) => {
+      if (y > 260) {
+        doc.addPage();
+        y = 20;
       }
+      doc.setFontSize(13);
+      doc.text(
+        `${session.season}${session.gpa !== null ? `  (Session GPA: ${formatGpa(session.gpa)})` : ""}`,
+        14,
+        y
+      );
+      autoTable(doc, {
+        startY: y + 3,
+        head: [["Code", "Course", "Hours", "Grade", "Grade Points"]],
+        body: session.courses.map((c) => [
+          c.code,
+          c.name,
+          c.creditHours,
+          c.grade,
+          c.gradePoints ?? "-",
+        ]),
+        theme: "striped",
+        headStyles: { fillColor: [41, 128, 185] },
+      });
+      y = (doc.lastAutoTable?.finalY ?? y + 30) + 10;
     });
 
-    doc.save(`Transcript_${history?.student?.studentId || "student"}_${selectedYear}.pdf`);
-  };
+    const fileYear = String(transcript.year).replace("/", "-");
+    doc.save(`Transcript_${student.studentId || "student"}_${fileYear}.pdf`);
+  }
 
-  if (loading) return <div className="page-container"><p>Loading student data...</p></div>;
-  if (error && !history) return <div className="page-container"><p className="error-message">{error}</p></div>;
+  const tabs = [
+    { id: "history", label: "Academic History" },
+    { id: "transcript", label: "Transcript" },
+    ...(isSelf ? [] : [{ id: "mandatory", label: "Mandatory Candidates" }]),
+  ];
+
+  if (loading) {
+    return (
+      <div className="page-container">
+        <p>Loading academic information...</p>
+      </div>
+    );
+  }
+
+  if (pageError) {
+    return (
+      <div className="page-container">
+        <button className="secondary-button" onClick={() => navigate(backTarget)}>
+          {backLabel}
+        </button>
+        <p className="error-message">{pageError}</p>
+      </div>
+    );
+  }
+
+  const student = history?.student || {};
+  const mandatory = history?.mandatoryCandidates || [];
+  const mandatoryHours = mandatory.reduce((sum, c) => sum + (c.creditHours || 0), 0);
 
   return (
     <div className="page-container">
       <div className="page-header">
-        <button className="secondary-button" onClick={() => navigate("/advisor/students")}>
-          ← Back to List
+        <button className="secondary-button" onClick={() => navigate(backTarget)}>
+          {backLabel}
         </button>
         <div className="header-content">
-          <h1>{history?.student?.fullName}</h1>
+          <h1>{isSelf ? "My Academic Record" : student.fullName}</h1>
           <p>
-            Advisor: {history?.student?.assignedAdvisor?.fullName || "Not Assigned"} |{" "}
-            Major: {history?.student?.major} |{" "}
-            GPA: {history?.student?.gpa || "N/A"} |{" "}
-            Completed Hours: {history?.completedHours || 0} |{" "}
-            Semester: {history?.student?.currentSemester}
+            {student.studentId} | {student.fullName}
+          </p>
+          <p>
+            Advisor: {student.assignedAdvisor?.fullName || "Not assigned"} |{" "}
+            Major: {student.major || "—"} |{" "}
+            GPA: {formatGpa(student.gpa)} |{" "}
+            Completed Hours: {history?.completedHours ?? 0} |{" "}
+            Current Semester: {student.currentSemester ?? "—"}
           </p>
         </div>
       </div>
 
       <div className="tabs-container">
-        <button
-          className={`tab-button ${activeTab === "history" ? "active" : ""}`}
-          onClick={() => setActiveTab("history")}
-        >
-          Academic History
-        </button>
-        <button
-          className={`tab-button ${activeTab === "transcript" ? "active" : ""}`}
-          onClick={() => setActiveTab("transcript")}
-        >
-          Transcript
-        </button>
-        <button
-          className={`tab-button ${activeTab === "mandatory" ? "active" : ""}`}
-          onClick={() => setActiveTab("mandatory")}
-        >
-          Mandatory Candidates
-        </button>
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            className={`tab-button ${activeTab === tab.id ? "active" : ""}`}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       <div className="tab-content">
@@ -135,105 +247,208 @@ function StudentAdvisingDetails() {
           <div className="history-view">
             <section>
               <h2>Completed Courses</h2>
-              <table>
-                <thead>
-                  <tr><th>Code</th><th>Name</th><th>Grade</th><th>Hours</th><th>Season</th><th>Year</th></tr>
-                </thead>
-                <tbody>
-                  {history?.completed.map((c, i) => (
-                    <tr key={i}><td>{c.code}</td><td>{c.name}</td><td>{c.grade}</td><td>{c.creditHours}</td><td>{c.season}</td><td>{c.year}</td></tr>
-                  ))}
-                </tbody>
-              </table>
+              {history.completed.length === 0 ? (
+                <p>No completed courses yet.</p>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Course</th>
+                      <th>Grade</th>
+                      <th>Hours</th>
+                      <th>Season</th>
+                      <th>Year</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {history.completed.map((c) => (
+                      <tr key={c.code}>
+                        <td>{c.code}</td>
+                        <td>{c.name}</td>
+                        <td>{c.grade}</td>
+                        <td>{c.creditHours}</td>
+                        <td>{c.season}</td>
+                        <td>{c.year}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </section>
 
             <section>
               <h2>Current Courses</h2>
-              <table>
-                <thead>
-                  <tr><th>Code</th><th>Name</th><th>Hours</th><th>Season</th></tr>
-                </thead>
-                <tbody>
-                  {history?.current.map((c, i) => (
-                    <tr key={i}><td>{c.code}</td><td>{c.name}</td><td>{c.creditHours}</td><td>{c.season}</td></tr>
-                  ))}
-                </tbody>
-              </table>
+              {history.current.length === 0 ? (
+                <p>No courses in progress.</p>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Course</th>
+                      <th>Hours</th>
+                      <th>Season</th>
+                      <th>Year</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {history.current.map((c) => (
+                      <tr key={c.code}>
+                        <td>{c.code}</td>
+                        <td>{c.name}</td>
+                        <td>{c.creditHours}</td>
+                        <td>{c.season}</td>
+                        <td>{c.year}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </section>
 
             <section>
               <h2>Remaining Courses</h2>
-              <table>
-                <thead>
-                  <tr><th>Code</th><th>Name</th><th>Hours</th><th>Prerequisites</th><th>Offering Season</th></tr>
-                </thead>
-                <tbody>
-                  {history?.remaining.map((c, i) => (
-                    <tr key={i}><td>{c.code}</td><td>{c.name}</td><td>{c.creditHours}</td><td>{c.prerequisites}</td><td>{c.offeringSeason}</td></tr>
-                  ))}
-                </tbody>
-              </table>
+              {history.remaining.length === 0 ? (
+                <p>No remaining courses.</p>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Course</th>
+                      <th>Hours</th>
+                      <th>Prerequisites</th>
+                      <th>Offering Season</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {history.remaining.map((c) => (
+                      <tr key={c.code}>
+                        <td>{c.code}</td>
+                        <td>{c.name}</td>
+                        <td>{c.creditHours}</td>
+                        <td>{joinList(c.prerequisites, "None")}</td>
+                        <td>{joinList(c.offeringSeason)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </section>
           </div>
         )}
 
         {activeTab === "transcript" && (
           <div className="transcript-view">
-            <div className="transcript-controls">
-              <label>Academic Year: </label>
-              <select value={selectedYear} onChange={(e) => setSelectedYear(e.target.value)}>
-                <option value="2024/2025">2024/2025</option>
-                <option value="2025/2026">2025/2026</option>
-              </select>
-              <button className="success-button" onClick={downloadPDF}>Download PDF</button>
-            </div>
-            {error && <p className="error-message">{error}</p>}
-            {transcript && (
-              <div className="transcript-paper">
-                <h3>Official Transcript - {selectedYear}</h3>
-                <p>Student: {history?.student?.fullName}</p>
-                {Object.entries(transcript.records).map(([season, courses]) => (
-                  <div key={season} className="transcript-season">
-                    <h4>{season}</h4>
-                    <table>
-                      <thead>
-                        <tr><th>Code</th><th>Name</th><th>Grade</th><th>Hours</th></tr>
-                      </thead>
-                      <tbody>
-                        {courses.length === 0 ? (
-                          <tr><td colSpan="4" style={{ textAlign: "center" }}>No records for this season.</td></tr>
-                        ) : (
-                          courses.map((c, i) => (
-                            <tr key={i}><td>{c.code}</td><td>{c.name}</td><td>{c.grade}</td><td>{c.creditHours}</td></tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
+            {years.length === 0 ? (
+              <p>No transcript records yet.</p>
+            ) : (
+              <>
+                <div className="transcript-controls">
+                  <label htmlFor="transcript-year">Academic Year: </label>
+                  <select
+                    id="transcript-year"
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(e.target.value)}
+                  >
+                    {years.map((year) => (
+                      <option key={year} value={year}>
+                        {year}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="success-button"
+                    onClick={downloadPDF}
+                    disabled={!transcript || transcriptLoading}
+                  >
+                    Download PDF
+                  </button>
+                </div>
+
+                {transcriptLoading && <p>Loading transcript...</p>}
+                {transcriptError && <p className="error-message">{transcriptError}</p>}
+
+                {transcript && !transcriptLoading && (
+                  <div className="transcript-paper">
+                    <h3>Transcript – {transcript.year}</h3>
+                    {transcript.sessions.map((session) => (
+                      <div key={session.season} className="transcript-season">
+                        <h4>
+                          {session.season}
+                          {session.gpa !== null && ` (Session GPA: ${formatGpa(session.gpa)})`}
+                        </h4>
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Code</th>
+                              <th>Course</th>
+                              <th>Hours</th>
+                              <th>Grade</th>
+                              <th>Grade Points</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {session.courses.map((c, i) => (
+                              <tr key={`${c.code}-${i}`}>
+                                <td>{c.code}</td>
+                                <td>{c.name}</td>
+                                <td>{c.creditHours}</td>
+                                <td>{c.grade}</td>
+                                <td>{c.gradePoints ?? "-"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
+                )}
+              </>
             )}
           </div>
         )}
 
-        {activeTab === "mandatory" && (
+        {activeTab === "mandatory" && !isSelf && (
           <div className="mandatory-view">
             <h2>Mandatory Course Candidates</h2>
-            <p>These courses are required because they were failed or are unattended core requirements.</p>
-            <table>
-              <tbody>
-                {history?.mandatoryCandidates.length === 0 ? (
-                  <tr><td colSpan="2" style={{ textAlign: "center" }}>No mandatory candidates found.</td></tr>
-                ) : (
-                  history?.mandatoryCandidates.map((c, i) => (
-                    <tr key={i}>
-                      <td><strong>{c.code}</strong></td>
-                      <td>{c.name} - {c.reason}</td>
+            <p>
+              Failed and unattended courses are mandatory unless an approved removal applies.
+              Total: {mandatory.length} course(s), {mandatoryHours} credit hours.
+            </p>
+            {mandatory.length === 0 ? (
+              <p>No mandatory candidates found.</p>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Course</th>
+                    <th>Hours</th>
+                    <th>Reason</th>
+                    <th>Last Result</th>
+                    <th>Recommended Semester</th>
+                    <th>Offering Season</th>
+                    <th>Prerequisites</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mandatory.map((c) => (
+                    <tr key={c.code}>
+                      <td>{c.code}</td>
+                      <td>{c.name}</td>
+                      <td>{c.creditHours}</td>
+                      <td>{c.reason}</td>
+                      <td>{c.lastGrade ? `${c.lastGrade} (${c.lastSession})` : "Never attended"}</td>
+                      <td>{c.recommendedSemester ?? "—"}</td>
+                      <td>{joinList(c.offeringSeason)}</td>
+                      <td>{joinList(c.prerequisites, "None")}</td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         )}
       </div>

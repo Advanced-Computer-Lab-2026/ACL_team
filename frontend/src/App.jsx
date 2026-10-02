@@ -98,9 +98,10 @@ function App() {
   element={<StudentDetails />}
 />
             <Route path="/advisor/students" element={<AdvisorStudents />} />
-            <Route path="/students/:studentId/advising" element={<StudentAdvisingDetails />} />
-            <Route path="/my/academic-history" element={<StudentAdvisingDetails />} />
-            <Route path="/my/transcript" element={<StudentAdvisingDetails />} />
+                        <Route path="/students/:studentId/advising" element={<StudentAdvisingDetails mode="advisor" />} />
+            <Route path="/coordinator/students/:studentId/academic" element={<StudentAdvisingDetails mode="coordinator" />} />
+            <Route path="/my/academic-history" element={<StudentAdvisingDetails key="my-history" mode="self" initialTab="history" />} />
+            <Route path="/my/transcript" element={<StudentAdvisingDetails key="my-transcript" mode="self" initialTab="transcript" />} />
           </Routes>
         </main>
       </div>
