@@ -1,100 +1,437 @@
-import { describe, it } from "node:test";
-import assert from "node:assert";
-import request from "supertest";
+import { after, afterEach, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import express from "express";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
-import app from "../server.js";
+
 import User from "../models/User.js";
-import AcademicRecord from "../models/AcademicRecord.js";
 import Course from "../models/Course.js";
+import AcademicRecord from "../models/AcademicRecord.js";
+import AcademicTerm from "../models/AcademicTerm.js";
+import StudentSchedule from "../models/StudentSchedule.js";
+import advisingRoutes from "../routes/advisingRoutes.js";
 
-let mongoServer;
+/*
+ * M7 – Requirements 50, 51, 52, 53, 54, 55, 61
+ * Same pattern as the team's other tests: in-memory MongoDB, a small Express app,
+ * and the signed-in user placed on req.user.
+ */
 
-describe("Advising API", () => {
-  // Setup memory DB before all tests
-  before(async () => {
-    mongoServer = await MongoMemoryServer.create();
-    const uri = mongoServer.getUri();
-    await mongoose.connect(uri);
-  });
+let memoryServer;
+let savedDevEmail;
+let savedNodeEnv;
 
-  // Cleanup after all tests
-  after(async () => {
-    await mongoose.disconnect();
-    await mongoServer.stop();
-  });
+before(async () => {
+  memoryServer = await MongoMemoryServer.create();
+  await mongoose.connect(memoryServer.getUri());
+});
 
-  // Seed basic data for each test
-  async function seedTestUser(role, studentType = null) {
-    const user = new User({
-      fullName: "Test User",
-      email: `${role}@guc.edu.eg`,
-      password: "password123",
-      role: role,
-      active: true,
-      studentType: studentType,
-      studentId: "64-00000",
-      major: "CS",
-      currentSemester: 3,
-    });
-    return await user.save();
+after(async () => {
+  await mongoose.disconnect();
+  await memoryServer.stop();
+});
+
+beforeEach(() => {
+  savedDevEmail = process.env.DEV_USER_EMAIL;
+  savedNodeEnv = process.env.NODE_ENV;
+  delete process.env.DEV_USER_EMAIL;
+  process.env.NODE_ENV = "test";
+});
+
+afterEach(async () => {
+  if (savedDevEmail === undefined) delete process.env.DEV_USER_EMAIL;
+  else process.env.DEV_USER_EMAIL = savedDevEmail;
+
+  if (savedNodeEnv === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = savedNodeEnv;
+
+  for (const collection of Object.values(mongoose.connection.collections)) {
+    await collection.deleteMany({});
   }
+});
 
-  // Helper to simulate JWT auth in supertest (simplified for test)
-  // Since the app uses devCurrentUser for dev, we can rely on that or use a mock
-  // For these tests, we assume the protect middleware is working.
+/* ---------------- helpers ---------------- */
 
-  it("should allow Advisor to view advising students list (Req 50)", async () => {
-    // This is a simplified test. In a real environment, we'd use a signed token.
-    // Since the app has devCurrentUser, we can bypass auth if DISABLE_AUTH=true.
-    process.env.DISABLE_AUTH = "true";
-    const res = await request(app).get("/api/advising/advisor/students");
-    assert.strictEqual(res.status, 200);
-    assert.ok(Array.isArray(res.body.students));
-    process.env.DISABLE_AUTH = "false";
+const DAY = 24 * 60 * 60 * 1000;
+
+async function call(user, path) {
+  const app = express();
+  app.use(express.json());
+  if (user) {
+    app.use((req, _res, next) => {
+      req.user = user;
+      next();
+    });
+  }
+  app.use("/api/advising", advisingRoutes);
+
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}${path}`);
+    const body = await response.json();
+    return { status: response.status, body };
+  } finally {
+    await new Promise((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve()))
+    );
+  }
+}
+
+async function createStaff(role, email) {
+  return User.create({
+    fullName: email.split("@")[0],
+    email,
+    password: "test-password",
+    role,
+    active: true,
+  });
+}
+
+async function createStudent({
+  studentType = "advising",
+  studentId,
+  fullName,
+  email,
+  major = "CS",
+  currentSemester = 3,
+  advisingReason,
+  assignedAdvisor,
+}) {
+  return User.create({
+    fullName,
+    email,
+    password: "test-password",
+    role: "student",
+    active: true,
+    studentType,
+    studentId,
+    major,
+    currentSemester,
+    gpa: 2.5,
+    advisingReason,
+    assignedAdvisor: assignedAdvisor?._id,
+  });
+}
+
+async function createCourse(code, creditHours, curriculum, extra = {}) {
+  return Course.create({
+    code,
+    name: `${code} name`,
+    creditHours,
+    courseType: "core",
+    major: "both",
+    curriculum,
+    recommendedSemester: curriculum[0]?.semester,
+    offeringSeason: ["Winter"],
+    prerequisites: [],
+    ...extra,
+  });
+}
+
+async function addRecord(student, course, { year, season, status, grade, gradePoints }) {
+  return AcademicRecord.create({
+    student: student._id,
+    course: course._id,
+    courseCode: course.code,
+    academicYear: year,
+    season,
+    status,
+    grade,
+    gradePoints,
+    creditHours: course.creditHours,
+  });
+}
+
+const both = (semester) => [
+  { major: "CS", semester },
+  { major: "DMET", semester },
+];
+
+async function createTwoAdvisorsAndStudents() {
+  const advisorA = await createStaff("advisor", "advisor.a@guc.edu.eg");
+  const advisorB = await createStaff("advisor", "advisor.b@guc.edu.eg");
+
+  const mariam = await createStudent({
+    studentId: "64-11111",
+    fullName: "Mariam Hassan",
+    email: "mariam.hassan@student.guc.edu.eg",
+    major: "CS",
+    advisingReason: "probation",
+    assignedAdvisor: advisorA,
+  });
+  const omar = await createStudent({
+    studentId: "64-22222",
+    fullName: "Omar Mohamed",
+    email: "omar.mohamed@student.guc.edu.eg",
+    major: "DMET",
+    advisingReason: "transfer",
+    assignedAdvisor: advisorB,
+  });
+  const normal = await createStudent({
+    studentType: "normal",
+    studentId: "64-33333",
+    fullName: "Normal Student",
+    email: "normal@student.guc.edu.eg",
   });
 
-  it("should forbid Coordinator from accessing Advisor-only list (Req 50)", async () => {
-    // Mocking user as coordinator
-    // This requires the middleware to be testable. 
-    // We will simulate by creating a coordinator and attempting access if we had a token.
-    // For now, we test the logic:
-    const coordinator = await seedTestUser("coordinator");
-    
-    // We simulate the role check that would happen in the route
-    // (Since we can't easily sign tokens here without the secret, 
-    // we test the la-mode logic)
-    assert.strictEqual("coordinator" !== "advisor", true);
+  return { advisorA, advisorB, mariam, omar, normal };
+}
+
+function ids(students) {
+  return students.map((s) => s.studentId).sort();
+}
+
+/* ---------------- Requirement 50 ---------------- */
+
+test("Req 50: an advisor sees ALL advising students with calculated workflow fields", async () => {
+  const { advisorA } = await createTwoAdvisorsAndStudents();
+
+  const res = await call(advisorA, "/api/advising/advisor/students");
+
+  assert.equal(res.status, 200);
+  // Includes the student assigned to another advisor, excludes the normal student
+  assert.deepEqual(ids(res.body.students), ["64-11111", "64-22222"]);
+  for (const student of res.body.students) {
+    assert.equal(student.workflowStatus, "Not Started");
+    assert.equal(student.blockingStep, "Advisor to create draft schedule");
+    assert.ok(student.lastUpdateTime);
+    assert.ok(student.assignedAdvisor.fullName);
+  }
+});
+
+test("Req 50: workflow status is calculated from the student's schedule", async () => {
+  const { advisorA, mariam } = await createTwoAdvisorsAndStudents();
+  const now = new Date();
+  const term = await AcademicTerm.create({
+    academicYear: "2026/2027",
+    season: "Winter",
+    termStart: new Date(now.getTime() - DAY),
+    termEnd: new Date(now.getTime() + DAY),
+    teachingStart: new Date(now.getTime() - DAY),
+    teachingEnd: new Date(now.getTime() + DAY),
+    advisingDeadline: new Date(now.getTime() + DAY),
+    swapDeadline: new Date(now.getTime() + DAY),
+  });
+  await StudentSchedule.create({
+    student: mariam._id,
+    term: term._id,
+    studentType: "advising",
+    status: "Draft",
+    courses: [],
   });
 
-  it("should allow Advising Student to see their own history (Req 54)", async () => {
-    const student = await seedTestUser("student", "advising");
-    process.env.DISABLE_AUTH = "true";
-    // Mocking req.user as the student
-    const res = await request(app).get(`/api/advising/students/${student._id}/history`);
-    assert.strictEqual(res.status, 200);
-    process.env.DISABLE_AUTH = "false";
-  });
+  const res = await call(advisorA, "/api/advising/advisor/students");
+  const row = res.body.students.find((s) => s.studentId === "64-11111");
 
-  it("should forbid Normal Student from accessing history (Req 54)", async () => {
-    const normalStudent = await seedTestUser("student", "normal");
-    // Logic: Normal student role is 'student', but studentType is 'normal'
-    // Our middleware should catch this.
-    assert.strictEqual(normalStudent.studentType !== "advising", true);
-  });
+  assert.equal(row.workflowStatus, "Draft");
+  assert.equal(row.blockingStep, "Advisor to complete and validate the draft");
+});
 
-  it("should allow Advisor/Coordinator to view any student history (Req 54)", async () => {
-    const student = await seedTestUser("student", "advising");
-    process.env.DISABLE_AUTH = "true";
-    const res = await request(app).get(`/api/advising/students/${student._id}/history`);
-    assert.strictEqual(res.status, 200);
-    process.env.DISABLE_AUTH = "false";
-  });
+/* ---------------- Requirement 51 ---------------- */
 
-  it("should forbid Administrator from accessing advising features (Req 50-61)", async () => {
-    const admin = await seedTestUser("administrator");
-    assert.strictEqual(admin.role === "administrator", true);
-    // Logic check: Administrator is not in ['advisor', 'coordinator']
-    assert.ok(!["advisor", "coordinator"].includes(admin.role));
-  });
+test("Req 51: search by student ID, full name or GUC email (case-insensitive)", async () => {
+  const { advisorA } = await createTwoAdvisorsAndStudents();
+
+  const byId = await call(advisorA, "/api/advising/advisor/students?query=64-111");
+  assert.deepEqual(ids(byId.body.students), ["64-11111"]);
+
+  const byName = await call(advisorA, "/api/advising/advisor/students?query=omar");
+  assert.deepEqual(ids(byName.body.students), ["64-22222"]);
+
+  const byEmail = await call(
+    advisorA,
+    `/api/advising/advisor/students?query=${encodeURIComponent("MARIAM.HASSAN@")}`
+  );
+  assert.deepEqual(ids(byEmail.body.students), ["64-11111"]);
+
+  // Special characters are treated as text, not as a broken pattern
+  const special = await call(advisorA, `/api/advising/advisor/students?query=${encodeURIComponent("(")}`);
+  assert.equal(special.status, 200);
+  assert.deepEqual(special.body.students, []);
+});
+
+/* ---------------- Requirement 52 ---------------- */
+
+test("Req 52: filters can be combined, and 'me' shows only my assigned students", async () => {
+  const { advisorA } = await createTwoAdvisorsAndStudents();
+  const list = (qs) => call(advisorA, `/api/advising/advisor/students?${qs}`);
+
+  assert.deepEqual(ids((await list("advisorId=me")).body.students), ["64-11111"]);
+  assert.deepEqual(ids((await list("major=DMET")).body.students), ["64-22222"]);
+  assert.deepEqual(ids((await list("advisingReason=probation")).body.students), ["64-11111"]);
+  assert.deepEqual(ids((await list("advisorId=me&major=CS")).body.students), ["64-11111"]);
+  assert.deepEqual(ids((await list("major=CS&advisingReason=transfer")).body.students), []);
+  assert.deepEqual(
+    ids((await list(`scheduleStatus=${encodeURIComponent("Not Started")}`)).body.students),
+    ["64-11111", "64-22222"]
+  );
+  assert.deepEqual(ids((await list("pendingRequestType=None")).body.students), ["64-11111", "64-22222"]);
+  assert.deepEqual(
+    ids((await list(`pendingRequestType=${encodeURIComponent("Extra hours")}`)).body.students),
+    []
+  );
+});
+
+test("Req 52: advisors get the advisor list for the Advisor filter", async () => {
+  const { advisorA } = await createTwoAdvisorsAndStudents();
+
+  const res = await call(advisorA, "/api/advising/advisor/advisor-options");
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(
+    res.body.advisors.map((a) => a.email).sort(),
+    ["advisor.a@guc.edu.eg", "advisor.b@guc.edu.eg"]
+  );
+});
+
+/* ---------------- Requirements 50-53 access ---------------- */
+
+test("Req 50-53: only advisors may use the advisor student list", async () => {
+  await createTwoAdvisorsAndStudents();
+  const coordinator = await createStaff("coordinator", "coordinator@guc.edu.eg");
+
+  const forbidden = await call(coordinator, "/api/advising/advisor/students");
+  assert.equal(forbidden.status, 403);
+  assert.equal(forbidden.body.error.code, "ADVISOR_ONLY");
+
+  const unauthenticated = await call(null, "/api/advising/advisor/students");
+  assert.equal(unauthenticated.status, 401);
+});
+
+/* ---------------- Requirements 54 and 61 ---------------- */
+
+async function createHistoryFixture() {
+  const { advisorA, mariam, normal } = await createTwoAdvisorsAndStudents();
+
+  const csen102 = await createCourse("CSEN 102", 6, both(1));
+  const math103 = await createCourse("MATH 103", 8, both(1));
+  const phys101 = await createCourse("PHYS 101", 5, both(1));
+  const edpt201 = await createCourse("EDPT 201", 3, both(1)); // never attended
+  const csen202 = await createCourse("CSEN 202", 6, both(2)); // in progress
+  await createCourse("CSEN 301", 6, both(3)); // remaining, not yet due
+  await createCourse("ELEC 001", 4, both(9), { courseType: "elective" }); // electives excluded
+  await createCourse("DMET 602", 4, [{ major: "DMET", semester: 6 }], { major: "DMET" }); // other major
+
+  await addRecord(mariam, csen102, { year: "2024/2025", season: "Winter", status: "passed", grade: "A", gradePoints: 1.0 });
+  await addRecord(mariam, math103, { year: "2024/2025", season: "Winter", status: "failed", grade: "F", gradePoints: 5.0 });
+  await addRecord(mariam, math103, { year: "2024/2025", season: "First Makeup", status: "passed", grade: "C", gradePoints: 3.0 });
+  await addRecord(mariam, phys101, { year: "2024/2025", season: "Spring", status: "failed", grade: "F", gradePoints: 5.0 });
+  await addRecord(mariam, csen202, { year: "2025/2026", season: "Winter", status: "inProgress" });
+
+  return { advisorA, mariam, normal };
+}
+
+test("Req 54 + 61: history groups completed, current and remaining; failed and unattended are mandatory", async () => {
+  const { advisorA, mariam } = await createHistoryFixture();
+
+  const res = await call(advisorA, `/api/advising/students/${mariam._id}/history`);
+  assert.equal(res.status, 200);
+
+  const body = res.body;
+  assert.equal(body.student.studentId, "64-11111");
+  assert.equal(body.student.assignedAdvisor.email, "advisor.a@guc.edu.eg");
+
+  // Completed: MATH 103 counts once, passed in First Makeup with C
+  assert.deepEqual(body.completed.map((c) => c.code).sort(), ["CSEN 102", "MATH 103"]);
+  assert.equal(body.completed.find((c) => c.code === "MATH 103").grade, "C");
+  assert.equal(body.completedHours, 14);
+
+  assert.deepEqual(body.current.map((c) => c.code), ["CSEN 202"]);
+
+  // Remaining: no completed, no current, no electives, no other-major courses
+  assert.deepEqual(body.remaining.map((c) => c.code).sort(), ["CSEN 301", "EDPT 201", "PHYS 101"]);
+  assert.ok(body.remaining.every((c) => Array.isArray(c.prerequisites)));
+  assert.ok(body.remaining.every((c) => Array.isArray(c.offeringSeason)));
+
+  // Req 61: failed (PHYS 101) and unattended (EDPT 201); CSEN 301 is not due yet
+  const reasons = Object.fromEntries(body.mandatoryCandidates.map((c) => [c.code, c.reason]));
+  assert.deepEqual(reasons, { "PHYS 101": "Failed", "EDPT 201": "Unattended" });
+});
+
+test("Req 54: coordinators can view any advising student's history", async () => {
+  const { mariam } = await createHistoryFixture();
+  const coordinator = await createStaff("coordinator", "coordinator@guc.edu.eg");
+
+  const res = await call(coordinator, `/api/advising/students/${mariam._id}/history`);
+
+  assert.equal(res.status, 200);
+  assert.equal(res.body.student.studentId, "64-11111");
+});
+
+test("Req 54: an advising student sees only their OWN history, without mandatory candidates", async () => {
+  const { mariam } = await createHistoryFixture();
+
+  const own = await call(mariam, "/api/advising/my/history");
+  assert.equal(own.status, 200);
+  assert.equal(own.body.student.studentId, "64-11111");
+  assert.equal(own.body.mandatoryCandidates, undefined);
+
+  // Cannot use the staff route to read someone else's history
+  const other = await call(mariam, `/api/advising/students/${new mongoose.Types.ObjectId()}/history`);
+  assert.equal(other.status, 403);
+});
+
+test("Req 54-56: normal students and administrators are forbidden", async () => {
+  const { mariam, normal } = await createHistoryFixture();
+  const admin = await createStaff("administrator", "admin@guc.edu.eg");
+
+  const normalOwn = await call(normal, "/api/advising/my/history");
+  assert.equal(normalOwn.status, 403);
+  assert.equal(normalOwn.body.error.code, "ADVISING_STUDENT_ONLY");
+
+  const adminStaff = await call(admin, `/api/advising/students/${mariam._id}/history`);
+  assert.equal(adminStaff.status, 403);
+
+  const adminOwn = await call(admin, "/api/advising/my/history");
+  assert.equal(adminOwn.status, 403);
+});
+
+/* ---------------- Requirement 55 ---------------- */
+
+test("Req 55: only attended years are listed, newest first", async () => {
+  const { advisorA, mariam } = await createHistoryFixture();
+
+  const staff = await call(advisorA, `/api/advising/students/${mariam._id}/years`);
+  assert.equal(staff.status, 200);
+  assert.deepEqual(staff.body.years, ["2025/2026", "2024/2025"]);
+
+  const own = await call(mariam, "/api/advising/my/years");
+  assert.deepEqual(own.body.years, ["2025/2026", "2024/2025"]);
+});
+
+test("Req 55: transcript sessions are in order, empty sessions are hidden, session GPA is calculated", async () => {
+  const { advisorA, mariam } = await createHistoryFixture();
+  const year = encodeURIComponent("2024/2025");
+
+  const res = await call(advisorA, `/api/advising/students/${mariam._id}/transcript/${year}`);
+
+  assert.equal(res.status, 200);
+  assert.equal(res.body.year, "2024/2025");
+  assert.equal(res.body.student.studentId, "64-11111");
+  assert.deepEqual(res.body.sessions.map((s) => s.season), ["Winter", "Spring", "First Makeup"]);
+
+  // Winter: CSEN 102 (A = 1.0, 6h) and MATH 103 (F = 5.0, 8h) -> (6 + 40) / 14 = 3.29
+  const winter = res.body.sessions.find((s) => s.season === "Winter");
+  assert.equal(winter.gpa, 3.29);
+  assert.deepEqual(winter.courses.map((c) => c.code).sort(), ["CSEN 102", "MATH 103"]);
+
+  const own = await call(mariam, `/api/advising/my/transcript/${year}`);
+  assert.equal(own.status, 200);
+  assert.deepEqual(own.body.sessions.map((s) => s.season), ["Winter", "Spring", "First Makeup"]);
+});
+
+test("Req 55: a year with no records returns 404", async () => {
+  const { advisorA, mariam } = await createHistoryFixture();
+
+  const res = await call(
+    advisorA,
+    `/api/advising/students/${mariam._id}/transcript/${encodeURIComponent("2019/2020")}`
+  );
+
+  assert.equal(res.status, 404);
+  assert.equal(res.body.error.code, "NO_RECORDS_FOUND");
 });
