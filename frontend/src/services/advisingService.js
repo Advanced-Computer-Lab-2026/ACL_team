@@ -39,3 +39,34 @@ export async function getMyAdvisor() {
   const response = await api.get("/advising/my-advisor");
   return response.data;
 }
+
+/**
+ * Requirement 50, 51, 52
+ * Get advising students with optional search and filters.
+ */
+export async function getAdvisorStudents(query, filters) {
+  const params = { query };
+  if (filters) {
+    Object.assign(params, filters);
+  }
+  const response = await api.get("/advising/advisor/students", { params });
+  return response.data;
+}
+
+/**
+ * Requirement 54, 61
+ * Get student academic history.
+ */
+export async function getStudentAcademicHistory(studentId) {
+  const response = await api.get(`/advising/students/${studentId}/history`);
+  return response.data;
+}
+
+/**
+ * Requirement 55
+ * Get student transcript for a specific year.
+ */
+export async function getStudentTranscript(studentId, year) {
+  const response = await api.get(`/advising/students/${studentId}/transcript/${year}`);
+  return response.data;
+}

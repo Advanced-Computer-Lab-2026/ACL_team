@@ -470,3 +470,195 @@ export async function listAdvisingStudents() {
 
   return students;
 }
+/*
+============================================================
+REQUIREMENT 50, 51, 52
+Advisor views/searches/filters advising students.
+============================================================
+*/
+export async function searchAndFilterAdvisingStudents({
+  query,
+  filters,
+  currentAdvisorId,
+}) {
+  const filterQuery = {
+    role: "student",
+    studentType: "advising",
+  };
+
+  // Search (Req 51): studentId, fullName, or email
+  if (query) {
+    const q = query.trim();
+    filterQuery.$or = [
+      { studentId: { $regex: q, options: "i" } },
+      { fullName: { $regex: q, options: "i" } },
+      { email: { $regex: q, options: "i" } },
+    ];
+  }
+
+  // Filters (Req 52)
+  if (filters) {
+    if (filters.advisorId) {
+      filterQuery.assignedAdvisor = filters.advisorId;
+    }
+    if (filters.major) {
+      filterQuery.major = filters.major;
+    }
+    if (filters.advisingReason) {
+      filterQuery.advisingReason = filters.advisingReason;
+    }
+    if (filters.scheduleStatus) {
+      filterQuery.scheduleStatus = filters.scheduleStatus;
+    }
+    if (filters.pendingRequestType) {
+      filterQuery.pendingRequestType = filters.pendingRequestType;
+    }
+  }
+
+  const students = await User.find(filterQuery)
+    .select(
+      "fullName email studentId faculty major currentSemester advisingReason assignedAdvisor workflowStatus blockingStep lastUpdateTime"
+    )
+    .populate("assignedAdvisor", "fullName email")
+    .sort({ fullName: 1 })
+    .lean();
+
+  return students;
+}
+
+/*
+============================================================
+REQUIREMENT 54, 61
+Academic History: Completed, Current, Remaining, and Mandatory Candidates.
+============================================================
+*/
+export async function getStudentAcademicHistory(studentId) {
+  if (!mongoose.isValidObjectId(studentId)) {
+    throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID provided.");
+  }
+
+  const student = await User.findOne({ _id: studentId, role: "student" })
+    .select("fullName major currentSemester assignedAdvisor")
+    .populate("assignedAdvisor", "fullName email");
+
+  if (!student) {
+    throw new AdvisingError(404, "STUDENT_NOT_FOUND", "Student not found.");
+  }
+
+  // 1. Completed Courses
+  const completedRecords = await AcademicRecord.find({
+    student: studentId,
+    status: "passed",
+  }).populate("course", "code name creditHours").lean();
+
+  const completedCourses = completedRecords.map(r => ({
+    code: r.course?.code || r.courseCode,
+    name: r.course?.name || "Unknown",
+    grade: r.grade,
+    creditHours: r.creditHours,
+    season: r.season,
+    year: r.academicYear
+  }));
+
+  // 2. Current Courses
+  const currentRecords = await AcademicRecord.find({
+    student: studentId,
+    status: { $nin: ["passed", "failed"] },
+  }).populate("course", "code name creditHours").lean();
+
+  const currentCourses = currentRecords.map(r => ({
+    code: r.course?.code || r.courseCode,
+    name: r.course?.name || "Unknown",
+    creditHours: r.creditHours,
+    season: r.season
+  }));
+
+  // 3. Remaining Courses & Mandatory Candidates (Req 61)
+  const allMajorCourses = await Course.find({ major: student.major }).lean();
+  const completedCourseCodes = new Set(completedCourses.map(c => c.code));
+  
+  const remaining = [];
+  const mandatoryCandidates = [];
+
+  for (const course of allMajorCourses) {
+    if (!completedCourseCodes.has(course.code)) {
+      remaining.push({
+        code: course.code,
+        name: course.name,
+        creditHours: course.creditHours,
+        prerequisites: course.prerequisites,
+        offeringSeason: course.offeringSeason
+      });
+
+      const failure = await AcademicRecord.findOne({
+        student: studentId,
+        course: course._id,
+        status: "failed"
+      });
+
+      if (failure) {
+        mandatoryCandidates.push({
+          code: course.code,
+          name: course.name,
+          reason: "Failed attempt"
+        });
+      }
+    }
+  }
+
+  return {
+    student: {
+      fullName: student.fullName,
+      major: student.major,
+      currentSemester: student.currentSemester,
+      assignedAdvisor: student.assignedAdvisor,
+    },
+    completed: completedCourses,
+    current: currentCourses,
+    remaining: remaining,
+    mandatoryCandidates: mandatoryCandidates
+  };
+}
+
+/*
+============================================================
+REQUIREMENT 55
+Transcript by Academic Year.
+============================================================
+*/
+export async function getStudentTranscriptByYear(studentId, year) {
+  if (!mongoose.isValidObjectId(studentId)) {
+    throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID.");
+  }
+
+  const records = await AcademicRecord.find({
+    student: studentId,
+    academicYear: year,
+  }).populate("course", "code name creditHours").lean();
+
+  if (!records.length) {
+    throw new AdvisingError(404, "NO_RECORDS_FOUND", \`No records found for the academic year \${year}.\`);
+  }
+
+  const seasons = ["Winter", "Spring", "Summer", "First Makeup", "Second Makeup"];
+  const transcript = {};
+  
+  seasons.forEach(s => {
+    transcript[s] = records
+      .filter(r => r.season === s)
+       
+      .map(r => ({
+        code: r.course?.code || r.courseCode,
+        name: r.course?.name || "Unknown",
+        grade: r.grade,
+        status: r.status,
+        creditHours: r.creditHours
+      }));
+  });
+
+  return {
+    year,
+    studentId,
+    records: transcript
+  };
+}

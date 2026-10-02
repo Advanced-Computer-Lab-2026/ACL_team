@@ -9,6 +9,9 @@ import {
   getCurrentAdvisor,
   getAdvisors,
   getAdvisingStudents,
+  getAdvisorStudents,
+  getAcademicHistory,
+  getTranscript,
 } from "../controllers/advisingController.js";
 
 const router = express.Router();
@@ -176,3 +179,67 @@ router.get(
 );
 
 export default router;
+/*
+============================================================
+REQUIREMENT 50, 51, 52
+Advisor views/searches/filters advising students.
+
+GET /api/advising/advisor/students
+Query Params: query, advisorId, major, advisingReason, scheduleStatus, pendingRequestType
+============================================================
+*/
+function requireAdvisorOrCoordinator(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({
+      error: {
+        code: "UNAUTHENTICATED",
+        message: "You need to be signed in.",
+      },
+    });
+  }
+
+  if (req.user.role !== "advisor" && req.user.role !== "coordinator") {
+    return res.status(403).json({
+      error: {
+        code: "FORBIDDEN",
+        message: "Only advisors and coordinators can access this resource.",
+      },
+    });
+  }
+
+  next();
+}
+
+router.get(
+  "/advisor/students",
+  requireAdvisorOrCoordinator,
+  getAdvisorStudents
+);
+
+/*
+============================================================
+REQUIREMENT 54, 61
+Academic History view.
+
+GET /api/advising/students/:studentId/history
+============================================================
+*/
+router.get(
+  "/students/:studentId/history",
+  requireAdvisorOrCoordinator,
+  getAcademicHistory
+);
+
+/*
+============================================================
+REQUIREMENT 55
+Transcript by Academic Year.
+
+GET /api/advising/students/:studentId/transcript/:year
+============================================================
+*/
+router.get(
+  "/students/:studentId/transcript/:year",
+  requireAdvisorOrCoordinator,
+  getTranscript
+);
