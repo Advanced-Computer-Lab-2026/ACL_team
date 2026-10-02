@@ -570,6 +570,16 @@ export async function getStudentTranscriptByYear(studentId, year) {
   });
   return { year, studentId, records: transcript };
 }
+export async function getStudentYears(studentId) {
+  if (!mongoose.isValidObjectId(studentId)) {
+    throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID provided.");
+  }
+  const records = await AcademicRecord.find({ student: studentId })
+    .distinct("academicYear");
+
+  return { years: records.sort().reverse() };
+}
+
 export async function getStudentAcademicHistory(studentId) {
   if (!mongoose.isValidObjectId(studentId)) {
     throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID provided.");
