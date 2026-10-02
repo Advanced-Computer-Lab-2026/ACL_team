@@ -55,7 +55,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
     mode === "advisor"
       ? location.state?.backTo || "/advisor/students"
       : mode === "coordinator"
-      ? `/students/${studentId}`
+      ? location.state?.backTo || `/students/${studentId}`
       : "/";
   const backLabel =
     mode === "advisor"
