@@ -555,10 +555,11 @@ REQUIREMENT 54, 61
 Academic History: Completed, Current, Remaining, and Mandatory Candidates.
 ============================================================
 */
+export async function getStudentTranscriptByYear(studentId, year) {
   if (!mongoose.isValidObjectId(studentId)) throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID.");
   const records = await AcademicRecord.find({ student: studentId, academicYear: year })
     .populate("course", "code name creditHours").lean();
-  if (!records.length) throw new AdvisingError(404, "NO_RECORDS_FOUND", \`No records found for the academic year \${year}.\`);
+  if (!records.length) throw new AdvisingError(404, "NO_RECORDS_FOUND", `No records found for the academic year ${year}.`);
   const seasons = ["Winter", "Spring", "Summer", "First Makeup", "Second Makeup"];
   const transcript = {};
   seasons.forEach(s => {
