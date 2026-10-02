@@ -56,11 +56,11 @@ function StudentAdvisingDetails() {
     doc.text("Official Academic Transcript", 105, 20, { align: "center" });
 
     doc.setFontSize(12);
-    doc.text(`Student ID: ${studentId}`, 14, 30);
+    doc.text(`Student ID: ${history?.student?.studentId || "N/A"}`, 14, 30);
     doc.text(`Name: ${history?.student?.fullName}`, 14, 37);
     doc.text(`Major: ${history?.student?.major}`, 14, 44);
     doc.text(`Academic Year: ${selectedYear}`, 14, 51);
-    doc.text(`Cumulative GPA: ${history?.student?.cumulativeGPA || "N/A"}`, 14, 58);
+    doc.text(`Cumulative GPA: ${history?.student?.cumulativeGPA || history?.student?.gpa || "N/A"}`, 14, 58);
 
     let currentY = 65;
     const seasons = ["Winter", "Spring", "Summer", "First Makeup", "Second Makeup"];
@@ -85,7 +85,7 @@ function StudentAdvisingDetails() {
       }
     });
 
-    doc.save(`Transcript_${studentId}_${selectedYear}.pdf`);
+    doc.save(`Transcript_${history?.student?.studentId || "student"}_${selectedYear}.pdf`);
   };
 
   if (loading) return <div className="page-container"><p>Loading student data...</p></div>;
@@ -181,7 +181,7 @@ function StudentAdvisingDetails() {
               </select>
               <button className="success-button" onClick={downloadPDF}>Download PDF</button>
             </div>
-            {error && <p className="error-message">{error}</p>}
+            {error && <p className="error-message">{error}</p>
             {transcript && (
               <div className="transcript-paper">
                 <h3>Official Transcript - {selectedYear}</h3>
