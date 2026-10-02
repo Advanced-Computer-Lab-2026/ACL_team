@@ -20,6 +20,8 @@
     "express": "^5.2.1",
     "mongoose": "^9.10.2",
     "nodemailer": "^10.0.13"
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.10.2"
   },
   "devDependencies": {
     "mongodb-memory-server": "^11.3.0",
