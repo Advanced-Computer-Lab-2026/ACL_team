@@ -11,6 +11,7 @@ import Slot from "./models/Slot.js";
 import ScheduleTemplate from "./models/ScheduleTemplate.js";
 import StudentSchedule from "./models/StudentSchedule.js";
 import WalletTransaction from "./models/WalletTransaction.js";
+import seedM7AdditionalRecords from "./seed/m7AcademicRecords.js";
 
 /*
 |--------------------------------------------------------------------------
@@ -1108,6 +1109,7 @@ async function seedDatabase() {
     console.log("=================================");
     console.log("Demo password:", DEMO_PASSWORD);
     console.log("=================================");
+    await seedM7AdditionalRecords();
   } catch (error) {
     console.error("");
     console.error("SEEDING FAILED");
