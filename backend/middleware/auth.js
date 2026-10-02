@@ -17,7 +17,7 @@ async function protect(req, res, next) {
     req.user = {
       _id: process.env.DEV_FAKE_ADMIN_ID || '000000000000000000000000',
       role: 'Administrator',
-      isActive: true,
+      active: true,  // user model has active not isActive
     };
     return next();
   }
@@ -44,7 +44,7 @@ async function protect(req, res, next) {
     if (!user) {
       return res.status(401).json({ message: 'User no longer exists' });
     }
-    if (!user.isActive) {
+    if (!user.active) {
       return res.status(403).json({ message: 'Account is deactivated' });
     }
 
