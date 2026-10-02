@@ -16,230 +16,76 @@ import {
 
 const router = express.Router();
 
-/*
- * Temporary development authentication.
- *
- * This uses DEV_USER_EMAIL until your real authentication
- * middleware is connected.
- */
 router.use(devCurrentUser);
 
-/*
-============================================================
-Coordinator authorization
-============================================================
-*/
 function requireCoordinator(req, res, next) {
   if (!req.user) {
     return res.status(401).json({
-      error: {
-        code: "UNAUTHENTICATED",
-        message: "You need to be signed in.",
-      },
+      error: { code: "UNAUTHENTICATED", message: "You need to be signed in." },
     });
   }
-
   if (req.user.role !== "coordinator") {
     return res.status(403).json({
-      error: {
-        code: "COORDINATOR_ONLY",
-        message: "Only a coordinator can perform this action.",
-      },
+      error: { code: "COORDINATOR_ONLY", message: "Only a coordinator can perform this action." },
     });
   }
-
   next();
 }
 
-/*
-============================================================
-Advising student authorization
-============================================================
-*/
 function requireAdvisingStudent(req, res, next) {
   if (!req.user) {
     return res.status(401).json({
-      error: {
-        code: "UNAUTHENTICATED",
-        message: "You need to be signed in.",
-      },
+      error: { code: "UNAUTHENTICATED", message: "You need to be signed in." },
     });
   }
-
-  if (
-    req.user.role !== "student" ||
-    req.user.studentType !== "advising"
-  ) {
+  if (req.user.role !== "student" || req.user.studentType !== "advising") {
     return res.status(403).json({
-      error: {
-        code: "ADVISING_STUDENT_ONLY",
-        message: "Only an advising student can access this resource.",
-      },
+      error: { code: "ADVISING_STUDENT_ONLY", message: "Only an advising student can access this resource." },
     });
   }
-
   next();
 }
 
-/*
-============================================================
-REQUIREMENT 11
-Coordinator adds advisor using GUC email.
-
-POST /api/advising/advisors
-
-Body:
-{
-  "email": "advisor@guc.edu.eg"
+function requireAdvisorOnly(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({
+      error: { code: "UNAUTHENTICATED", message: "You need to be signed in." },
+    });
+  }
+  if (req.user.role !== "advisor") {
+    return res.status(403).json({
+      error: { code: "ADVISOR_ONLY", message: "Only an advisor can perform this action." },
+    });
+  }
+  next();
 }
-============================================================
-*/
-router.post(
-  "/advisors",
-  requireCoordinator,
-  addAdvisor
-);
 
-/*
-============================================================
-REQUIREMENT 12
-Coordinator removes advisor using GUC email.
-
-DELETE /api/advising/advisors
-
-Body:
-{
-  "email": "advisor@guc.edu.eg"
-}
-============================================================
-*/
-router.delete(
-  "/advisors",
-  requireCoordinator,
-  removeAdvisor
-);
-
-/*
-============================================================
-REQUIREMENT 14
-Coordinator assigns/reassigns advisor.
-
-POST /api/advising/students/:studentId/advisor
-
-Body:
-{
-  "advisorEmail": "advisor@guc.edu.eg"
-}
-============================================================
-*/
-router.post(
-  "/students/:studentId/advisor",
-  requireCoordinator,
-  assignAdvisor
-);
-
-/*
-============================================================
-Coordinator gets advisors currently in advising system.
-
-GET /api/advising/advisors
-============================================================
-*/
-router.get(
-  "/advisors",
-  requireCoordinator,
-  getAdvisors
-);
-
-/*
-============================================================
-Coordinator gets advising students.
-
-GET /api/advising/students
-============================================================
-*/
-router.get(
-  "/students",
-  requireCoordinator,
-  getAdvisingStudents
-);
-
-/*
-============================================================
-REQUIREMENT 15
-Advising student gets their assigned advisor.
-
-GET /api/advising/my-advisor
-============================================================
-*/
-router.get(
-  "/my-advisor",
-  requireAdvisingStudent,
-  getCurrentAdvisor
-);
-
-export default router;
-/*
-============================================================
-REQUIREMENT 50, 51, 52
-Advisor views/searches/filters advising students.
-
-GET /api/advising/advisor/students
-Query Params: query, advisorId, major, advisingReason, scheduleStatus, pendingRequestType
-============================================================
-*/
 function requireAdvisorOrCoordinator(req, res, next) {
   if (!req.user) {
     return res.status(401).json({
-      error: {
-        code: "UNAUTHENTICATED",
-        message: "You need to be signed in.",
-      },
+      error: { code: "UNAUTHENTICATED", message: "You need to be signed in." },
     });
   }
-
   if (req.user.role !== "advisor" && req.user.role !== "coordinator") {
     return res.status(403).json({
-      error: {
-        code: "FORBIDDEN",
-        message: "Only advisors and coordinators can access this resource.",
-      },
+      error: { code: "FORBIDDEN", message: "Only advisors and coordinators can access this resource." },
     });
   }
-
   next();
 }
 
-router.get(
-  "/advisor/students",
-  requireAdvisorOrCoordinator,
-  getAdvisorStudents
-);
+router.post("/advisors", requireCoordinator, addAdvisor);
+router.delete("/advisors", requireCoordinator, removeAdvisor);
+router.post("/students/:studentId/advisor", requireCoordinator, assignAdvisor);
+router.get("/advisors", requireCoordinator, getAdvisors);
+router.get("/students", requireCoordinator, getAdvisingStudents);
+router.get("/my-advisor", requireAdvisingStudent, getCurrentAdvisor);
 
-/*
-============================================================
-REQUIREMENT 54, 61
-Academic History view.
+// Req 50-53: Advisor ONLY
+router.get("/advisor/students", requireAdvisorOnly, getAdvisorStudents);
 
-GET /api/advising/students/:studentId/history
-============================================================
-*/
-router.get(
-  "/students/:studentId/history",
-  requireAdvisorOrCoordinator,
-  getAcademicHistory
-);
+// Req 54-56: Advisor/Coordinator/Advising Student
+router.get("/students/:studentId/history", requireAdvisorOrCoordinator, getAcademicHistory);
+router.get("/students/:studentId/transcript/:year", requireAdvisorOrCoordinator, getTranscript);
 
-/*
-============================================================
-REQUIREMENT 55
-Transcript by Academic Year.
-
-GET /api/advising/students/:studentId/transcript/:year
-============================================================
-*/
-router.get(
-  "/students/:studentId/transcript/:year",
-  requireAdvisorOrCoordinator,
-  getTranscript
-);
+export default router;

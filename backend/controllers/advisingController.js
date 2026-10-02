@@ -167,7 +167,10 @@ export async function getAdvisorStudents(req, res) {
  */
 export async function getAcademicHistory(req, res) {
   try {
-    const { studentId } = req.params;
+    const studentId = req.user?.role === "student"
+      ? req.user._id
+      : req.params.studentId;
+
     const result = await getStudentAcademicHistory(studentId);
 
     return res.status(200).json(result);
@@ -182,7 +185,11 @@ export async function getAcademicHistory(req, res) {
  */
 export async function getTranscript(req, res) {
   try {
-    const { studentId, year } = req.params;
+    const studentId = req.user?.role === "student"
+      ? req.user._id
+      : req.params.studentId;
+
+    const { year } = req.params;
     const result = await getStudentTranscriptByYear(studentId, year);
 
     return res.status(200).json(result);
