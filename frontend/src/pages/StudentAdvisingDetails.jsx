@@ -181,7 +181,7 @@ function StudentAdvisingDetails() {
               </select>
               <button className="success-button" onClick={downloadPDF}>Download PDF</button>
             </div>
-            {error && <p className="error-message">{error}</p>
+            {error && <p className="error-message">{error}</p>}
             {transcript && (
               <div className="transcript-paper">
                 <h3>Official Transcript - {selectedYear}</h3>
