@@ -1,5 +1,6 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import {
+  LogOut,
   CalendarDays,
   BookOpen,
   ArrowLeftRight,
@@ -11,7 +12,33 @@ import {
   Moon,
 } from "lucide-react";
 
+import { useAuth } from "../context/useAuth.js";
+
+const ROLE_LABELS = {
+  student: "Student",
+  advisor: "Advisor",
+  coordinator: "Coordinator",
+  administrator: "Administrator",
+};
+
+function initials(fullName = "") {
+  return fullName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+}
+
 function Sidebar({ theme, toggleTheme }) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  function handleLogout() {
+    logout();
+    navigate("/login", { replace: true });
+  }
+
   const links = [
     { to: "/", label: "Schedule", icon: CalendarDays },
     { to: "/assign-group", label: "Assign group", icon: Users },
@@ -65,12 +92,17 @@ function Sidebar({ theme, toggleTheme }) {
           </span>
         </button>
 
+        <button className="theme-toggle" onClick={handleLogout}>
+          <LogOut size={18} />
+          <span>Log out</span>
+        </button>
+
         <div className="student-profile">
-          <div className="avatar">AM</div>
+          <div className="avatar">{initials(user?.fullName)}</div>
 
           <div>
-            <strong>Student</strong>
-            <span>Computer Science</span>
+            <strong>{user?.fullName}</strong>
+            <span>{ROLE_LABELS[user?.role] ?? user?.role}</span>
           </div>
         </div>
       </div>
