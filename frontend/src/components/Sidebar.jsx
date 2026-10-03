@@ -10,7 +10,7 @@ import {
   Sun,
   Moon,
 } from "lucide-react";
-
+import NotificationBell from "./notifications/NotificationBell";
 
 function Sidebar({ theme, toggleTheme }) {
   const links = [
@@ -35,7 +35,9 @@ function Sidebar({ theme, toggleTheme }) {
             <p>Spring 2025 · Week 07</p>
           </div>
         </div>
-
+        <div className="sidebar-notifications">
+  <NotificationBell />
+</div>
         <nav className="sidebar-nav">
           {links.map(({ to, label, icon: Icon }) => (
             <NavLink
