@@ -14,6 +14,9 @@ import EligibleSwapGroups from "./pages/EligibleSwapGroups";
 import AssignStandardGroup from "./pages/AssignStandardGroup";
 import StudentDirectory from "./pages/StudentDirectory.jsx";
 import StudentDetails from "./pages/StudentDetails.jsx";
+import Login from "./pages/Login.jsx";
+import ProtectedRoute from "./components/ProtectedRoute.jsx";
+import { AuthProvider } from "./context/AuthContext.jsx";
 
 function Placeholder({ title }) {
   return (
@@ -50,7 +53,16 @@ function App() {
   }
 
   return (
+    <AuthProvider>
     <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+
+        {/* Every other page requires a logged-in user */}
+        <Route
+          path="/*"
+          element={
+            <ProtectedRoute>
       <div className="app-layout">
         <Sidebar theme={theme} toggleTheme={toggleTheme} />
 
@@ -98,7 +110,12 @@ function App() {
           </Routes>
         </main>
       </div>
+            </ProtectedRoute>
+          }
+        />
+      </Routes>
     </BrowserRouter>
+    </AuthProvider>
   );
 }
 

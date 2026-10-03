@@ -10,11 +10,11 @@ import {
 } from "../controllers/academicTermController.js";
 
 const router = express.Router();
-router.use(protect, restrictTo('Administrator'));
+router.use(protect, restrictTo('administrator'));
 
 // Every route below first checks that the user is logged in (protect),
 // then checks that their role is Administrator (restrictTo).
-// router.use(protect, restrictTo("Administrator"));
+// router.use(protect, restrictTo("administrator"));
 
 router.get("/", getTerms);
 
