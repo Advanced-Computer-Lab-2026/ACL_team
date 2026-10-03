@@ -5,20 +5,26 @@
 |   router.get("/students", requireRole("coordinator", "administrator"), listStudents);
 |
 | With no roles, any logged-in user is allowed: requireRole()
+| Errors use the { error: { code, message } } shape the student directory
+| frontend reads.
 */
-export default function requireRole(...roles) {
+export default function requireRole(...allowedRoles) {
   return (req, res, next) => {
     if (!req.user) {
       return res.status(401).json({
-        code: "UNAUTHENTICATED",
-        message: "You need to log in first.",
+        error: {
+          code: "UNAUTHENTICATED",
+          message: "You need to log in first.",
+        },
       });
     }
 
-    if (roles.length > 0 && !roles.includes(req.user.role)) {
+    if (allowedRoles.length > 0 && !allowedRoles.includes(req.user.role)) {
       return res.status(403).json({
-        code: "FORBIDDEN",
-        message: "You do not have access to this page.",
+        error: {
+          code: "FORBIDDEN",
+          message: "You do not have access to this page.",
+        },
       });
     }
 
