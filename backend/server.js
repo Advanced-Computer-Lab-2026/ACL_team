@@ -3,6 +3,7 @@ import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
 
+// Course / scheduling routes
 import courseOfferingRoutes from "./routes/courseOfferingRoutes.js";
 import assignStandardGroupRoutes from "./routes/assignStandardGroupRoutes.js";
 import eligibleSwapGroupsRoutes from "./routes/eligibleSwapGroupsRoutes.js";
@@ -11,6 +12,7 @@ import scheduleRoutes from "./routes/scheduleRoutes.js";
 import courseSlotRoutes from "./routes/courseSlotRoutes.js";
 import scheduleTemplateRoutes from "./routes/scheduleTemplateRoutes.js";
 
+// Main branch routes
 import studentDirectoryRoutes from "./routes/studentDirectoryRoutes.js";
 import walletRoutes from "./routes/walletRoutes.js";
 import academicTermRoutes from "./routes/academicTermRoutes.js";
@@ -23,43 +25,70 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Course offerings
+// =========================
+// Course Offerings
+// =========================
 app.use("/api/course-offerings", courseOfferingRoutes);
 
-// Student schedules
+// =========================
+// Schedules
+// =========================
 app.use("/api/schedules", scheduleRoutes);
 app.use("/api/schedules", assignStandardGroupRoutes);
 
-// Registered courses
+// =========================
+// Registered Courses
+// =========================
 app.use("/api/me/registered-courses", registeredCoursesRoutes);
 
-// Eligible swap groups
+// =========================
+// Eligible Swap Groups
+// =========================
 app.use("/api/me/eligible-swap-groups", eligibleSwapGroupsRoutes);
 
-// Course slots
+// =========================
+// Course Slots
+// =========================
 app.use("/api/registered-courses", courseSlotRoutes);
 
-// Standard schedule templates
+// =========================
+// Schedule Templates
+// =========================
 app.use("/api/schedule-templates", scheduleTemplateRoutes);
 
-// Student management
+// =========================
+// Student Management
+// =========================
 app.use("/api/student-management", studentDirectoryRoutes);
 
+// =========================
 // Advising
+// =========================
 app.use("/api/advising", advisingRoutes);
 
-// Academic terms
+// =========================
+// Academic Terms
+// =========================
 app.use("/api/academic-terms", academicTermRoutes);
 
+// =========================
 // Notifications
+// =========================
 app.use("/api/notifications", notificationRoutes);
 
+// =========================
 // Courses
+// =========================
 app.use("/api/courses", courseRoutes);
 
+// =========================
 // Wallet
+// =========================
 app.use("/api/wallet", walletRoutes);
 
+// =========================
+// Basic routes
+// =========================
 app.get("/", (req, res) => {
   res.json({
     message: "University Schedule Management System API is running",
@@ -71,6 +100,10 @@ app.get("/api/health", (req, res) => {
     status: "ok",
   });
 });
+
+// =========================
+// Start Server
+// =========================
 
 const PORT = process.env.PORT || 5000;
 
