@@ -10,7 +10,8 @@ import eligibleSwapGroupsRoutes from "./routes/eligibleSwapGroupsRoutes.js";
 import registeredCoursesRoutes from "./routes/registeredCoursesRoutes.js";
 import scheduleRoutes from "./routes/scheduleRoutes.js";
 import courseSlotRoutes from "./routes/courseSlotRoutes.js";
-import scheduleTemplateRoutes from "./routes/scheduleTemplateRoutes.js";
+//import scheduleTemplateRoutes from "./routes/scheduleTemplateRoutes.js";
+import schedulingPreferenceRoutes from "./routes/schedulingPreferenceRoutes.js";
 
 // Main branch routes
 import studentDirectoryRoutes from "./routes/studentDirectoryRoutes.js";
@@ -19,13 +20,14 @@ import academicTermRoutes from "./routes/academicTermRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
+import currentTermRoutes from "./routes/currentTermRoutes.js";
 
 // Login
 import authRoutes from "./routes/authRoutes.js";
 import authenticate from "./middleware/authenticate.js";
 
 const app = express();
-
+app.use("/api/current-term", currentTermRoutes);
 app.use(cors());
 app.use(express.json());
 
@@ -48,7 +50,10 @@ app.use("/api/course-offerings", courseOfferingRoutes);
 // =========================
 app.use("/api/schedules", scheduleRoutes);
 app.use("/api/schedules", assignStandardGroupRoutes);
-
+app.use(
+  "/api/scheduling-preferences",
+  schedulingPreferenceRoutes
+);
 // =========================
 // Registered Courses
 // =========================
@@ -67,7 +72,7 @@ app.use("/api/registered-courses", courseSlotRoutes);
 // =========================
 // Schedule Templates
 // =========================
-app.use("/api/schedule-templates", scheduleTemplateRoutes);
+//app.use("/api/schedule-templates", scheduleTemplateRoutes);
 
 // =========================
 // Student Management
@@ -98,7 +103,6 @@ app.use("/api/courses", courseRoutes);
 // Wallet
 // =========================
 app.use("/api/wallet", walletRoutes);
-
 // =========================
 // Basic routes
 // =========================

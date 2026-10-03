@@ -14,6 +14,8 @@ import EligibleSwapGroups from "./pages/EligibleSwapGroups";
 import AssignStandardGroup from "./pages/AssignStandardGroup";
 import StudentDirectory from "./pages/StudentDirectory.jsx";
 import StudentDetails from "./pages/StudentDetails.jsx";
+import MySchedulingPreferences from "./pages/MySchedulingPreferences.jsx";
+import StudentPreferences from "./pages/StudentPreferences.jsx";
 import Login from "./pages/Login.jsx";
 import Profile from "./pages/Profile.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
@@ -87,7 +89,8 @@ function App() {
             <Route path="/profile" element={<Profile />} />
 
             <Route path="/swap-groups" element={<EligibleSwapGroups />} />
-
+              <Route path="/preferences" element={<MySchedulingPreferences />} />
+<Route path="/students/:studentId/preferences" element={<StudentPreferences />} />
             <Route path="/assign-group" element={<AssignStandardGroup />} />
 
             <Route
