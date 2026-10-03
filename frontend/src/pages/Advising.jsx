@@ -119,7 +119,7 @@ export default function Advising() {
     <div>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">NORTHGATE UNIVERSITY</p>
+          <p className="eyebrow">GERMAN UNIVERSITY IN CAIRO</p>
           <h1>Advising</h1>
           <p className="page-description">
             Manage advisors and advising students.

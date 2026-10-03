@@ -16,12 +16,17 @@ import StudentDirectory from "./pages/StudentDirectory.jsx";
 import StudentDetails from "./pages/StudentDetails.jsx";
 import MySchedulingPreferences from "./pages/MySchedulingPreferences.jsx";
 import StudentPreferences from "./pages/StudentPreferences.jsx";
+import Login from "./pages/Login.jsx";
+import Profile from "./pages/Profile.jsx";
+import ProtectedRoute from "./components/ProtectedRoute.jsx";
+import { AuthProvider } from "./context/AuthContext.jsx";
+
 function Placeholder({ title }) {
   return (
     <div>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">NORTHGATE UNIVERSITY</p>
+          <p className="eyebrow">GERMAN UNIVERSITY IN CAIRO</p>
           <h1>{title}</h1>
         </div>
       </div>
@@ -51,7 +56,16 @@ function App() {
   }
 
   return (
+    <AuthProvider>
     <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+
+        {/* Every other page requires a logged-in user */}
+        <Route
+          path="/*"
+          element={
+            <ProtectedRoute>
       <div className="app-layout">
         <Sidebar theme={theme} toggleTheme={toggleTheme} />
 
@@ -72,6 +86,7 @@ function App() {
             <Route path="/courses" element={<RegisteredCourses />} />
             <Route path="/advising" element={<Advising />} />
             <Route path="/wallet" element={<Wallet />} />
+            <Route path="/profile" element={<Profile />} />
 
             <Route path="/swap-groups" element={<EligibleSwapGroups />} />
               <Route path="/preferences" element={<MySchedulingPreferences />} />
@@ -100,7 +115,12 @@ function App() {
           </Routes>
         </main>
       </div>
+            </ProtectedRoute>
+          }
+        />
+      </Routes>
     </BrowserRouter>
+    </AuthProvider>
   );
 }
 
