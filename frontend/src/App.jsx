@@ -14,7 +14,8 @@ import EligibleSwapGroups from "./pages/EligibleSwapGroups";
 import AssignStandardGroup from "./pages/AssignStandardGroup";
 import StudentDirectory from "./pages/StudentDirectory.jsx";
 import StudentDetails from "./pages/StudentDetails.jsx";
-
+import MySchedulingPreferences from "./pages/MySchedulingPreferences.jsx";
+import StudentPreferences from "./pages/StudentPreferences.jsx";
 function Placeholder({ title }) {
   return (
     <div>
@@ -73,7 +74,8 @@ function App() {
             <Route path="/wallet" element={<Wallet />} />
 
             <Route path="/swap-groups" element={<EligibleSwapGroups />} />
-
+              <Route path="/preferences" element={<MySchedulingPreferences />} />
+<Route path="/students/:studentId/preferences" element={<StudentPreferences />} />
             <Route path="/assign-group" element={<AssignStandardGroup />} />
 
             <Route
