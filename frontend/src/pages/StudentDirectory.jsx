@@ -181,18 +181,16 @@ function StudentDirectory() {
             onChange={handleFilterChange}
           >
             <option value="">All Majors</option>
-            <option value="Computer Science">
-              Computer Science
-            </option>
-            <option value="Computer Engineering">
-              Computer Engineering
-            </option>
-            <option value="Electronics Engineering">
-              Electronics Engineering
-            </option>
-            <option value="Communications Engineering">
-              Communications Engineering
-            </option>
+          <option value="">All Majors</option>
+
+<option value="CS">
+  Computer Science
+</option>
+
+<option value="DMET">
+  DMET
+</option>
+           
           </select>
 
           <select
@@ -214,9 +212,13 @@ function StudentDirectory() {
             value={filters.academicStanding}
             onChange={handleFilterChange}
           >
-            <option value="">All Academic Standing</option>
-            <option value="Good">Good</option>
-            <option value="Probation">Probation</option>
+          <option value="">All Academic Standing</option>
+<option value="Good Academic Standing">
+  Good Academic Standing
+</option>
+<option value="Probation">
+  Probation
+</option>
             <option value="Dismissed">Dismissed</option>
           </select>
 
@@ -225,12 +227,67 @@ function StudentDirectory() {
             value={filters.workflowStatus}
             onChange={handleFilterChange}
           >
-            <option value="">All Workflow Statuses</option>
-            <option value="Not Started">Not Started</option>
-            <option value="Not Assigned">Not Assigned</option>
-            <option value="In Progress">In Progress</option>
-            <option value="Completed">Completed</option>
-            <option value="Blocked">Blocked</option>
+       <option value="">All Workflow Statuses</option>
+
+<option value="Schedule Assigned">
+  Schedule Assigned
+</option>
+
+<option value="Swap Request Open">
+  Swap Request Open
+</option>
+
+<option value="Swap Completed">
+  Swap Completed
+</option>
+
+<option value="Swap Withdrawn">
+  Swap Withdrawn
+</option>
+
+<option value="Swap Expired">
+  Swap Expired
+</option>
+
+<option value="Not Started">
+  Not Started
+</option>
+
+<option value="Draft">
+  Draft
+</option>
+
+<option value="Ready for Student Review">
+  Ready for Student Review
+</option>
+
+<option value="Change Request Pending">
+  Change Request Pending
+</option>
+
+<option value="Pending Approval">
+  Pending Approval
+</option>
+
+<option value="Awaiting Payment Choice">
+  Awaiting Payment Choice
+</option>
+
+<option value="Deferred to Next Installment">
+  Deferred to Next Installment
+</option>
+
+<option value="Ready to Process">
+  Ready to Process
+</option>
+
+<option value="Processed">
+  Processed
+</option>
+
+<option value="Reopened">
+  Reopened
+</option>
           </select>
 
           <select

@@ -1,0 +1,178 @@
+import express from "express";
+
+import devCurrentUser from "../middleware/devCurrentUser.js";
+
+import {
+  addAdvisor,
+  removeAdvisor,
+  assignAdvisor,
+  getCurrentAdvisor,
+  getAdvisors,
+  getAdvisingStudents,
+} from "../controllers/advisingController.js";
+
+const router = express.Router();
+
+/*
+ * Temporary development authentication.
+ *
+ * This uses DEV_USER_EMAIL until your real authentication
+ * middleware is connected.
+ */
+router.use(devCurrentUser);
+
+/*
+============================================================
+Coordinator authorization
+============================================================
+*/
+function requireCoordinator(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({
+      error: {
+        code: "UNAUTHENTICATED",
+        message: "You need to be signed in.",
+      },
+    });
+  }
+
+  if (req.user.role !== "coordinator") {
+    return res.status(403).json({
+      error: {
+        code: "COORDINATOR_ONLY",
+        message: "Only a coordinator can perform this action.",
+      },
+    });
+  }
+
+  next();
+}
+
+/*
+============================================================
+Advising student authorization
+============================================================
+*/
+function requireAdvisingStudent(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({
+      error: {
+        code: "UNAUTHENTICATED",
+        message: "You need to be signed in.",
+      },
+    });
+  }
+
+  if (
+    req.user.role !== "student" ||
+    req.user.studentType !== "advising"
+  ) {
+    return res.status(403).json({
+      error: {
+        code: "ADVISING_STUDENT_ONLY",
+        message: "Only an advising student can access this resource.",
+      },
+    });
+  }
+
+  next();
+}
+
+/*
+============================================================
+REQUIREMENT 11
+Coordinator adds advisor using GUC email.
+
+POST /api/advising/advisors
+
+Body:
+{
+  "email": "advisor@guc.edu.eg"
+}
+============================================================
+*/
+router.post(
+  "/advisors",
+  requireCoordinator,
+  addAdvisor
+);
+
+/*
+============================================================
+REQUIREMENT 12
+Coordinator removes advisor using GUC email.
+
+DELETE /api/advising/advisors
+
+Body:
+{
+  "email": "advisor@guc.edu.eg"
+}
+============================================================
+*/
+router.delete(
+  "/advisors",
+  requireCoordinator,
+  removeAdvisor
+);
+
+/*
+============================================================
+REQUIREMENT 14
+Coordinator assigns/reassigns advisor.
+
+POST /api/advising/students/:studentId/advisor
+
+Body:
+{
+  "advisorEmail": "advisor@guc.edu.eg"
+}
+============================================================
+*/
+router.post(
+  "/students/:studentId/advisor",
+  requireCoordinator,
+  assignAdvisor
+);
+
+/*
+============================================================
+Coordinator gets advisors currently in advising system.
+
+GET /api/advising/advisors
+============================================================
+*/
+router.get(
+  "/advisors",
+  requireCoordinator,
+  getAdvisors
+);
+
+/*
+============================================================
+Coordinator gets advising students.
+
+GET /api/advising/students
+============================================================
+*/
+router.get(
+  "/students",
+  requireCoordinator,
+  getAdvisingStudents
+);
+
+/*
+============================================================
+REQUIREMENT 15
+Advising student gets their assigned advisor.
+
+GET /api/advising/my-advisor
+============================================================
+*/
+router.get(
+  "/my-advisor",
+  requireAdvisingStudent,
+  getCurrentAdvisor
+);
+
+export default router;
