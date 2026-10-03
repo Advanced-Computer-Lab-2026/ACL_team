@@ -15,6 +15,7 @@ import AssignStandardGroup from "./pages/AssignStandardGroup";
 import StudentDirectory from "./pages/StudentDirectory.jsx";
 import StudentDetails from "./pages/StudentDetails.jsx";
 import Login from "./pages/Login.jsx";
+import Profile from "./pages/Profile.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
 
@@ -23,7 +24,7 @@ function Placeholder({ title }) {
     <div>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">NORTHGATE UNIVERSITY</p>
+          <p className="eyebrow">GERMAN UNIVERSITY IN CAIRO</p>
           <h1>{title}</h1>
         </div>
       </div>
@@ -83,6 +84,7 @@ function App() {
             <Route path="/courses" element={<RegisteredCourses />} />
             <Route path="/advising" element={<Advising />} />
             <Route path="/wallet" element={<Wallet />} />
+            <Route path="/profile" element={<Profile />} />
 
             <Route path="/swap-groups" element={<EligibleSwapGroups />} />
 
