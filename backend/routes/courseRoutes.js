@@ -10,7 +10,7 @@ import {
 
 const router = express.Router();
 
-router.use(protect, restrictTo('Administrator'));
+router.use(protect, restrictTo('administrator'));
 
 router.get('/', getCourses);          // Requirement 19 (list + filter/search)
 router.get('/:id', getCourseById);    // Requirement 19 (details)

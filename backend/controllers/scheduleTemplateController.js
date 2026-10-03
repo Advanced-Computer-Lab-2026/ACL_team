@@ -1,0 +1,447 @@
+import ScheduleTemplate from "../models/ScheduleTemplate.js";
+import Slot from "../models/Slot.js";
+import AcademicTerm from "../models/AcademicTerm.js";
+import CourseOffering from "../models/CourseOffering.js";
+
+// =====================================================
+// Req 28: Create standard schedule template
+// =====================================================
+export const createScheduleTemplate = async (req, res) => {
+  try {
+    const {
+      term,
+      major,
+      semester,
+      groupNumber,
+      slots,
+      published = false,
+    } = req.body;
+
+    // 1. Required fields
+    if (
+      !term ||
+      !major ||
+      semester === undefined ||
+      groupNumber === undefined
+    ) {
+      return res.status(400).json({
+        message:
+          "term, major, semester and groupNumber are required",
+      });
+    }
+
+    // 2. Validate major
+    if (!["CS", "DMET"].includes(major)) {
+      return res.status(400).json({
+        message: "major must be CS or DMET",
+      });
+    }
+
+    // 3. Validate semester
+    if (
+      !Number.isInteger(Number(semester)) ||
+      Number(semester) < 1 ||
+      Number(semester) > 10
+    ) {
+      return res.status(400).json({
+        message: "semester must be an integer between 1 and 10",
+      });
+    }
+
+    // 4. Validate group number
+    if (
+      !Number.isInteger(Number(groupNumber)) ||
+      Number(groupNumber) < 1
+    ) {
+      return res.status(400).json({
+        message: "groupNumber must be an integer greater than 0",
+      });
+    }
+
+    // 5. Check academic term
+    const academicTerm = await AcademicTerm.findById(term);
+
+    if (!academicTerm) {
+      return res.status(404).json({
+        message: "Academic term not found",
+      });
+    }
+
+    // 6. Check for duplicate template
+    const existingTemplate = await ScheduleTemplate.findOne({
+      term,
+      major,
+      semester: Number(semester),
+      groupNumber: Number(groupNumber),
+    });
+
+    if (existingTemplate) {
+      return res.status(409).json({
+        message:
+          "A schedule template already exists for this term, major, semester and study group",
+      });
+    }
+
+    // 7. Validate slots
+    if (!Array.isArray(slots) || slots.length === 0) {
+      return res.status(400).json({
+        message: "slots must be a non-empty array",
+      });
+    }
+
+    // 8. Prevent duplicate slot IDs
+    const uniqueSlotIds = [...new Set(slots.map(String))];
+
+    if (uniqueSlotIds.length !== slots.length) {
+      return res.status(400).json({
+        message: "Duplicate slot IDs are not allowed",
+      });
+    }
+
+    // 9. Find selected slots
+    const foundSlots = await Slot.find({
+      _id: { $in: uniqueSlotIds },
+    });
+
+    if (foundSlots.length !== uniqueSlotIds.length) {
+      return res.status(400).json({
+        message: "One or more slot IDs are invalid",
+      });
+    }
+
+    // 10. Check that all slots belong to selected term
+    const invalidTermSlot = foundSlots.some(
+      (slot) => slot.term.toString() !== term.toString()
+    );
+
+    if (invalidTermSlot) {
+      return res.status(400).json({
+        message:
+          "All selected slots must belong to the selected academic term",
+      });
+    }
+
+    // 11. Get course offerings
+    const offeringIds = [
+      ...new Set(
+        foundSlots.map((slot) => slot.offering.toString())
+      ),
+    ];
+
+    // 12. All offerings must be published
+    const publishedOfferings = await CourseOffering.find({
+      _id: { $in: offeringIds },
+      published: true,
+    }).select("_id");
+
+    if (publishedOfferings.length !== offeringIds.length) {
+      return res.status(400).json({
+        message:
+          "All selected slots must belong to published course offerings",
+      });
+    }
+
+    // 13. Check major + semester eligibility
+    const eligibleOfferings = await CourseOffering.find({
+      _id: { $in: offeringIds },
+      eligibleGroups: {
+        $elemMatch: {
+          major,
+          semester: Number(semester),
+        },
+      },
+    }).select("_id");
+
+    if (eligibleOfferings.length !== offeringIds.length) {
+      return res.status(400).json({
+        message:
+          "One or more selected offerings are not eligible for this major and semester",
+      });
+    }
+
+    // 14. Check timetable conflicts
+    for (let i = 0; i < foundSlots.length; i++) {
+      for (let j = i + 1; j < foundSlots.length; j++) {
+        const slotA = foundSlots[i];
+        const slotB = foundSlots[j];
+
+        if (slotA.day !== slotB.day) {
+          continue;
+        }
+
+        const overlaps =
+          slotA.startTime < slotB.endTime &&
+          slotB.startTime < slotA.endTime;
+
+        if (overlaps) {
+          return res.status(400).json({
+            message:
+              `Schedule conflict between ${slotA.type} group ${slotA.groupNumber} ` +
+              `and ${slotB.type} group ${slotB.groupNumber} on ${slotA.day}`,
+          });
+        }
+      }
+    }
+
+    // 15. Validate published
+    if (typeof published !== "boolean") {
+      return res.status(400).json({
+        message: "published must be a boolean",
+      });
+    }
+
+    // 16. Create template
+    const template = await ScheduleTemplate.create({
+      term,
+      major,
+      semester: Number(semester),
+      groupNumber: Number(groupNumber),
+      slots: uniqueSlotIds,
+      published,
+    });
+
+    // 17. Return created template
+    const createdTemplate = await ScheduleTemplate.findById(
+      template._id
+    )
+      .populate("term")
+      .populate({
+        path: "slots",
+        populate: [
+          { path: "course" },
+          { path: "offering" },
+        ],
+      });
+
+    return res.status(201).json({
+      message: "Standard schedule template created successfully",
+      template: createdTemplate,
+    });
+
+  } catch (error) {
+    console.error("Create schedule template error:", error);
+
+    return res.status(500).json({
+      message: "Failed to create schedule template",
+      error: error.message,
+    });
+  }
+};
+
+
+// =====================================================
+// Req 29: Update standard schedule template
+// =====================================================
+export const updateScheduleTemplate = async (req, res) => {
+  try {
+    const {
+      term,
+      major,
+      semester,
+      groupNumber,
+      slots,
+      published,
+    } = req.body;
+
+    // 1. Required fields used to identify template
+    if (
+      !term ||
+      !major ||
+      semester === undefined ||
+      groupNumber === undefined
+    ) {
+      return res.status(400).json({
+        message:
+          "term, major, semester and groupNumber are required",
+      });
+    }
+
+    // 2. Validate major
+    if (!["CS", "DMET"].includes(major)) {
+      return res.status(400).json({
+        message: "major must be CS or DMET",
+      });
+    }
+
+    // 3. Validate semester
+    if (
+      !Number.isInteger(Number(semester)) ||
+      Number(semester) < 1 ||
+      Number(semester) > 10
+    ) {
+      return res.status(400).json({
+        message: "semester must be an integer between 1 and 10",
+      });
+    }
+
+    // 4. Validate group number
+    if (
+      !Number.isInteger(Number(groupNumber)) ||
+      Number(groupNumber) < 1
+    ) {
+      return res.status(400).json({
+        message: "groupNumber must be an integer greater than 0",
+      });
+    }
+
+    // 5. Find the template by term + major + semester + group
+    const template = await ScheduleTemplate.findOne({
+      term,
+      major,
+      semester: Number(semester),
+      groupNumber: Number(groupNumber),
+    });
+
+    if (!template) {
+      return res.status(404).json({
+        message: "Standard schedule template not found",
+      });
+    }
+
+    // 6. Update slots if provided
+    if (slots !== undefined) {
+      if (!Array.isArray(slots) || slots.length === 0) {
+        return res.status(400).json({
+          message: "slots must be a non-empty array",
+        });
+      }
+
+      // Prevent duplicate slots
+      const uniqueSlotIds = [...new Set(slots.map(String))];
+
+      if (uniqueSlotIds.length !== slots.length) {
+        return res.status(400).json({
+          message: "Duplicate slot IDs are not allowed",
+        });
+      }
+
+      // Find slots
+      const foundSlots = await Slot.find({
+        _id: { $in: uniqueSlotIds },
+      });
+
+      if (foundSlots.length !== uniqueSlotIds.length) {
+        return res.status(400).json({
+          message: "One or more slot IDs are invalid",
+        });
+      }
+
+      // All slots must belong to same term
+      const invalidTermSlot = foundSlots.some(
+        (slot) => slot.term.toString() !== term.toString()
+      );
+
+      if (invalidTermSlot) {
+        return res.status(400).json({
+          message:
+            "All selected slots must belong to the selected academic term",
+        });
+      }
+
+      // Get offerings behind slots
+      const offeringIds = [
+        ...new Set(
+          foundSlots.map((slot) => slot.offering.toString())
+        ),
+      ];
+
+      // All offerings must be published
+      const publishedOfferings = await CourseOffering.find({
+        _id: { $in: offeringIds },
+        published: true,
+      }).select("_id");
+
+      if (publishedOfferings.length !== offeringIds.length) {
+        return res.status(400).json({
+          message:
+            "All selected slots must belong to published course offerings",
+        });
+      }
+
+      // Check eligibility
+      const eligibleOfferings = await CourseOffering.find({
+        _id: { $in: offeringIds },
+        eligibleGroups: {
+          $elemMatch: {
+            major,
+            semester: Number(semester),
+          },
+        },
+      }).select("_id");
+
+      if (eligibleOfferings.length !== offeringIds.length) {
+        return res.status(400).json({
+          message:
+            "One or more selected offerings are not eligible for this major and semester",
+        });
+      }
+
+      // Check timetable conflicts
+      for (let i = 0; i < foundSlots.length; i++) {
+        for (let j = i + 1; j < foundSlots.length; j++) {
+          const slotA = foundSlots[i];
+          const slotB = foundSlots[j];
+
+          if (slotA.day !== slotB.day) {
+            continue;
+          }
+
+          const overlaps =
+            slotA.startTime < slotB.endTime &&
+            slotB.startTime < slotA.endTime;
+
+          if (overlaps) {
+            return res.status(400).json({
+              message:
+                `Schedule conflict between ${slotA.type} group ${slotA.groupNumber} ` +
+                `and ${slotB.type} group ${slotB.groupNumber} on ${slotA.day}`,
+            });
+          }
+        }
+      }
+
+      // Save new slots
+      template.slots = uniqueSlotIds;
+    }
+
+    // 7. Update published status if provided
+    if (published !== undefined) {
+      if (typeof published !== "boolean") {
+        return res.status(400).json({
+          message: "published must be a boolean",
+        });
+      }
+
+      template.published = published;
+    }
+
+    // 8. Save
+    await template.save();
+
+    // 9. Return updated template
+    const updatedTemplate = await ScheduleTemplate.findById(
+      template._id
+    )
+      .populate("term")
+      .populate({
+        path: "slots",
+        populate: [
+          { path: "course" },
+          { path: "offering" },
+        ],
+      });
+
+    return res.status(200).json({
+      message: "Standard schedule template updated successfully",
+      template: updatedTemplate,
+    });
+
+  } catch (error) {
+    console.error("Update schedule template error:", error);
+
+    return res.status(500).json({
+      message: "Failed to update schedule template",
+      error: error.message,
+    });
+  }
+};
