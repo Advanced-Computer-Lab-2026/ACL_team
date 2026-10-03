@@ -5,9 +5,9 @@ import {
   BookOpen,
   ArrowLeftRight,
   Users,
-  Search,
-  GraduationCap,
-  FileText,
+  UserCog,
+  UserRound,
+  WalletCards,
   Sun,
   Moon,
 } from "lucide-react";
@@ -21,6 +21,30 @@ const ROLE_LABELS = {
   administrator: "Administrator",
 };
 
+/*
+| Sidebar links. Each link lists the roles that can open its page, and
+| optionally the student types (for links only normal or only advising
+| students use). To add your page, add one line here with its roles.
+*/
+const LINKS = [
+  { to: "/", label: "Schedule", icon: CalendarDays, roles: ["student"] },
+  { to: "/courses", label: "Registered Courses", icon: BookOpen, roles: ["student"] },
+  { to: "/swap-groups", label: "Swap groups", icon: ArrowLeftRight, roles: ["student"], studentTypes: ["normal"] },
+  { to: "/wallet", label: "Wallet", icon: WalletCards, roles: ["student"], studentTypes: ["advising"] },
+  { to: "/students", label: "Student Directory", icon: Users, roles: ["coordinator", "administrator"] },
+  { to: "/assign-group", label: "Assign group", icon: Users, roles: ["coordinator"] },
+  { to: "/advising", label: "Advisors", icon: UserCog, roles: ["coordinator"] },
+  { to: "/profile", label: "Profile", icon: UserRound, roles: ["student", "advisor", "coordinator", "administrator"] },
+];
+
+function canSee(link, user) {
+  if (!user || !link.roles.includes(user.role)) {
+    return false;
+  }
+
+  return !link.studentTypes || link.studentTypes.includes(user.studentType);
+}
+
 function initials(fullName = "") {
   return fullName
     .split(" ")
@@ -31,7 +55,7 @@ function initials(fullName = "") {
 }
 
 function Sidebar({ theme, toggleTheme }) {
-  const { user, logout } = useAuth();
+  const { user, currentTerm, logout } = useAuth();
   const navigate = useNavigate();
 
   function handleLogout() {
@@ -39,26 +63,17 @@ function Sidebar({ theme, toggleTheme }) {
     navigate("/login", { replace: true });
   }
 
-  const links = [
-    { to: "/", label: "Schedule", icon: CalendarDays },
-    { to: "/assign-group", label: "Assign group", icon: Users },
-    { to: "/swap-groups", label: "Swap groups", icon: ArrowLeftRight },
-    { to: "/courses", label: "Registered Courses", icon: BookOpen },
-    { to: "/offerings", label: "Offerings", icon: Search },
-    { to: "/plan", label: "Graduation Plan", icon: GraduationCap },
-    { to: "/requests", label: "Requests", icon: FileText },
-     { to: "/students", label: "Student Directory", icon: Users },
-  ];
+  const links = LINKS.filter((link) => canSee(link, user));
 
   return (
     <aside className="sidebar">
       <div>
         <div className="university-brand">
-          <div className="university-logo">NU</div>
+          <div className="university-logo">GUC</div>
 
           <div>
-            <h2>Northgate University</h2>
-            <p>Spring 2025 · Week 07</p>
+            <h2>German University in Cairo</h2>
+            <p>{currentTerm ? currentTerm.label : "Schedule Management"}</p>
           </div>
         </div>
 
@@ -80,11 +95,6 @@ function Sidebar({ theme, toggleTheme }) {
       </div>
 
       <div className="sidebar-bottom">
-        <div className="credit-card">
-          <span>Current credits</span>
-          <strong>15 / 24</strong>
-        </div>
-
         <button className="theme-toggle" onClick={toggleTheme}>
           {theme === "light" ? <Moon size={18} /> : <Sun size={18} />}
 
