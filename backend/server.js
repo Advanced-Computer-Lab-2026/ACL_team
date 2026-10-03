@@ -11,6 +11,13 @@ import scheduleRoutes from "./routes/scheduleRoutes.js";
 import courseSlotRoutes from "./routes/courseSlotRoutes.js";
 import scheduleTemplateRoutes from "./routes/scheduleTemplateRoutes.js";
 
+import studentDirectoryRoutes from "./routes/studentDirectoryRoutes.js";
+import walletRoutes from "./routes/walletRoutes.js";
+import academicTermRoutes from "./routes/academicTermRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
+import advisingRoutes from "./routes/advisingRoutes.js";
+import courseRoutes from "./routes/courseRoutes.js";
+
 const app = express();
 
 app.use(cors());
@@ -34,6 +41,24 @@ app.use("/api/registered-courses", courseSlotRoutes);
 
 // Standard schedule templates
 app.use("/api/schedule-templates", scheduleTemplateRoutes);
+
+// Student management
+app.use("/api/student-management", studentDirectoryRoutes);
+
+// Advising
+app.use("/api/advising", advisingRoutes);
+
+// Academic terms
+app.use("/api/academic-terms", academicTermRoutes);
+
+// Notifications
+app.use("/api/notifications", notificationRoutes);
+
+// Courses
+app.use("/api/courses", courseRoutes);
+
+// Wallet
+app.use("/api/wallet", walletRoutes);
 
 app.get("/", (req, res) => {
   res.json({
