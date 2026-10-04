@@ -87,7 +87,7 @@ app.use("/api/advising", advisingRoutes);
 // =========================
 // Academic Terms
 // =========================
-app.use("/api/academic-terms", academicTermRoutes);
+app.use("/api/terms", academicTermRoutes);
 
 // =========================
 // Notifications
