@@ -52,7 +52,7 @@ const staff = [
   {
     fullName: "System Administrator",
     email: "admin@guc.edu.eg",
-    role: "administrator"
+    
   }
 ];
 
