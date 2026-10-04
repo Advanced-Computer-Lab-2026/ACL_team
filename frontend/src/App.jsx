@@ -22,6 +22,7 @@ import ForgotPassword from "./pages/ForgotPassword.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import Courses from "./pages/Courses.jsx";
+import Terms from "./pages/AcademicTerms.jsx";
 function Placeholder({ title }) {
   return (
     <div>
@@ -115,6 +116,7 @@ function App() {
   element={<StudentDetails />}
 />
 <Route path="/course-catalogue" element={<Courses />} />
+<Route path="/terms" element={<Terms />} />
           </Routes>
         </main>
       </div>
