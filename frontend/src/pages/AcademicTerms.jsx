@@ -1,0 +1,239 @@
+import { useEffect, useRef, useState } from "react";
+import { getTerms, createTerm, updateTerm } from "../services/termsService";
+
+const SEASONS = ["Winter", "Spring", "Summer"];
+
+const emptyForm = {
+  academicYear: "",
+  season: "Winter",
+  termStart: "",
+  termEnd: "",
+  teachingStart: "",
+  teachingEnd: "",
+  advisingDeadline: "",
+  swapDeadline: "",
+};
+
+const DATE_FIELDS = [
+  ["termStart", "Term Start"],
+  ["termEnd", "Term End"],
+  ["teachingStart", "Teaching Start"],
+  ["teachingEnd", "Teaching End"],
+  ["advisingDeadline", "Advising Deadline"],
+  ["swapDeadline", "Swap Deadline"],
+];
+
+// Backend stores full ISO datetimes; <input type="date"> needs "YYYY-MM-DD".
+function toDateInputValue(isoString) {
+  return isoString ? isoString.slice(0, 10) : "";
+}
+
+function formatDate(isoString) {
+  return isoString ? new Date(isoString).toLocaleDateString() : "—";
+}
+
+export default function Terms() {
+  const formRef = useRef(null);
+
+  const [terms, setTerms] = useState([]);
+  const [form, setForm] = useState(emptyForm);
+  const [editingId, setEditingId] = useState(null);
+
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function loadData() {
+    try {
+      setError("");
+      const result = await getTerms();
+      setTerms(result.terms);
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not load terms.");
+    }
+  }
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  function startEdit(term) {
+    setEditingId(term._id);
+    setForm({
+      academicYear: term.academicYear,
+      season: term.season,
+      termStart: toDateInputValue(term.termStart),
+      termEnd: toDateInputValue(term.termEnd),
+      teachingStart: toDateInputValue(term.teachingStart),
+      teachingEnd: toDateInputValue(term.teachingEnd),
+      advisingDeadline: toDateInputValue(term.advisingDeadline),
+      swapDeadline: toDateInputValue(term.swapDeadline),
+    });
+    setMessage("");
+    setError("");
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setForm(emptyForm);
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+
+    try {
+      setError("");
+      setMessage("");
+
+      if (editingId) {
+        // academicYear/season aren't editable — only the six dates go out.
+        const payload = {
+          termStart: form.termStart,
+          termEnd: form.termEnd,
+          teachingStart: form.teachingStart,
+          teachingEnd: form.teachingEnd,
+          advisingDeadline: form.advisingDeadline,
+          swapDeadline: form.swapDeadline,
+        };
+
+        const result = await updateTerm(editingId, payload);
+        setMessage(`${result.term.season} ${result.term.academicYear} was updated successfully.`);
+
+        setTerms((prev) => prev.map((t) => (t._id === result.term._id ? result.term : t)));
+      } else {
+        const result = await createTerm(form);
+        setMessage(`${result.term.season} ${result.term.academicYear} was created successfully.`);
+        setTerms((prev) => [...prev, result.term]);
+      }
+
+      cancelEdit();
+      await loadData();
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not save term.");
+    }
+  }
+
+  return (
+    <div>
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">GERMAN UNIVERSITY IN CAIRO</p>
+          <h1>Academic Terms</h1>
+          <p className="page-description">
+            Create a term and set its registration and advising-season deadlines.
+          </p>
+        </div>
+      </div>
+
+      {message && <div className="assign-feedback success">{message}</div>}
+      {error && <div className="assign-feedback error">{error}</div>}
+
+      <section className="courses-panel" ref={formRef}>
+        <div className="section-heading">
+          <h2>{editingId ? "Edit Term" : "Add Term"}</h2>
+          <p>
+            {editingId
+              ? "Academic year and season can't be changed once a term exists — only its dates."
+              : "Academic year must be in the form YYYY/YYYY, e.g. 2026/2027."}
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit}>
+          <div className="lookup-form">
+            <label>Academic Year</label>
+            <div className="lookup-row">
+              <input
+                value={form.academicYear}
+                onChange={(e) => setForm({ ...form, academicYear: e.target.value })}
+                placeholder="2026/2027"
+                pattern="\d{4}/\d{4}"
+                disabled={!!editingId}
+                required
+              />
+            </div>
+
+            <label style={{ marginTop: "14px" }}>Season</label>
+            <div className="lookup-row">
+              <select
+                value={form.season}
+                onChange={(e) => setForm({ ...form, season: e.target.value })}
+                disabled={!!editingId}
+              >
+                {SEASONS.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+
+            {DATE_FIELDS.map(([field, label]) => (
+              <div key={field}>
+                <label style={{ marginTop: "14px" }}>{label}</label>
+                <div className="lookup-row">
+                  <input
+                    type="date"
+                    value={form[field]}
+                    onChange={(e) => setForm({ ...form, [field]: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+            ))}
+
+            <div className="lookup-row" style={{ marginTop: "18px" }}>
+              <button type="submit" className="button primary">
+                {editingId ? "Update Term" : "Create Term"}
+              </button>
+
+              {editingId && (
+                <button type="button" className="button secondary" onClick={cancelEdit}>
+                  Cancel
+                </button>
+              )}
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section className="courses-panel" style={{ marginTop: "22px" }}>
+        <div className="section-heading">
+          <h2>All Terms</h2>
+        </div>
+
+        {terms.length === 0 ? (
+          <p className="courses-message">No terms found.</p>
+        ) : (
+          <div className="courses-table-wrap">
+            <table className="courses-table">
+              <thead>
+                <tr>
+                  <th>Term</th>
+                  <th>Term Period</th>
+                  <th>Teaching Period</th>
+                  <th>Advising Deadline</th>
+                  <th>Swap Deadline</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {terms.map((term) => (
+                  <tr key={term._id}>
+                    <td>{term.season} {term.academicYear}</td>
+                    <td>{formatDate(term.termStart)} – {formatDate(term.termEnd)}</td>
+                    <td>{formatDate(term.teachingStart)} – {formatDate(term.teachingEnd)}</td>
+                    <td>{formatDate(term.advisingDeadline)}</td>
+                    <td>{formatDate(term.swapDeadline)}</td>
+                    <td>
+                      <button type="button" className="button secondary" onClick={() => startEdit(term)}>
+                        Edit
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
