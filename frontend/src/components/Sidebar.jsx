@@ -11,6 +11,7 @@ import {
   Sun,
   Moon,
 } from "lucide-react";
+import NotificationBell from "./notifications/NotificationBell";
 
 import { useAuth } from "../context/useAuth.js";
 
@@ -76,7 +77,9 @@ function Sidebar({ theme, toggleTheme }) {
             <p>{currentTerm ? currentTerm.label : "Schedule Management"}</p>
           </div>
         </div>
-
+        <div className="sidebar-notifications">
+  <NotificationBell />
+</div>
         <nav className="sidebar-nav">
           {links.map(({ to, label, icon: Icon }) => (
             <NavLink
