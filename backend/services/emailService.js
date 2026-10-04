@@ -8,6 +8,9 @@ const transporter = nodemailer.createTransport({
     user: process.env.SMTP_USER,
     pass: process.env.SMTP_PASS,
   },
+  // Give up after 15 seconds instead of nodemailer's default 2 minutes, so a
+  // blocked port shows an error instead of an endless "Sending..."
+  connectionTimeout: 15000,
 });
 
 export async function sendAdvisorSystemEmail({
@@ -53,4 +56,27 @@ University Schedule Management System`;
     subject,
     text,
   });
+}
+
+// Requirement 2: sends the one-time password for resetting a password
+export async function sendPasswordResetEmail({ to, fullName, code, expiresInMinutes }) {
+  const info = await transporter.sendMail({
+    from: process.env.EMAIL_FROM || process.env.SMTP_USER,
+    to,
+    subject: "Your password reset code",
+    text: `Dear ${fullName},
+
+Your one-time password for resetting your password is: ${code}
+
+It expires in ${expiresInMinutes} minutes. If you did not ask to reset your password, you can ignore this email.
+
+Regards,
+University Schedule Management System`,
+  });
+
+  // With an Ethereal test inbox, print a link to view the email in the browser
+  const previewUrl = nodemailer.getTestMessageUrl(info);
+  if (previewUrl) {
+    console.log("Password reset email preview:", previewUrl);
+  }
 }

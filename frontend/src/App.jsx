@@ -18,6 +18,7 @@ import MySchedulingPreferences from "./pages/MySchedulingPreferences.jsx";
 import StudentPreferences from "./pages/StudentPreferences.jsx";
 import Login from "./pages/Login.jsx";
 import Profile from "./pages/Profile.jsx";
+import ForgotPassword from "./pages/ForgotPassword.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
 
@@ -60,6 +61,7 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
 
         {/* Every other page requires a logged-in user */}
         <Route
