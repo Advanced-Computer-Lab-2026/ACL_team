@@ -26,76 +26,71 @@ function StudentDirectory() {
 
   const [advisors, setAdvisors] = useState([]);
 
-  async function loadStudents() {
-    try {
-      setLoading(true);
-      setError("");
+  async function loadStudents(filtersToUse = filters) {
+  try {
+    setLoading(true);
+    setError("");
 
-      const data = await getStudents(filters);
+    const data = await getStudents(filtersToUse);
 
-      setStudents(data.students || []);
-      setTotal(data.total || 0);
+    setStudents(data.students || []);
+    setTotal(data.total || 0);
 
-      const uniqueAdvisors = (data.students || [])
-        .filter((student) => student.assignedAdvisor)
-        .map((student) => student.assignedAdvisor)
-        .filter(
-          (advisor, index, array) =>
-            array.findIndex((item) => item.id === advisor.id) === index
-        );
+    const uniqueAdvisors = (data.students || [])
+      .filter((student) => student.assignedAdvisor)
+      .map((student) => student.assignedAdvisor)
+      .filter(
+        (advisor, index, array) =>
+          array.findIndex((item) => item.id === advisor.id) === index
+      );
 
-      setAdvisors(uniqueAdvisors);
-    } catch (err) {
-      setError(err.message || "Failed to load students.");
-    } finally {
-      setLoading(false);
-    }
+    setAdvisors(uniqueAdvisors);
+  } catch (err) {
+    setError(err.message || "Failed to load students.");
+  } finally {
+    setLoading(false);
   }
+}
 
   useEffect(() => {
     loadStudents();
   }, []);
 
-  function handleFilterChange(event) {
-    const { name, value } = event.target;
+  async function handleFilterChange(event) {
+  const { name, value } = event.target;
 
-    setFilters((current) => ({
-      ...current,
-      [name]: value,
-    }));
-  }
+  const updatedFilters = {
+    ...filters,
+    [name]: value,
+  };
+
+  setFilters(updatedFilters);
+
+  await loadStudents(updatedFilters);
+}
 
   function handleSearch(event) {
     event.preventDefault();
     loadStudents();
   }
 
-  function clearFilters() {
-    const emptyFilters = {
-      q: "",
-      studentType: "",
-      advisorId: "",
-      major: "",
-      currentSemester: "",
-      academicStanding: "",
-      workflowStatus: "",
-      blockingStep: "",
-      accountStatus: "",
-    };
+  async function clearFilters() {
+  const emptyFilters = {
+    q: "",
+    studentType: "",
+    advisorId: "",
+    major: "",
+    currentSemester: "",
+    academicStanding: "",
+    workflowStatus: "",
+    blockingStep: "",
+    accountStatus: "",
+  };
 
-    setFilters(emptyFilters);
+  setFilters(emptyFilters);
 
-    setTimeout(() => {
-      getStudents(emptyFilters)
-        .then((data) => {
-          setStudents(data.students || []);
-          setTotal(data.total || 0);
-        })
-        .catch((err) => {
-          setError(err.message || "Failed to load students.");
-        });
-    }, 0);
-  }
+  await loadStudents(emptyFilters);
+}
 
   function getStatusClass(status) {
     if (!status) {
@@ -180,7 +175,7 @@ function StudentDirectory() {
             value={filters.major}
             onChange={handleFilterChange}
           >
-            <option value="">All Majors</option>
+            
           <option value="">All Majors</option>
 
 <option value="CS">

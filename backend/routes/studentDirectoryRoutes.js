@@ -6,12 +6,10 @@ import {
   listStudents,
 } from "../controllers/studentDirectoryController.js";
 
-import devCurrentUser from "../middleware/devCurrentUser.js";
 import requireRole from "../middleware/requireRole.js";
 
 const router = express.Router();
 
-router.use(devCurrentUser);
 
 router.get(
   "/students",
