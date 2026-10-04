@@ -10,3 +10,19 @@ export async function fetchMe() {
   const response = await api.get("/auth/me");
   return response.data;
 }
+
+// Requirement 2, step 1: email a one-time password
+export async function requestPasswordReset(email) {
+  const response = await api.post("/auth/forgot-password", { email });
+  return response.data;
+}
+
+// Requirement 2, step 2: set a new password with the emailed code
+export async function resetPassword(email, code, newPassword) {
+  const response = await api.post("/auth/reset-password", {
+    email,
+    code,
+    newPassword,
+  });
+  return response.data;
+}
