@@ -21,11 +21,25 @@ import notificationRoutes from "./routes/notificationRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
 import currentTermRoutes from "./routes/currentTermRoutes.js";
+
+// Login
+import authRoutes from "./routes/authRoutes.js";
+import authenticate from "./middleware/authenticate.js";
+
 const app = express();
 
 app.use("/api/current-term", currentTermRoutes);
 app.use(cors());
 app.use(express.json());
+
+// =========================
+// Auth
+// =========================
+// Login does not need a logged-in user, so it is mounted before authenticate
+app.use("/api/auth", authRoutes);
+
+// Sets req.user from the login token for every route below
+app.use(authenticate);
 
 // =========================
 // Course Offerings
@@ -74,7 +88,7 @@ app.use("/api/advising", advisingRoutes);
 // =========================
 // Academic Terms
 // =========================
-app.use("/api/academic-terms", academicTermRoutes);
+app.use("/api/terms", academicTermRoutes);
 
 // =========================
 // Notifications
@@ -115,6 +129,12 @@ async function startServer() {
   try {
     if (!process.env.MONGO_URI) {
       throw new Error("MONGO_URI is missing");
+    }
+
+    if (!process.env.JWT_SECRET) {
+      throw new Error(
+        "JWT_SECRET is missing from backend/.env (see .env.example)"
+      );
     }
 
     await mongoose.connect(process.env.MONGO_URI);

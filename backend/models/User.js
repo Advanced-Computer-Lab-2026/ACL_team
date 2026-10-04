@@ -21,6 +21,8 @@ const userSchema = new mongoose.Schema(
     // Password reset: the one-time password is stored hashed, like the password
     passwordResetOtp: { type: String },
     passwordResetOtpExpires: { type: Date },
+    // Wrong codes entered for the current one-time password
+    passwordResetAttempts: { type: Number, default: 0 },
 
     // Advisor-only: whether the Coordinator has added them to the advising
     // system. Removing sets this to false instead of deleting the account.

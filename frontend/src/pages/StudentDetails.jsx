@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useAuth } from "../context/useAuth.js";
 import { useNavigate, useParams } from "react-router-dom";
 
 import {
@@ -7,6 +8,7 @@ import {
 } from "../services/studentManagementService.js";
 
 function StudentDetails() {
+  const { user } = useAuth();
   const { studentId } = useParams();
   const navigate = useNavigate();
 
@@ -16,7 +18,6 @@ function StudentDetails() {
 
   // Temporary development role.
   // We will connect this to the real logged-in user later.
-  const [currentUserRole] = useState("administrator");
 
   async function loadStudent() {
     try {
@@ -113,7 +114,7 @@ function StudentDetails() {
         </button>
 
         <div className="student-details-actions">
-          {currentUserRole === "administrator" && (
+          {user?.role === "administrator" && (
             <button
               type="button"
               onClick={handleAccountStatusChange}
