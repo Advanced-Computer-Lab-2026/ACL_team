@@ -83,7 +83,7 @@ function toCourseUpdate(row) {
 async function importCourses(req, res) {
   try {
     if (!req.file) {
-      return res.status(400).json({ message: 'No CSV file was uploaded (expected field name "file")' });
+      return res.status(400).json({ error:{message: 'No CSV file was uploaded (expected field name "file")'}  });
     }
 
     let rows;
@@ -94,11 +94,11 @@ async function importCourses(req, res) {
         trim: true,
       });
     } catch (parseErr) {
-      return res.status(400).json({ message: `Could not parse CSV: ${parseErr.message}` });
+      return res.status(400).json({error: {message: `Could not parse CSV: ${parseErr.message}`}  });
     }
 
     if (rows.length === 0) {
-      return res.status(400).json({ message: 'The CSV file has no data rows' });
+      return res.status(400).json({error: {message: 'The CSV file has no data rows'}  });
     }
 
     const REQUIRED_COLUMNS = [
@@ -108,8 +108,8 @@ async function importCourses(req, res) {
     const actualColumns = Object.keys(rows[0]);
     const missingColumns = REQUIRED_COLUMNS.filter((c) => !actualColumns.includes(c));
     if (missingColumns.length > 0) {
-      return res.status(400).json({
-        message: `CSV is missing required column(s): ${missingColumns.join(', ')}`,
+      return res.status(400).json({ error: {message: `CSV is missing required column(s): ${missingColumns.join(', ')}`}
+        ,
       });
     }
 
@@ -139,8 +139,8 @@ async function importCourses(req, res) {
     });
 
     if (rowErrors.length > 0) {
-      return res.status(400).json({
-        message: `Import rejected: ${rowErrors.length} row(s) have errors. No courses were imported.`,
+      return res.status(400).json({ error:{message: `Import rejected: ${rowErrors.length} row(s) have errors. No courses were imported.`}
+        ,
         rowErrors,
       });
     }
@@ -156,14 +156,14 @@ async function importCourses(req, res) {
 
     const result = await Course.bulkWrite(operations);
 
-    return res.status(200).json({
+    return res.status(200).json({ 
       message: 'Import successful',
       created: result.upsertedCount,
       updated: result.modifiedCount,
       totalRows: rows.length,
     });
   } catch (err) {
-    return res.status(500).json({ message: `Import failed: ${err.message}` });
+    return res.status(500).json({ error: {message: `Import failed: ${err.message}`} });
   }
 }
 

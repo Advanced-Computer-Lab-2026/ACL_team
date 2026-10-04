@@ -36,6 +36,7 @@ const LINKS = [
   { to: "/assign-group", label: "Assign group", icon: Users, roles: ["coordinator"] },
   { to: "/advising", label: "Advisors", icon: UserCog, roles: ["coordinator"] },
   { to: "/profile", label: "Profile", icon: UserRound, roles: ["student", "advisor", "coordinator", "administrator"] },
+  { to: "/course-catalogue", label: "Course Catalogue", icon: BookOpen, roles: ["administrator"] },
 ];
 
 function canSee(link, user) {
