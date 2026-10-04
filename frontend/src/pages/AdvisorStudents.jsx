@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getAdvisorStudents, getAdvisorOptions } from "../services/advisingService";
+import { useAuth } from "../context/useAuth.js";
 
 /*
  * Requirements 50, 51, 52, 53
@@ -53,6 +54,8 @@ function errorMessage(err, fallback) {
 
 function AdvisorStudents() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isAdvisor = user?.role === "advisor";
   const [searchParams, setSearchParams] = useSearchParams();
 
   const query = searchParams.get("query") || "";
@@ -83,10 +86,11 @@ function AdvisorStudents() {
 
   // Advisors for the "Advisor" filter
   useEffect(() => {
+    if (!isAdvisor) return;
     getAdvisorOptions()
       .then((data) => setAdvisors(data.advisors || []))
       .catch(() => setAdvisors([]));
-  }, []);
+  }, [isAdvisor]);
 
   // Search waits until the user stops typing for a moment
   useEffect(() => {
@@ -98,6 +102,11 @@ function AdvisorStudents() {
 
   // Load students whenever the search or filters in the URL change
   useEffect(() => {
+    if (!isAdvisor) {
+      setLoading(false);
+      return;
+    }
+
     let cancelled = false;
 
     async function load() {
@@ -109,7 +118,7 @@ function AdvisorStudents() {
       } catch (err) {
         if (!cancelled) {
           setStudents([]);
-          setError(errorMessage(err, "Failed to load advising students."));
+          setError(errorMessage(err, "Failed to load advising students. Please try again."));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -120,7 +129,7 @@ function AdvisorStudents() {
     return () => {
       cancelled = true;
     };
-  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searchParams, isAdvisor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function handleFilterChange(e) {
     updateParams({ [e.target.name]: e.target.value });
@@ -136,6 +145,18 @@ function AdvisorStudents() {
     navigate(`/students/${student._id}/advising`, {
       state: { backTo: `/advisor/students${current ? `?${current}` : ""}` },
     });
+  }
+
+  // Only advisors may use this page (Requirements 50-53)
+  if (!isAdvisor) {
+    return (
+      <div className="page-container">
+        <div className="page-header">
+          <h1>Advising Students</h1>
+        </div>
+        <p className="error-message">This page is only available to advisors.</p>
+      </div>
+    );
   }
 
   const hasActiveFilters = Boolean(query) || FILTER_KEYS.some((key) => filters[key]);
@@ -216,77 +237,79 @@ function AdvisorStudents() {
         </div>
       </div>
 
-      {error && <p className="error-message">{error}</p>}
-
-      <div className="student-list-table">
-        {!loading && !error && (
-          <p>
-            Showing {students.length} advising student{students.length === 1 ? "" : "s"}
-          </p>
-        )}
-        <table>
-          <thead>
-            <tr>
-              <th>Student ID</th>
-              <th>Full Name</th>
-              <th>GUC Email</th>
-              <th>Major</th>
-              <th>Semester</th>
-              <th>Advising Reason</th>
-              <th>Assigned Advisor</th>
-              <th>Workflow Status</th>
-              <th>Blocking Step</th>
-              <th>Last Update</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
+      {error ? (
+        <p className="error-message">{error}</p>
+      ) : (
+        <div className="student-list-table">
+          {!loading && (
+            <p>
+              Showing {students.length} advising student{students.length === 1 ? "" : "s"}
+            </p>
+          )}
+          <table>
+            <thead>
               <tr>
-                <td colSpan="11" style={{ textAlign: "center" }}>
-                  Loading students...
-                </td>
+                <th>Student ID</th>
+                <th>Full Name</th>
+                <th>GUC Email</th>
+                <th>Major</th>
+                <th>Semester</th>
+                <th>Advising Reason</th>
+                <th>Assigned Advisor</th>
+                <th>Workflow Status</th>
+                <th>Blocking Step</th>
+                <th>Last Update</th>
+                <th></th>
               </tr>
-            ) : students.length === 0 ? (
-              <tr>
-                <td colSpan="11" style={{ textAlign: "center" }}>
-                  {hasActiveFilters
-                    ? "No advising students match your search or filters."
-                    : "No advising students found."}
-                </td>
-              </tr>
-            ) : (
-              students.map((student) => (
-                <tr key={student._id}>
-                  <td>{student.studentId}</td>
-                  <td>{student.fullName}</td>
-                  <td>{student.email}</td>
-                  <td>{student.major || "—"}</td>
-                  <td>{student.currentSemester ?? "—"}</td>
-                  <td>{reasonLabel(student.advisingReason)}</td>
-                  <td>{student.assignedAdvisor?.fullName || "Unassigned"}</td>
-                  <td>{student.workflowStatus || "—"}</td>
-                  <td>{student.blockingStep || "—"}</td>
-                  <td>
-                    {student.lastUpdateTime
-                      ? new Date(student.lastUpdateTime).toLocaleString()
-                      : "—"}
-                  </td>
-                  <td>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => openStudent(student)}
-                    >
-                      View Details
-                    </button>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan="11" style={{ textAlign: "center" }}>
+                    Loading students...
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+              ) : students.length === 0 ? (
+                <tr>
+                  <td colSpan="11" style={{ textAlign: "center" }}>
+                    {hasActiveFilters
+                      ? "No advising students match your search or filters."
+                      : "No advising students found."}
+                  </td>
+                </tr>
+              ) : (
+                students.map((student) => (
+                  <tr key={student._id}>
+                    <td>{student.studentId}</td>
+                    <td>{student.fullName}</td>
+                    <td>{student.email}</td>
+                    <td>{student.major || "—"}</td>
+                    <td>{student.currentSemester ?? "—"}</td>
+                    <td>{reasonLabel(student.advisingReason)}</td>
+                    <td>{student.assignedAdvisor?.fullName || "Unassigned"}</td>
+                    <td>{student.workflowStatus || "—"}</td>
+                    <td>{student.blockingStep || "—"}</td>
+                    <td>
+                      {student.lastUpdateTime
+                        ? new Date(student.lastUpdateTime).toLocaleString()
+                        : "—"}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => openStudent(student)}
+                      >
+                        View Details
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
