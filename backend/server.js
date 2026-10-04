@@ -22,6 +22,7 @@ import advisingRoutes from "./routes/advisingRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
 import currentTermRoutes from "./routes/currentTermRoutes.js";
 const app = express();
+
 app.use("/api/current-term", currentTermRoutes);
 app.use(cors());
 app.use(express.json());
