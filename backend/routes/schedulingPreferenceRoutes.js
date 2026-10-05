@@ -1,11 +1,10 @@
-
 import { Router } from "express";
-import devCurrentUser from "../middleware/devCurrentUser.js";
 
 import {
   getMySchedulingPreferences,
   saveMySchedulingPreferences,
   getStudentSchedulingPreferences,
+  getPreferencesOverview,
 } from "../controllers/schedulingPreferenceController.js";
 
 const router = Router();
@@ -15,8 +14,7 @@ router.use((req, res, next) => {
   next();
 });
 
-router.use(devCurrentUser);
-
+// req.user is set by the global authenticate middleware (see server.js)
 function requireSignedIn(req, res, next) {
   if (!req.user) {
     return res.status(401).json({
@@ -74,6 +72,13 @@ router.put(
 );
 
 router.get(
+  "/overview/:termId",
+  requireSignedIn,
+  requireAdvisorOrCoordinator,
+  getPreferencesOverview
+);
+
+router.get(
   "/students/:studentId/:termId",
   requireSignedIn,
   requireAdvisorOrCoordinator,
@@ -81,4 +86,3 @@ router.get(
 );
 
 export default router;
-

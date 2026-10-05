@@ -1,59 +1,41 @@
-const API_BASE_URL = "http://localhost:5000/api/student-management";
-
-async function handleResponse(response) {
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    const message =
-      data?.error?.message ||
-      data?.message ||
-      "Something went wrong.";
-
-    throw new Error(message);
-  }
-
-  return data;
-}
+import api from "./api.js";
 
 export async function getStudents(filters = {}) {
-  const params = new URLSearchParams();
+  const params = {};
 
   Object.entries(filters).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== "") {
-      params.append(key, value);
+    if (
+      value !== undefined &&
+      value !== null &&
+      value !== ""
+    ) {
+      params[key] = value;
     }
   });
 
-  const queryString = params.toString();
-
-  const response = await fetch(
-    `${API_BASE_URL}/students${queryString ? `?${queryString}` : ""}`
+  const response = await api.get(
+    "/student-management/students",
+    { params }
   );
 
-  return handleResponse(response);
+  return response.data;
 }
 
 export async function getStudentDetails(studentId) {
-  const response = await fetch(
-    `${API_BASE_URL}/students/${encodeURIComponent(studentId)}`
+  const response = await api.get(
+    `/student-management/students/${encodeURIComponent(studentId)}`
   );
 
-  return handleResponse(response);
+  return response.data;
 }
 
 export async function updateAccountStatus(userId, active) {
-  const response = await fetch(
-    `${API_BASE_URL}/users/${encodeURIComponent(userId)}/account-status`,
+  const response = await api.patch(
+    `/student-management/users/${encodeURIComponent(userId)}/account-status`,
     {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        active,
-      }),
+      active,
     }
   );
 
-  return handleResponse(response);
+  return response.data;
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../context/useAuth.js";
 
@@ -81,6 +81,10 @@ function Login() {
         <button className="button primary" type="submit" disabled={submitting}>
           {submitting ? "Logging in..." : "Log in"}
         </button>
+
+        <div className="login-links">
+          <Link to="/forgot-password">Forgot password?</Link>
+        </div>
       </form>
     </div>
   );

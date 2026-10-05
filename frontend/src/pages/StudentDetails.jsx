@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useAuth } from "../context/useAuth.js";
 import { useNavigate, useParams } from "react-router-dom";
 
 import {
@@ -7,6 +8,7 @@ import {
 } from "../services/studentManagementService.js";
 
 function StudentDetails() {
+  const { user } = useAuth();
   const { studentId } = useParams();
   const navigate = useNavigate();
 
@@ -16,7 +18,6 @@ function StudentDetails() {
 
   // Temporary development role.
   // We will connect this to the real logged-in user later.
-  const [currentUserRole] = useState("administrator");
 
   async function loadStudent() {
     try {
@@ -113,7 +114,7 @@ function StudentDetails() {
         </button>
 
         <div className="student-details-actions">
-                    {student.studentType === "advising" && (
+          {student.studentType === "advising" && (
             <button
               type="button"
               className="secondary-button"
@@ -126,7 +127,7 @@ function StudentDetails() {
               Academic History & Transcript
             </button>
           )}
-          {currentUserRole === "administrator" && (
+          {user?.role === "administrator" && (
             <button
               type="button"
               onClick={handleAccountStatusChange}
@@ -141,6 +142,12 @@ function StudentDetails() {
                 : "Activate Account"}
             </button>
           )}
+          {["advisor", "coordinator"].includes(user?.role) &&
+  student.studentType === "advising" && (
+    <Link to={`/students/${student.id}/preferences`} className="secondary-button">
+      View scheduling preferences
+    </Link>
+  )}
         </div>
       </div>
 

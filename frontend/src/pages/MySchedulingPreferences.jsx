@@ -1,6 +1,6 @@
 // Req 57 - Advising student submits or updates scheduling preferences
 import { useEffect, useState } from "react";
-import { getCurrentTerm, getMyPreferences, saveMyPreferences } from "../api/preferencesApi";
+import { getCurrentTerm, getMyPreferences, saveMyPreferences } from "../services/preferencesApi";
 import {
   DAYS, TYPES, withDefaults, rankedTypes, valuesFor, formatDateTime, dayChoice, setDayChoice,
 } from "../utils/preferenceUtils";
