@@ -2,7 +2,7 @@
 // Route: /students/:studentId/preferences. Reusable: <StudentPreferences studentId="..." embedded />
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getCurrentTermId, getStudentPreferences } from "../api/preferencesApi";
+import { getCurrentTermId, getStudentPreferences } from "../services/preferencesApi";
 import { TYPES, rankedTypes, valuesFor, formatDateTime } from "../utils/preferenceUtils";
 import "../styles/preferences.css";
 
