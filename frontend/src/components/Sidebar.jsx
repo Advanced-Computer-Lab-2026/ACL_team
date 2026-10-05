@@ -12,6 +12,7 @@ import {
   Moon,
   SlidersHorizontal,
   Bell,
+  ClipboardList,
 } from "lucide-react";
 
 import { useAuth } from "../context/useAuth.js";
@@ -41,6 +42,7 @@ const LINKS = [
   { to: "/terms", label: "Academic Terms", icon: CalendarDays, roles: ["administrator"] },
   { to: "/preferences", label: "Preferences", icon: SlidersHorizontal, roles: ["student"], studentTypes: ["advising"] },
   { to: "/notifications", label: "Notifications", icon: Bell, roles: ["student", "advisor", "coordinator", "administrator"] },
+  { to: "/student-preferences", label: "Student Preferences", icon: ClipboardList, roles: ["advisor", "coordinator"] },
 ];
 
 function canSee(link, user) {
