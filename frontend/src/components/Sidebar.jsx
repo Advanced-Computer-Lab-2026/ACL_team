@@ -10,8 +10,10 @@ import {
   WalletCards,
   Sun,
   Moon,
+  SlidersHorizontal,
+  Bell,
+  ClipboardList,
 } from "lucide-react";
-import NotificationBell from "./notifications/NotificationBell";
 
 import { useAuth } from "../context/useAuth.js";
 
@@ -30,6 +32,7 @@ const LINKS = [
     roles: ["student"],
   },
 
+  // Member 5 - Course Offerings
   {
     to: "/offerings",
     label: "Course Offerings",
@@ -101,6 +104,29 @@ const LINKS = [
     icon: CalendarDays,
     roles: ["administrator"],
   },
+
+  // Friend's additions from main
+  {
+    to: "/preferences",
+    label: "Preferences",
+    icon: SlidersHorizontal,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
+    to: "/notifications",
+    label: "Notifications",
+    icon: Bell,
+    roles: ["student", "advisor", "coordinator", "administrator"],
+  },
+
+  {
+    to: "/student-preferences",
+    label: "Student Preferences",
+    icon: ClipboardList,
+    roles: ["advisor", "coordinator"],
+  },
 ];
 
 function canSee(link, user) {
@@ -148,10 +174,6 @@ function Sidebar({ theme, toggleTheme }) {
                 : "Schedule Management"}
             </p>
           </div>
-        </div>
-
-        <div className="sidebar-notifications">
-          <NotificationBell />
         </div>
 
         <nav className="sidebar-nav">

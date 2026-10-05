@@ -25,6 +25,8 @@ import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import CourseOfferings from "./pages/CourseOfferings.jsx";
 import Courses from "./pages/Courses.jsx";
 import Terms from "./pages/AcademicTerms.jsx";
+import Notifications from "./pages/Notifications.jsx";
+import StudentPreferencesList from "./pages/StudentPreferencesList.jsx";
 
 import { AuthProvider } from "./context/AuthContext.jsx";
 
@@ -69,6 +71,7 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+
           {/* Public pages */}
           <Route
             path="/login"
@@ -86,6 +89,7 @@ function App() {
             element={
               <ProtectedRoute>
                 <div className="app-layout">
+
                   <Sidebar
                     theme={theme}
                     toggleTheme={toggleTheme}
@@ -93,6 +97,7 @@ function App() {
 
                   <main className="main-content">
                     <Routes>
+
                       <Route
                         path="/"
                         element={<Schedule />}
@@ -148,6 +153,12 @@ function App() {
                         element={<AssignStandardGroup />}
                       />
 
+                      {/* Student Preferences List */}
+                      <Route
+                        path="/student-preferences"
+                        element={<StudentPreferencesList />}
+                      />
+
                       {/* Member 5 - Course Offerings */}
                       <Route
                         path="/offerings"
@@ -164,6 +175,12 @@ function App() {
                       <Route
                         path="/terms"
                         element={<Terms />}
+                      />
+
+                      {/* Notifications */}
+                      <Route
+                        path="/notifications"
+                        element={<Notifications />}
                       />
 
                       {/* Student Directory */}
@@ -191,12 +208,15 @@ function App() {
                           <Placeholder title="Requests" />
                         }
                       />
+
                     </Routes>
                   </main>
+
                 </div>
               </ProtectedRoute>
             }
           />
+
         </Routes>
       </BrowserRouter>
     </AuthProvider>

@@ -129,6 +129,12 @@ function StudentDetails() {
                 : "Activate Account"}
             </button>
           )}
+          {["advisor", "coordinator"].includes(user?.role) &&
+  student.studentType === "advising" && (
+    <Link to={`/students/${student.id}/preferences`} className="secondary-button">
+      View scheduling preferences
+    </Link>
+  )}
         </div>
       </div>
 
