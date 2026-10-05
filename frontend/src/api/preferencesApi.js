@@ -1,28 +1,29 @@
-// ONLY file that talks to the backend for preferences.
-// The 3 things marked ASSUMED are the only places to change if your routes differ.
-const BASE = "/api/scheduling-preferences";
+// Talks to the backend for scheduling preferences (Req 57 / 58).
+// Uses the shared axios client, which sends the login token automatically.
+import api from "../services/api.js";
 
-function headers() {
-  return { "Content-Type": "application/json" }; // add your dev-user header here (copy from Wallet.jsx)
+async function call(config) {
+  try {
+    const res = await api(config);
+    return res.data;
+  } catch (err) {
+    const data = err.response?.data;
+    throw new Error(
+      data?.error?.message || data?.message || err.message || "Something went wrong. Try again."
+    );
+  }
 }
 
-async function request(url, options = {}) {
-  const res = await fetch(url, { ...options, headers: headers() });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error?.message || data.message || `Request failed (${res.status}) ${url}`);
-  return data;
-}
-
-// Current term (any signed-in user): { _id, academicYear, season, advisingDeadline, advisingDeadlinePassed }
+// Current term: { _id, academicYear, season, advisingDeadline, advisingDeadlinePassed }
 export async function getCurrentTerm() {
-  const data = await request("/api/current-term");
+  const data = await call({ url: "/current-term", method: "get" });
   return data.term;
 }
 export async function getCurrentTermId() {
   return (await getCurrentTerm())._id;
 }
 
-// ASSUMED: tolerate either { preferences, deadline, locked } or the preference document itself
+// Accepts either { preferences, deadline, locked } or the preference document itself
 function normalize(data) {
   const preferences = data.preferences !== undefined ? data.preferences : data;
   const empty = !preferences || !preferences._id;
@@ -34,12 +35,11 @@ function normalize(data) {
   };
 }
 
-// Real route paths (from schedulingPreferenceRoutes.js)
 export const getMyPreferences = async (termId) =>
-  normalize(await request(`${BASE}/me/${termId}`));
+  normalize(await call({ url: `/scheduling-preferences/me/${termId}`, method: "get" }));
 
-export const saveMyPreferences = async (termId, body) =>
-  request(`${BASE}/me/${termId}`, { method: "PUT", body: JSON.stringify(body) });
+export const saveMyPreferences = (termId, body) =>
+  call({ url: `/scheduling-preferences/me/${termId}`, method: "put", data: body });
 
 export const getStudentPreferences = async (termId, studentId) =>
-  normalize(await request(`${BASE}/students/${studentId}/${termId}`));
+  normalize(await call({ url: `/scheduling-preferences/students/${studentId}/${termId}`, method: "get" }));
