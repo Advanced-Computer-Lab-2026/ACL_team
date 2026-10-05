@@ -25,8 +25,9 @@ import currentTermRoutes from "./routes/currentTermRoutes.js";
 // Login
 import authRoutes from "./routes/authRoutes.js";
 import authenticate from "./middleware/authenticate.js";
-
+import dns from "node:dns";
 const app = express();
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
 app.use("/api/current-term", currentTermRoutes);
 app.use(cors());
 app.use(express.json());
@@ -126,6 +127,7 @@ const PORT = process.env.PORT || 5000;
 
 async function startServer() {
   try {
+    console.log("Starting server...");
     if (!process.env.MONGO_URI) {
       throw new Error("MONGO_URI is missing");
     }
@@ -135,7 +137,7 @@ async function startServer() {
         "JWT_SECRET is missing from backend/.env (see .env.example)"
       );
     }
-
+    console.log("Connecting to MongoDB...");
     await mongoose.connect(process.env.MONGO_URI);
 
     console.log("MongoDB connected");
@@ -157,5 +159,6 @@ async function startServer() {
     process.exit(1);
   }
 }
+
 
 startServer();
