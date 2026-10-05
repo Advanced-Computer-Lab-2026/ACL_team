@@ -1,42 +1,50 @@
 import express from "express";
-
+ 
+import { protect, restrictTo } from "../middleware/auth.js";
+ 
 import {
   createCourseOffering,
   getCourseOfferingsByTerm,
   getCourseOfferingById,
   getCourseOfferingsByAcademicTerm,
+  listInstructors,
   updateCourseOffering,
+  addCourseOfferingSlot,
   updateCourseOfferingSlot,
+  deleteCourseOfferingSlot,
   deleteCourseOffering,
-  updateCourseOfferingPublication
+  updateCourseOfferingPublication,
+  updateTermPublication,
 } from "../controllers/courseOfferingController.js";
+ 
 const router = express.Router();
-
-router.post("/", createCourseOffering);
-
-// Search by season + academic year
-router.post("/by-term", getCourseOfferingsByAcademicTerm);
-
+ 
+router.use(protect);
+ 
+/* Instructor picker data (must stay above GET /:id) */
+router.get("/instructors", restrictTo("administrator"), listInstructors);
+ 
+/*
+ * READ: any logged-in user (coordinators need published offerings).
+ * The controller only returns published offerings to non-administrators.
+ */
 router.get("/", getCourseOfferingsByTerm);
-
 router.get("/:id", getCourseOfferingById);
-
-// Req 26: update course offering
+ 
+/* WRITE: administrators only */
+router.use(restrictTo("administrator"));
+ 
+router.post("/by-term", getCourseOfferingsByAcademicTerm);
+router.post("/", createCourseOffering);
+ 
+router.patch("/term/:termId/publication", updateTermPublication);
+ 
 router.patch("/:id", updateCourseOffering);
-
-// Req 26: update lecture/tutorial/lab slot
-router.patch(
-  "/:offeringId/slots/:slotId",
-  updateCourseOfferingSlot
-);
-
-router.patch(
-  "/:id/publication",
-  updateCourseOfferingPublication
-);
-
-// Req 27: delete course offering and its slots
+router.patch("/:id/publication", updateCourseOfferingPublication);
 router.delete("/:id", deleteCourseOffering);
-// Req 27: publish / unpublish course offering
-
+ 
+router.post("/:id/slots", addCourseOfferingSlot);
+router.patch("/:offeringId/slots/:slotId", updateCourseOfferingSlot);
+router.delete("/:offeringId/slots/:slotId", deleteCourseOfferingSlot);
+ 
 export default router;

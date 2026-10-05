@@ -22,22 +22,85 @@ const ROLE_LABELS = {
   administrator: "Administrator",
 };
 
-/*
-| Sidebar links. Each link lists the roles that can open its page, and
-| optionally the student types (for links only normal or only advising
-| students use). To add your page, add one line here with its roles.
-*/
 const LINKS = [
-  { to: "/", label: "Schedule", icon: CalendarDays, roles: ["student"] },
-  { to: "/courses", label: "Registered Courses", icon: BookOpen, roles: ["student"] },
-  { to: "/swap-groups", label: "Swap groups", icon: ArrowLeftRight, roles: ["student"], studentTypes: ["normal"] },
-  { to: "/wallet", label: "Wallet", icon: WalletCards, roles: ["student"], studentTypes: ["advising"] },
-  { to: "/students", label: "Student Directory", icon: Users, roles: ["coordinator", "administrator"] },
-  { to: "/assign-group", label: "Assign group", icon: Users, roles: ["coordinator"] },
-  { to: "/advising", label: "Advisors", icon: UserCog, roles: ["coordinator"] },
-  { to: "/profile", label: "Profile", icon: UserRound, roles: ["student", "advisor", "coordinator", "administrator"] },
-  { to: "/course-catalogue", label: "Course Catalogue", icon: BookOpen, roles: ["administrator"] },
-  { to: "/terms", label: "Academic Terms", icon: CalendarDays, roles: ["administrator"] },
+  {
+    to: "/",
+    label: "Schedule",
+    icon: CalendarDays,
+    roles: ["student"],
+  },
+
+  {
+    to: "/offerings",
+    label: "Course Offerings",
+    icon: BookOpen,
+    roles: ["coordinator", "administrator"],
+  },
+
+  {
+    to: "/courses",
+    label: "Registered Courses",
+    icon: BookOpen,
+    roles: ["student"],
+  },
+
+  {
+    to: "/swap-groups",
+    label: "Swap groups",
+    icon: ArrowLeftRight,
+    roles: ["student"],
+    studentTypes: ["normal"],
+  },
+
+  {
+    to: "/wallet",
+    label: "Wallet",
+    icon: WalletCards,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
+    to: "/students",
+    label: "Student Directory",
+    icon: Users,
+    roles: ["coordinator", "administrator"],
+  },
+
+  {
+    to: "/assign-group",
+    label: "Assign group",
+    icon: Users,
+    roles: ["coordinator"],
+  },
+
+  {
+    to: "/advising",
+    label: "Advisors",
+    icon: UserCog,
+    roles: ["coordinator"],
+  },
+
+  {
+    to: "/profile",
+    label: "Profile",
+    icon: UserRound,
+    roles: ["student", "advisor", "coordinator", "administrator"],
+  },
+
+  {
+    to: "/course-catalogue",
+    label: "Course Catalogue",
+    icon: BookOpen,
+    roles: ["administrator"],
+  },
+
+  {
+    to: "/terms",
+    label: "Academic Terms",
+    icon: CalendarDays,
+    roles: ["administrator"],
+  },
 ];
 
 function canSee(link, user) {
@@ -45,7 +108,10 @@ function canSee(link, user) {
     return false;
   }
 
-  return !link.studentTypes || link.studentTypes.includes(user.studentType);
+  return (
+    !link.studentTypes ||
+    link.studentTypes.includes(user.studentType)
+  );
 }
 
 function initials(fullName = "") {
@@ -76,12 +142,18 @@ function Sidebar({ theme, toggleTheme }) {
 
           <div>
             <h2>German University in Cairo</h2>
-            <p>{currentTerm ? currentTerm.label : "Schedule Management"}</p>
+            <p>
+              {currentTerm
+                ? currentTerm.label
+                : "Schedule Management"}
+            </p>
           </div>
         </div>
+
         <div className="sidebar-notifications">
-  <NotificationBell />
-</div>
+          <NotificationBell />
+        </div>
+
         <nav className="sidebar-nav">
           {links.map(({ to, label, icon: Icon }) => (
             <NavLink
@@ -100,25 +172,41 @@ function Sidebar({ theme, toggleTheme }) {
       </div>
 
       <div className="sidebar-bottom">
-        <button className="theme-toggle" onClick={toggleTheme}>
-          {theme === "light" ? <Moon size={18} /> : <Sun size={18} />}
+        <button
+          className="theme-toggle"
+          onClick={toggleTheme}
+        >
+          {theme === "light" ? (
+            <Moon size={18} />
+          ) : (
+            <Sun size={18} />
+          )}
 
           <span>
-            {theme === "light" ? "Dark mode" : "Light mode"}
+            {theme === "light"
+              ? "Dark mode"
+              : "Light mode"}
           </span>
         </button>
 
-        <button className="theme-toggle" onClick={handleLogout}>
+        <button
+          className="theme-toggle"
+          onClick={handleLogout}
+        >
           <LogOut size={18} />
           <span>Log out</span>
         </button>
 
         <div className="student-profile">
-          <div className="avatar">{initials(user?.fullName)}</div>
+          <div className="avatar">
+            {initials(user?.fullName)}
+          </div>
 
           <div>
             <strong>{user?.fullName}</strong>
-            <span>{ROLE_LABELS[user?.role] ?? user?.role}</span>
+            <span>
+              {ROLE_LABELS[user?.role] ?? user?.role}
+            </span>
           </div>
         </div>
       </div>

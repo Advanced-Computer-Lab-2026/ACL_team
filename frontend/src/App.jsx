@@ -4,6 +4,7 @@ import {
   Routes,
   Route,
 } from "react-router-dom";
+
 import Advising from "./pages/Advising.jsx";
 import Sidebar from "./components/Sidebar";
 import Schedule from "./pages/Schedule";
@@ -20,15 +21,22 @@ import Login from "./pages/Login.jsx";
 import Profile from "./pages/Profile.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
-import { AuthProvider } from "./context/AuthContext.jsx";
+
+import CourseOfferings from "./pages/CourseOfferings.jsx";
 import Courses from "./pages/Courses.jsx";
 import Terms from "./pages/AcademicTerms.jsx";
+
+import { AuthProvider } from "./context/AuthContext.jsx";
+
 function Placeholder({ title }) {
   return (
     <div>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">GERMAN UNIVERSITY IN CAIRO</p>
+          <p className="eyebrow">
+            GERMAN UNIVERSITY IN CAIRO
+          </p>
+
           <h1>{title}</h1>
         </div>
       </div>
@@ -59,72 +67,138 @@ function App() {
 
   return (
     <AuthProvider>
-    <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
+      <BrowserRouter>
+        <Routes>
+          {/* Public pages */}
+          <Route
+            path="/login"
+            element={<Login />}
+          />
 
-        {/* Every other page requires a logged-in user */}
-        <Route
-          path="/*"
-          element={
-            <ProtectedRoute>
-      <div className="app-layout">
-        <Sidebar theme={theme} toggleTheme={toggleTheme} />
+          <Route
+            path="/forgot-password"
+            element={<ForgotPassword />}
+          />
 
-        <main className="main-content">
-          <Routes>
-            <Route path="/" element={<Schedule />} />
+          {/* Protected application */}
+          <Route
+            path="/*"
+            element={
+              <ProtectedRoute>
+                <div className="app-layout">
+                  <Sidebar
+                    theme={theme}
+                    toggleTheme={toggleTheme}
+                  />
 
-            <Route
-              path="/students/:studentId/schedule"
-              element={<Schedule />}
-            />
+                  <main className="main-content">
+                    <Routes>
+                      <Route
+                        path="/"
+                        element={<Schedule />}
+                      />
 
-            <Route
-              path="/courses/:courseId"
-              element={<CourseSlotDetails />}
-            />
+                      <Route
+                        path="/students/:studentId/schedule"
+                        element={<Schedule />}
+                      />
 
-            <Route path="/courses" element={<RegisteredCourses />} />
-            <Route path="/advising" element={<Advising />} />
-            <Route path="/wallet" element={<Wallet />} />
-            <Route path="/profile" element={<Profile />} />
+                      <Route
+                        path="/courses/:courseId"
+                        element={<CourseSlotDetails />}
+                      />
 
-            <Route path="/swap-groups" element={<EligibleSwapGroups />} />
-              <Route path="/preferences" element={<MySchedulingPreferences />} />
-<Route path="/students/:studentId/preferences" element={<StudentPreferences />} />
-            <Route path="/assign-group" element={<AssignStandardGroup />} />
+                      <Route
+                        path="/courses"
+                        element={<RegisteredCourses />}
+                      />
 
-            <Route
-              path="/offerings"
-              element={<Placeholder title="Course Offerings" />}
-            />
+                      <Route
+                        path="/advising"
+                        element={<Advising />}
+                      />
 
-            <Route
-              path="/plan"
-              element={<Placeholder title="Graduation Plan" />}
-            />
+                      <Route
+                        path="/wallet"
+                        element={<Wallet />}
+                      />
 
-            <Route
-              path="/requests"
-              element={<Placeholder title="Requests" />}
-            />
-            <Route path="/students" element={<StudentDirectory />} />
-<Route
-  path="/students/:studentId"
-  element={<StudentDetails />}
-/>
-<Route path="/course-catalogue" element={<Courses />} />
-<Route path="/terms" element={<Terms />} />
-          </Routes>
-        </main>
-      </div>
-            </ProtectedRoute>
-          }
-        />
-      </Routes>
-    </BrowserRouter>
+                      <Route
+                        path="/profile"
+                        element={<Profile />}
+                      />
+
+                      <Route
+                        path="/swap-groups"
+                        element={<EligibleSwapGroups />}
+                      />
+
+                      <Route
+                        path="/preferences"
+                        element={<MySchedulingPreferences />}
+                      />
+
+                      <Route
+                        path="/students/:studentId/preferences"
+                        element={<StudentPreferences />}
+                      />
+
+                      <Route
+                        path="/assign-group"
+                        element={<AssignStandardGroup />}
+                      />
+
+                      {/* Member 5 - Course Offerings */}
+                      <Route
+                        path="/offerings"
+                        element={<CourseOfferings />}
+                      />
+
+                      {/* Course Catalogue */}
+                      <Route
+                        path="/course-catalogue"
+                        element={<Courses />}
+                      />
+
+                      {/* Academic Terms */}
+                      <Route
+                        path="/terms"
+                        element={<Terms />}
+                      />
+
+                      {/* Student Directory */}
+                      <Route
+                        path="/students"
+                        element={<StudentDirectory />}
+                      />
+
+                      <Route
+                        path="/students/:studentId"
+                        element={<StudentDetails />}
+                      />
+
+                      {/* Other pages */}
+                      <Route
+                        path="/plan"
+                        element={
+                          <Placeholder title="Graduation Plan" />
+                        }
+                      />
+
+                      <Route
+                        path="/requests"
+                        element={
+                          <Placeholder title="Requests" />
+                        }
+                      />
+                    </Routes>
+                  </main>
+                </div>
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </BrowserRouter>
     </AuthProvider>
   );
 }
