@@ -4,6 +4,7 @@ import {
   getMySchedulingPreferences,
   saveMySchedulingPreferences,
   getStudentSchedulingPreferences,
+  getPreferencesOverview,
 } from "../controllers/schedulingPreferenceController.js";
 
 const router = Router();
@@ -68,6 +69,13 @@ router.put(
   requireSignedIn,
   requireAdvisingStudent,
   saveMySchedulingPreferences
+);
+
+router.get(
+  "/overview/:termId",
+  requireSignedIn,
+  requireAdvisorOrCoordinator,
+  getPreferencesOverview
 );
 
 router.get(

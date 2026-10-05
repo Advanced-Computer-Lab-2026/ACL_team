@@ -24,6 +24,8 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 import Courses from "./pages/Courses.jsx";
 import Terms from "./pages/AcademicTerms.jsx";
 import Notifications from "./pages/Notifications.jsx";
+import StudentPreferencesList from "./pages/StudentPreferencesList.jsx";
+
 function Placeholder({ title }) {
   return (
     <div>
@@ -96,7 +98,7 @@ function App() {
               <Route path="/preferences" element={<MySchedulingPreferences />} />
 <Route path="/students/:studentId/preferences" element={<StudentPreferences />} />
             <Route path="/assign-group" element={<AssignStandardGroup />} />
-
+<Route path="/student-preferences" element={<StudentPreferencesList />} />
             <Route
               path="/offerings"
               element={<Placeholder title="Course Offerings" />}

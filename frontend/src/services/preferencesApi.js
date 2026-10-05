@@ -1,6 +1,7 @@
 // Talks to the backend for scheduling preferences (Req 57 / 58).
 // Uses the shared axios client, which sends the login token automatically.
 import api from "./api.js";
+
 async function call(config) {
   try {
     const res = await api(config);
@@ -42,3 +43,9 @@ export const saveMyPreferences = (termId, body) =>
 
 export const getStudentPreferences = async (termId, studentId) =>
   normalize(await call({ url: `/scheduling-preferences/students/${studentId}/${termId}`, method: "get" }));
+
+// Advisor / coordinator: list of students with a "submitted" flag for the term
+export async function getPreferencesOverview(termId) {
+  const data = await call({ url: `/scheduling-preferences/overview/${termId}`, method: "get" });
+  return data.students;
+}
