@@ -1,6 +1,4 @@
-
 import { Router } from "express";
-import devCurrentUser from "../middleware/devCurrentUser.js";
 
 import {
   getMySchedulingPreferences,
@@ -15,8 +13,7 @@ router.use((req, res, next) => {
   next();
 });
 
-router.use(devCurrentUser);
-
+// req.user is set by the global authenticate middleware (see server.js)
 function requireSignedIn(req, res, next) {
   if (!req.user) {
     return res.status(401).json({
@@ -81,4 +78,3 @@ router.get(
 );
 
 export default router;
-

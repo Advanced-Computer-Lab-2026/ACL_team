@@ -23,6 +23,7 @@ import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
 import Courses from "./pages/Courses.jsx";
 import Terms from "./pages/AcademicTerms.jsx";
+import Notifications from "./pages/Notifications.jsx";
 function Placeholder({ title }) {
   return (
     <div>
@@ -100,7 +101,7 @@ function App() {
               path="/offerings"
               element={<Placeholder title="Course Offerings" />}
             />
-
+            <Route path="/notifications" element={<Notifications />} />
             <Route
               path="/plan"
               element={<Placeholder title="Graduation Plan" />}
