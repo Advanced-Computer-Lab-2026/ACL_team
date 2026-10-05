@@ -28,7 +28,7 @@ import authenticate from "./middleware/authenticate.js";
 import dns from "node:dns";
 const app = express();
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
-app.use("/api/current-term", currentTermRoutes);
+
 app.use(cors());
 app.use(express.json());
 
@@ -45,16 +45,16 @@ app.use(authenticate);
 // Course Offerings
 // =========================
 app.use("/api/course-offerings", courseOfferingRoutes);
-
+// =========================
+// Current Term
+// =========================
+app.use("/api/current-term", currentTermRoutes);
 // =========================
 // Schedules
 // =========================
 app.use("/api/schedules", scheduleRoutes);
 app.use("/api/schedules", assignStandardGroupRoutes);
-app.use(
-  "/api/scheduling-preferences",
-  schedulingPreferenceRoutes
-);
+app.use("/api/scheduling-preferences", schedulingPreferenceRoutes);
 // =========================
 // Registered Courses
 // =========================
