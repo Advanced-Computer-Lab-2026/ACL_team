@@ -31,11 +31,6 @@ function expandCurriculum(curriculumField) {
  * and creditHours/totalHours are the sum of lecture+tutorial+lab.
  */
 function toCourseUpdate(row) {
-  const lectureHours = Number(row.lectureHours);
-  const tutorialHours = Number(row.tutorialHours);
-  const labHours = Number(row.labHours);
-  const totalHours = lectureHours + tutorialHours + labHours;
-
   const curriculum = expandCurriculum(row.curriculum);
   const majors = new Set(curriculum.map((entry) => entry.major));
 
@@ -45,7 +40,7 @@ function toCourseUpdate(row) {
   return {
     code: row.code.trim(),
     name: row.name.trim(),
-    creditHours: totalHours,
+    creditHours: Number(row.creditHours),
     courseType: (row.courseType || 'core').trim().toLowerCase(),
     faculty: 'MET',
     major: majors.size === 2 ? 'both' : [...majors][0],
@@ -53,10 +48,6 @@ function toCourseUpdate(row) {
     curriculum,
     offeringSeason,
     prerequisites,
-    lectureHours,
-    tutorialHours,
-    labHours,
-    totalHours,
     active: true,
   };
 }
@@ -101,10 +92,7 @@ async function importCourses(req, res) {
       return res.status(400).json({error: {message: 'The CSV file has no data rows'}  });
     }
 
-    const REQUIRED_COLUMNS = [
-      'code', 'name', 'lectureHours', 'tutorialHours', 'labHours',
-      'curriculum', 'offeringSeason',
-    ];
+   const REQUIRED_COLUMNS = ['code', 'name', 'creditHours', 'curriculum', 'offeringSeason'];
     const actualColumns = Object.keys(rows[0]);
     const missingColumns = REQUIRED_COLUMNS.filter((c) => !actualColumns.includes(c));
     if (missingColumns.length > 0) {

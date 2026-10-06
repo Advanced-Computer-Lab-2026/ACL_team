@@ -87,9 +87,13 @@ async function updateCourse(req, res) {
     if (!course) return sendError(res, 404, 'Course not found');
 
     const {
-      name, courseType, curriculum, offeringSeason,
-      prerequisites, lectureHours, tutorialHours, labHours, active,
-    } = req.body;
+  code, name, courseType, curriculum, offeringSeason,
+  prerequisites, creditHours,
+} = req.body;
+
+if (!code || !name || !curriculum?.length || !offeringSeason?.length || creditHours === undefined) {
+  return sendError(res, 400, 'code, name, creditHours, curriculum and offeringSeason are required');
+}
 
     if (prerequisites) {
       const prereqCount = await Course.countDocuments({ code: { $in: prerequisites } });
@@ -110,15 +114,6 @@ async function updateCourse(req, res) {
       course.major = majors.size === 2 ? 'both' : [...majors][0];
       course.recommendedSemester = Math.min(...curriculum.map((e) => e.semester));
     }
-
-    const lh = lectureHours !== undefined ? Number(lectureHours) : course.lectureHours;
-    const th = tutorialHours !== undefined ? Number(tutorialHours) : course.tutorialHours;
-    const lb = labHours !== undefined ? Number(labHours) : course.labHours;
-    course.lectureHours = lh;
-    course.tutorialHours = th;
-    course.labHours = lb;
-    course.totalHours = lh + th + lb;
-    course.creditHours = (lh + th + lb)*2;
 
     await course.save();
     return res.status(200).json({ course });
