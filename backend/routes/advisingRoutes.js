@@ -9,7 +9,18 @@ import {
   getCurrentAdvisor,
   getAdvisors,
   getAdvisingStudents,
+  getAdvisorStudents,
+  getAcademicHistory,
+  getTranscript,
 } from "../controllers/advisingController.js";
+
+import {
+  getYearsForStudent,
+  getAdvisorOptions,
+  getMyHistory,
+  getMyYears,
+  getMyTranscript,
+} from "../controllers/m7AdvisingController.js";
 
 const router = express.Router();
 
@@ -175,4 +186,50 @@ router.get(
   getCurrentAdvisor
 );
 
+function requireAdvisorOnly(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({
+      error: { code: "UNAUTHENTICATED", message: "You need to be signed in." },
+    });
+  }
+  if (req.user.role !== "advisor") {
+    return res.status(403).json({
+      error: { code: "ADVISOR_ONLY", message: "Only an advisor can perform this action." },
+    });
+  }
+  next();
+}
+
+function requireAdvisorOrCoordinator(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({
+      error: { code: "UNAUTHENTICATED", message: "You need to be signed in." },
+    });
+  }
+  if (req.user.role !== "advisor" && req.user.role !== "coordinator") {
+    return res.status(403).json({
+      error: { code: "FORBIDDEN", message: "Only advisors and coordinators can access this resource." },
+    });
+  }
+  next();
+}
+
+// Req 50-52: Advisor ONLY
+router.get("/advisor/students", requireAdvisorOnly, getAdvisorStudents);
+
+// Req 54-56: Advisor/Coordinator/Advising Student
+router.get("/students/:studentId/history", requireAdvisorOrCoordinator, getAcademicHistory);
+router.get("/students/:studentId/transcript/:year", requireAdvisorOrCoordinator, getTranscript);
+
+// Req 55: attended academic years (Advisor / Coordinator)
+router.get("/students/:studentId/years", requireAdvisorOrCoordinator, getYearsForStudent);
+
+// Req 54-56: the advising student's OWN history, years and transcript (from req.user)
+router.get("/my/history", requireAdvisingStudent, getMyHistory);
+router.get("/my/years", requireAdvisingStudent, getMyYears);
+router.get("/my/transcript/:year", requireAdvisingStudent, getMyTranscript);
+router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
+
+router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
 export default router;
+

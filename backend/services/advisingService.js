@@ -2,6 +2,9 @@ import mongoose from "mongoose";
 import User from "../models/User.js";
 import { notifyUser } from "./notificationService.js";
 import { sendAdvisorSystemEmail } from "./emailService.js";
+import AcademicRecord from "../models/AcademicRecord.js";
+import Course from "../models/Course.js";
+import StudentSchedule from "../models/StudentSchedule.js";
 
 export class AdvisingError extends Error {
   constructor(status, code, message) {
@@ -469,4 +472,371 @@ export async function listAdvisingStudents() {
     .lean();
 
   return students;
+}
+
+/*
+============================================================
+M7 – REQUIREMENTS 50, 51, 52, 53, 54, 55, 56, 61
+Advisor student list, academic history, transcript and
+mandatory-course candidates.
+============================================================
+*/
+
+const ADVISING_STATUSES = [
+  "Not Started",
+  "Draft",
+  "Ready for Student Review",
+  "Change Request Pending",
+  "Pending Approval",
+  "Awaiting Payment Choice",
+  "Deferred to Next Installment",
+  "Ready to Process",
+  "Processed",
+  "Reopened",
+];
+
+const BLOCKING_STEPS = {
+  "Not Started": "Advisor to create draft schedule",
+  Draft: "Advisor to complete and validate the draft",
+  "Ready for Student Review": "Student to review the schedule",
+  "Change Request Pending": "Advisor to resolve the slot-change request",
+  "Pending Approval": "Coordinator approval required",
+  "Awaiting Payment Choice": "Student to choose a payment option",
+  "Deferred to Next Installment": "Advisor to process the schedule",
+  "Ready to Process": "Advisor to process the schedule",
+  Processed: null,
+  Reopened: "Advisor to update and re-validate the draft",
+};
+
+const SEASON_ORDER = ["Winter", "Spring", "Summer", "First Makeup", "Second Makeup"];
+
+function escapeRegex(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function normalizeStatus(value) {
+  return String(value || "").replace(/[\s_-]/g, "").toLowerCase();
+}
+
+/*
+ * Workflow status is CALCULATED from the student's schedule,
+ * never stored on the student or edited by an advisor.
+ * In Sprint 1 no advising drafts exist, so students are "Not Started".
+ */
+function calculateWorkflow(student, schedule) {
+  const match = schedule
+    ? ADVISING_STATUSES.find((s) => normalizeStatus(s) === normalizeStatus(schedule.status))
+    : null;
+  const workflowStatus = match || "Not Started";
+
+  return {
+    workflowStatus,
+    blockingStep: BLOCKING_STEPS[workflowStatus] ?? null,
+    lastUpdateTime: schedule?.updatedAt || student.updatedAt || null,
+    // Sprint 2 request types (slot change, removal, extra hours, exit exam) plug in here
+    pendingRequestType: "None",
+  };
+}
+
+/*
+ * Requirement 50, 51, 52
+ */
+export async function searchAndFilterAdvisingStudents({
+  query,
+  filters = {},
+  currentAdvisorId,
+}) {
+  const filterQuery = { role: "student", studentType: "advising" };
+
+  const q = String(query || "").trim();
+  if (q) {
+    const rx = { $regex: escapeRegex(q), $options: "i" };
+    filterQuery.$or = [{ studentId: rx }, { fullName: rx }, { email: rx }];
+  }
+
+  if (filters.advisorId) {
+    const advisorId = filters.advisorId === "me" ? currentAdvisorId : filters.advisorId;
+    if (!mongoose.isValidObjectId(advisorId)) {
+      throw new AdvisingError(400, "INVALID_ADVISOR_FILTER", "Invalid advisor filter.");
+    }
+    filterQuery.assignedAdvisor = advisorId;
+  }
+  if (filters.major) filterQuery.major = filters.major;
+  if (filters.advisingReason) filterQuery.advisingReason = filters.advisingReason;
+
+  const students = await User.find(filterQuery)
+    .select(
+      "fullName email studentId faculty major currentSemester academicStanding advisingReason assignedAdvisor updatedAt"
+    )
+    .populate("assignedAdvisor", "fullName email")
+    .sort({ fullName: 1 })
+    .lean();
+
+  const schedules = await StudentSchedule.find({
+    student: { $in: students.map((s) => s._id) },
+  })
+    .sort({ updatedAt: -1 })
+    .lean();
+
+  const latestSchedule = new Map();
+  for (const schedule of schedules) {
+    const key = String(schedule.student);
+    if (!latestSchedule.has(key)) latestSchedule.set(key, schedule);
+  }
+
+  let result = students.map((s) => ({
+    ...s,
+    ...calculateWorkflow(s, latestSchedule.get(String(s._id))),
+  }));
+
+  if (filters.scheduleStatus) {
+    result = result.filter((s) => s.workflowStatus === filters.scheduleStatus);
+  }
+  if (filters.pendingRequestType) {
+    result = result.filter((s) => s.pendingRequestType === filters.pendingRequestType);
+  }
+
+  return result;
+}
+
+/*
+ * Advisor filter options (Requirement 52).
+ */
+export async function listAdvisorOptions() {
+  return User.find({ role: "advisor", active: true })
+    .select("fullName email")
+    .sort({ fullName: 1 })
+    .lean();
+}
+
+async function loadAdvisingStudent(studentId) {
+  if (!mongoose.isValidObjectId(studentId)) {
+    throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID.");
+  }
+
+  const student = await User.findOne({
+    _id: studentId,
+    role: "student",
+    studentType: "advising",
+  })
+    .select("fullName email studentId major currentSemester gpa academicStanding assignedAdvisor")
+    .populate("assignedAdvisor", "fullName email")
+    .lean();
+
+  if (!student) {
+    throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
+  }
+
+  return student;
+}
+
+function recordOrder(record) {
+  const startYear = parseInt(String(record.academicYear).split("/")[0], 10) || 0;
+  return startYear * 10 + SEASON_ORDER.indexOf(record.season);
+}
+
+function belongsToMajor(course, major) {
+  if (course.curriculum && course.curriculum.length) {
+    return course.curriculum.some((c) => c.major === major);
+  }
+  return course.major === major || course.major === "both";
+}
+
+function semesterForMajor(course, major) {
+  const entry = (course.curriculum || []).find((c) => c.major === major);
+  return entry ? entry.semester : course.recommendedSemester;
+}
+
+function studentSummary(student) {
+  return {
+    fullName: student.fullName,
+    studentId: student.studentId,
+    email: student.email,
+    major: student.major,
+    currentSemester: student.currentSemester,
+    gpa: student.gpa,
+    academicStanding: student.academicStanding,
+    assignedAdvisor: student.assignedAdvisor
+      ? {
+          fullName: student.assignedAdvisor.fullName,
+          email: student.assignedAdvisor.email,
+        }
+      : null,
+  };
+}
+
+/*
+ * Requirement 55
+ * Academic years the student actually has records for (newest first).
+ */
+export async function getStudentYears(studentId) {
+  const student = await loadAdvisingStudent(studentId);
+  const years = await AcademicRecord.distinct("academicYear", { student: student._id });
+  return { years: years.sort().reverse() };
+}
+
+/*
+ * Requirement 55
+ * Transcript for one academic year, grouped into the sessions that have records,
+ * in the order Winter, Spring, Summer, First Makeup, Second Makeup.
+ */
+export async function getStudentTranscriptByYear(studentId, year) {
+  const student = await loadAdvisingStudent(studentId);
+
+  const records = await AcademicRecord.find({ student: student._id, academicYear: year })
+    .populate("course", "code name creditHours")
+    .lean();
+
+  if (!records.length) {
+    throw new AdvisingError(404, "NO_RECORDS_FOUND", `No records found for the academic year ${year}.`);
+  }
+
+  const sessions = SEASON_ORDER.map((season) => {
+    const courses = records
+      .filter((r) => r.season === season)
+      .map((r) => ({
+        code: r.course?.code || r.courseCode,
+        name: r.course?.name || "Unknown course",
+        creditHours: r.creditHours ?? r.course?.creditHours ?? 0,
+        grade: r.grade || "-",
+        gradePoints: typeof r.gradePoints === "number" ? r.gradePoints : null,
+        status: r.status,
+      }));
+
+    const graded = courses.filter((c) => c.gradePoints !== null);
+    const hours = graded.reduce((sum, c) => sum + c.creditHours, 0);
+    const gpa = hours
+      ? Number((graded.reduce((sum, c) => sum + c.gradePoints * c.creditHours, 0) / hours).toFixed(2))
+      : null;
+
+    return { season, gpa, courses };
+  }).filter((session) => session.courses.length > 0);
+
+  return { year, student: studentSummary(student), sessions };
+}
+
+/*
+ * Requirement 54 (and 61 for Advisors / Coordinators)
+ */
+export async function getStudentAcademicHistory(studentId) {
+  const student = await loadAdvisingStudent(studentId);
+
+  const records = await AcademicRecord.find({ student: student._id })
+    .populate("course", "code name creditHours")
+    .lean();
+  records.sort((a, b) => recordOrder(a) - recordOrder(b));
+
+  // Group every attempt by course code (in chronological order)
+  const attemptsByCourse = new Map();
+  for (const r of records) {
+    const code = r.course?.code || r.courseCode;
+    if (!attemptsByCourse.has(code)) attemptsByCourse.set(code, []);
+    attemptsByCourse.get(code).push(r);
+  }
+
+  const completed = [];
+  const current = [];
+  const lastFailed = new Map();
+  const unattendedCodes = new Set();
+
+  for (const [code, attempts] of attemptsByCourse) {
+    const passed = attempts.filter((a) => a.status === "passed");
+    const inProgress = attempts.find((a) => a.status === "inProgress");
+
+    if (passed.length) {
+      const r = passed[passed.length - 1];
+      completed.push({
+        code,
+        name: r.course?.name || "Unknown course",
+        grade: r.grade || "-",
+        gradePoints: r.gradePoints ?? null,
+        creditHours: r.creditHours ?? r.course?.creditHours ?? 0,
+        season: r.season,
+        year: r.academicYear,
+      });
+    } else if (inProgress) {
+      current.push({
+        code,
+        name: inProgress.course?.name || "Unknown course",
+        creditHours: inProgress.creditHours ?? inProgress.course?.creditHours ?? 0,
+        season: inProgress.season,
+        year: inProgress.academicYear,
+      });
+    } else {
+      const failed = [...attempts].reverse().find((a) => a.status === "failed");
+      if (failed) lastFailed.set(code, failed);
+      else if (attempts.some((a) => a.status === "unattended")) unattendedCodes.add(code);
+    }
+  }
+
+  const completedHours = completed.reduce((sum, c) => sum + c.creditHours, 0);
+  const completedCodes = new Set(completed.map((c) => c.code));
+  const currentCodes = new Set(current.map((c) => c.code));
+
+  // Required curriculum courses of the student's major (electives excluded)
+  const courses = await Course.find({ courseType: { $ne: "elective" }, active: { $ne: false } }).lean();
+  const majorCourses = courses
+    .filter((c) => belongsToMajor(c, student.major))
+    .map((c) => ({ ...c, semester: semesterForMajor(c, student.major) }))
+    .sort((a, b) => (a.semester || 99) - (b.semester || 99) || a.code.localeCompare(b.code));
+
+  const approvedRemovals = new Set(await getApprovedRemovals(student._id));
+  const remaining = [];
+  const mandatoryCandidates = [];
+
+  for (const course of majorCourses) {
+    if (completedCodes.has(course.code) || currentCodes.has(course.code)) continue;
+
+    const info = {
+      code: course.code,
+      name: course.name,
+      creditHours: course.creditHours,
+      prerequisites: course.prerequisites || [],
+      offeringSeason: course.offeringSeason || [],
+      recommendedSemester: course.semester ?? null,
+    };
+    remaining.push(info);
+
+    // Requirement 61: failed and unattended courses are mandatory unless an approved removal applies
+    if (approvedRemovals.has(course.code)) continue;
+
+    const failed = lastFailed.get(course.code);
+    if (failed) {
+      mandatoryCandidates.push({
+        ...info,
+        reason: "Failed",
+        lastGrade: failed.grade || "F",
+        lastSession: `${failed.season} ${failed.academicYear}`,
+      });
+    } else if (
+      unattendedCodes.has(course.code) ||
+      (!attemptsByCourse.has(course.code) &&
+        course.semester &&
+        course.semester < student.currentSemester)
+    ) {
+      mandatoryCandidates.push({
+        ...info,
+        reason: "Unattended",
+        lastGrade: null,
+        lastSession: null,
+      });
+    }
+  }
+
+  return {
+    student: studentSummary(student),
+    completedHours,
+    completed,
+    current,
+    remaining,
+    mandatoryCandidates,
+  };
+}
+
+/*
+ * Requirement 61 hook: course codes removed from the mandatory list by an
+ * approved removal request (Requirements 64-69, Sprint 2). Removes nothing for now.
+ */
+async function getApprovedRemovals(studentId) {
+  return [];
 }

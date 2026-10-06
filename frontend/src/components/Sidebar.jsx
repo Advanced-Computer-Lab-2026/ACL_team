@@ -10,6 +10,8 @@ import {
   WalletCards,
   Sun,
   Moon,
+  GraduationCap,
+  FileText,
   SlidersHorizontal,
   Bell,
   ClipboardList,
@@ -82,6 +84,30 @@ const LINKS = [
     label: "Advisors",
     icon: UserCog,
     roles: ["coordinator"],
+  },
+
+  // Member 7 - Advising students, academic history & transcript
+  {
+    to: "/advisor/students",
+    label: "Advising Students",
+    icon: Users,
+    roles: ["advisor"],
+  },
+
+  {
+    to: "/my/academic-history",
+    label: "My Academic History",
+    icon: GraduationCap,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
+    to: "/my/transcript",
+    label: "My Transcript",
+    icon: FileText,
+    roles: ["student"],
+    studentTypes: ["advising"],
   },
 
   {

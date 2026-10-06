@@ -6,6 +6,9 @@ import {
   getMyAdvisor,
   listAdvisingAdvisors,
   listAdvisingStudents,
+  searchAndFilterAdvisingStudents,
+  getStudentAcademicHistory,
+  getStudentTranscriptByYear,
 } from "../services/advisingService.js";
 
 function handleError(res, error) {
@@ -131,6 +134,65 @@ export async function getAdvisingStudents(req, res) {
     return res.status(200).json({
       students,
     });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+/*
+ * Requirement 50, 51, 52
+ * Advisor's Student List with Search and Filters.
+ */
+export async function getAdvisorStudents(req, res) {
+  try {
+    const { query, ...filters } = req.query;
+    const currentAdvisorId = req.user?._id || req.user?.id;
+
+    const students = await searchAndFilterAdvisingStudents({
+      query,
+      filters,
+      currentAdvisorId,
+    });
+
+    return res.status(200).json({
+      students,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 54, 61
+ * Student Academic History.
+ */
+export async function getAcademicHistory(req, res) {
+  try {
+    const studentId = req.user?.role === "student"
+      ? req.user._id
+      : req.params.studentId;
+
+    const result = await getStudentAcademicHistory(studentId);
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 55
+ * Student Transcript by Year.
+ */
+export async function getTranscript(req, res) {
+  try {
+    const studentId = req.user?.role === "student"
+      ? req.user._id
+      : req.params.studentId;
+
+    const { year } = req.params;
+    const result = await getStudentTranscriptByYear(studentId, year);
+
+    return res.status(200).json(result);
   } catch (error) {
     return handleError(res, error);
   }

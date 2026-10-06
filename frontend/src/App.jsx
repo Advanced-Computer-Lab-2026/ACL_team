@@ -29,6 +29,8 @@ import Notifications from "./pages/Notifications.jsx";
 import StudentPreferencesList from "./pages/StudentPreferencesList.jsx";
 
 import { AuthProvider } from "./context/AuthContext.jsx";
+import AdvisorStudents from "./pages/AdvisorStudents";
+import StudentAdvisingDetails from "./pages/StudentAdvisingDetails";
 
 function Placeholder({ title }) {
   return (
@@ -112,7 +114,6 @@ function App() {
                         path="/courses/:courseId"
                         element={<CourseSlotDetails />}
                       />
-
                       <Route
                         path="/courses"
                         element={<RegisteredCourses />}
@@ -207,6 +208,32 @@ function App() {
                         element={
                           <Placeholder title="Requests" />
                         }
+                      />
+                      
+                      {/* Member 7 - Advising students, academic history & transcript (Req 50-56, 61) */}
+                      <Route
+                        path="/advisor/students"
+                        element={<AdvisorStudents />}
+                      />
+
+                      <Route
+                        path="/students/:studentId/advising"
+                        element={<StudentAdvisingDetails mode="advisor" />}
+                      />
+
+                      <Route
+                        path="/coordinator/students/:studentId/academic"
+                        element={<StudentAdvisingDetails mode="coordinator" />}
+                      />
+
+                      <Route
+                        path="/my/academic-history"
+                        element={<StudentAdvisingDetails key="my-history" mode="self" initialTab="history" />}
+                      />
+
+                      <Route
+                        path="/my/transcript"
+                        element={<StudentAdvisingDetails key="my-transcript" mode="self" initialTab="transcript" />}
                       />
 
                     </Routes>

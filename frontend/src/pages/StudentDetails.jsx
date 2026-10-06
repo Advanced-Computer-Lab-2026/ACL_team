@@ -114,6 +114,19 @@ function StudentDetails() {
         </button>
 
         <div className="student-details-actions">
+          {student.studentType === "advising" && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() =>
+                navigate(`/coordinator/students/${student.id}/academic`, {
+                  state: { backTo: `/students/${studentId}` },
+                })
+              }
+            >
+              Academic History & Transcript
+            </button>
+          )}
           {user?.role === "administrator" && (
             <button
               type="button"
