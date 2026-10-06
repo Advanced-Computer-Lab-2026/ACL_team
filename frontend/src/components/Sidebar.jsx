@@ -108,7 +108,6 @@ const LINKS = [
     label: "My Academic History",
     icon: GraduationCap,
     roles: ["student"],
-    studentTypes: ["advising"],
   },
 
   {
@@ -116,7 +115,6 @@ const LINKS = [
     label: "My Transcript",
     icon: FileText,
     roles: ["student"],
-    studentTypes: ["advising"],
   },
 
   {

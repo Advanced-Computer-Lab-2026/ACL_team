@@ -375,14 +375,37 @@ test("Req 54: an advising student sees only their OWN history, without mandatory
   assert.equal(other.status, 403);
 });
 
-test("Req 54-56: normal students and administrators are forbidden", async () => {
+test("Req 54-56: normal students see only their OWN records; administrators are forbidden", async () => {
   const { mariam, normal } = await createHistoryFixture();
   const admin = await createStaff("administrator", "admin@guc.edu.eg");
 
-  const normalOwn = await call(normal, "/api/advising/my/history");
-  assert.equal(normalOwn.status, 403);
-  assert.equal(normalOwn.body.error.code, "ADVISING_STUDENT_ONLY");
+  // Give the normal student one passed course so there is something to show
+  const csen102 = await Course.findOne({ code: "CSEN 102" });
+  await addRecord(normal, csen102, { year: "2024/2025", season: "Winter", status: "passed", grade: "B", gradePoints: 2.0 });
 
+  // Normal student: own history (no mandatory candidates), years and transcript
+  const normalOwn = await call(normal, "/api/advising/my/history");
+  assert.equal(normalOwn.status, 200);
+  assert.equal(normalOwn.body.student.studentId, "64-33333");
+  assert.deepEqual(normalOwn.body.completed.map((c) => c.code), ["CSEN 102"]);
+  assert.equal(normalOwn.body.mandatoryCandidates, undefined);
+
+  const normalYears = await call(normal, "/api/advising/my/years");
+  assert.equal(normalYears.status, 200);
+  assert.deepEqual(normalYears.body.years, ["2024/2025"]);
+
+  const normalTranscript = await call(
+    normal,
+    `/api/advising/my/transcript/${encodeURIComponent("2024/2025")}`
+  );
+  assert.equal(normalTranscript.status, 200);
+  assert.equal(normalTranscript.body.student.studentId, "64-33333");
+
+  // ...but a normal student can never use the staff route to read someone else's records
+  const normalStaff = await call(normal, `/api/advising/students/${mariam._id}/history`);
+  assert.equal(normalStaff.status, 403);
+
+  // Administrators are not allowed on either route
   const adminStaff = await call(admin, `/api/advising/students/${mariam._id}/history`);
   assert.equal(adminStaff.status, 403);
 
