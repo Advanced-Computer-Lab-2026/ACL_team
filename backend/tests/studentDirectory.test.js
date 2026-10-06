@@ -9,6 +9,8 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 
 import studentDirectoryRoutes from "../routes/studentDirectoryRoutes.js";
+import authenticate from "../middleware/authenticate.js";
+import { signToken } from "../services/authService.js";
 
 describe("Student Directory API - Requirements 6 to 10", { concurrency: false }, () => {
   let mongo;
@@ -21,20 +23,31 @@ describe("Student Directory API - Requirements 6 to 10", { concurrency: false },
 
     app.use(express.json());
 
+    // Same as server.js: the login token decides who req.user is
+    app.use(authenticate);
+
     app.use("/api/student-management", studentDirectoryRoutes);
 
     return app;
   }
 
+  // Sends the request as if the user with this email were logged in.
+  // No email means the request is sent without a login token.
   async function request(method, path, { asEmail, body } = {}) {
-    process.env.DEV_USER_EMAIL = asEmail ?? "";
+    const headers = {};
+
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
+
+    if (asEmail) {
+      const user = await User.findOne({ email: asEmail });
+      headers.Authorization = `Bearer ${signToken(user)}`;
+    }
 
     const options = {
       method,
-      headers:
-        body === undefined
-          ? undefined
-          : { "Content-Type": "application/json" },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     };
 
@@ -59,6 +72,8 @@ describe("Student Directory API - Requirements 6 to 10", { concurrency: false },
   }
 
   before(async () => {
+    process.env.JWT_SECRET = process.env.JWT_SECRET || "student-directory-test-secret";
+
     mongo = await MongoMemoryServer.create();
 
     await mongoose.connect(mongo.getUri());
@@ -73,8 +88,6 @@ describe("Student Directory API - Requirements 6 to 10", { concurrency: false },
   });
 
   after(async () => {
-    delete process.env.DEV_USER_EMAIL;
-
     server?.close();
 
     await mongoose.disconnect();
@@ -222,50 +235,40 @@ describe("Student Directory API - Requirements 6 to 10", { concurrency: false },
   // ============================================================
 
   describe("Requirement 7 - Student search", () => {
-  test("searches by student ID", async () => {
-  const response = await fetch(
-    `${baseUrl}/api/student-management/students?q=64-12355`
-  );
+    // Searching is a Coordinator/Administrator action, so search as the Coordinator
+    const search = (query) =>
+      request("GET", `/api/student-management/students?q=${query}`, {
+        asEmail: fixtures.coordinator.email,
+      });
 
-  const body = await response.json();
+    test("searches by student ID", async () => {
+      const { status, body } = await search("64-12355");
 
-  assert.equal(response.status, 200);
-  assert.equal(body.total, 1);
-  assert.equal(body.students[0].studentId, "64-12355");
-});
+      assert.equal(status, 200);
+      assert.equal(body.total, 1);
+      assert.equal(body.students[0].studentId, "64-12355");
+    });
 
     test("searches by full name", async () => {
-      const response = await fetch(
-        `${baseUrl}/api/student-management/students?q=Hana`
-      );
+      const { status, body } = await search("Hana");
 
-      const body = await response.json();
-
-      assert.equal(response.status, 200);
+      assert.equal(status, 200);
       assert.equal(body.total, 1);
       assert.equal(body.students[0].fullName, "Hana Khaled");
     });
 
     test("searches by GUC email", async () => {
-      const response = await fetch(
-        `${baseUrl}/api/student-management/students?q=hana.khaled`
-      );
+      const { status, body } = await search("hana.khaled");
 
-      const body = await response.json();
-
-      assert.equal(response.status, 200);
+      assert.equal(status, 200);
       assert.equal(body.total, 1);
       assert.equal(body.students[0].email, fixtures.students.hana.email);
     });
 
     test("search is case-insensitive", async () => {
-      const response = await fetch(
-        `${baseUrl}/api/student-management/students?q=hAnA`
-      );
+      const { status, body } = await search("hAnA");
 
-      const body = await response.json();
-
-      assert.equal(response.status, 200);
+      assert.equal(status, 200);
       assert.equal(body.total, 1);
       assert.equal(body.students[0].fullName, "Hana Khaled");
     });
