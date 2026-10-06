@@ -103,7 +103,7 @@ app.use("/api/courses", courseRoutes);
 // =========================
 // Wallet
 // =========================
-app.use("/api/wallet", walletRoutes);
+app.use("/api/me/wallet", walletRoutes);
 // =========================
 // Basic routes
 // =========================
