@@ -43,15 +43,22 @@ export default function validateCourseRow(row, knownCodes = []) {
     errors.push('Course code cannot be empty');
   }
 
-  // 3. Hours must each be non-negative whole numbers.
   // 3. Credit hours must be a non-negative number.
-const creditHours = Number(row.creditHours);
-if (Number.isNaN(creditHours) || creditHours < 0) {
-  errors.push(`"creditHours" must be a non-negative number, got "${row.creditHours}"`);
-}
+  const creditHours = Number(row.creditHours);
+  if (Number.isNaN(creditHours) || creditHours < 0) {
+    errors.push(`"creditHours" must be a non-negative number, got "${row.creditHours}"`);
+  }
 
-  // A course with 0 total hours is almost certainly a data entry mistake.
-  
+  // Optional lecture/tutorial/lab hours: when filled in, each must be a
+  // non-negative whole number. Empty or missing means 0.
+  ['lectureHours', 'tutorialHours', 'labHours'].forEach((field) => {
+    const raw = row[field];
+    if (raw === undefined || String(raw).trim() === '') return;
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 0) {
+      errors.push(`"${field}" must be a non-negative whole number, got "${raw}"`);
+    }
+  });
 
   // 4. Course type, if given, must be one of the three allowed values.
   const validTypes = ['core', 'elective', 'huma'];

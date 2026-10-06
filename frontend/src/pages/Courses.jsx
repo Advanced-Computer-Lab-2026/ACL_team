@@ -15,6 +15,9 @@ const emptyForm = {
   name: "",
   courseType: "core",
   creditHours: "",
+  lectureHours: "",
+  tutorialHours: "",
+  labHours: "",
   curriculum: "",
   offeringSeason: [],
   prerequisites: "",
@@ -84,9 +87,10 @@ const feedbackRef = useRef(null);
       code: course.code,
       name: course.name,
       courseType: course.courseType,
-      lectureHours: course.lectureHours,
-      tutorialHours: course.tutorialHours,
-      labHours: course.labHours,
+      creditHours: course.creditHours ?? "",
+      lectureHours: course.lectureHours ?? "",
+      tutorialHours: course.tutorialHours ?? "",
+      labHours: course.labHours ?? "",
       curriculum: curriculumToString(course.curriculum),
       offeringSeason: course.offeringSeason,
       prerequisites: (course.prerequisites || []).join(";"),
@@ -120,6 +124,7 @@ const feedbackRef = useRef(null);
         code: form.code,
         name: form.name,
         courseType: form.courseType,
+        creditHours: form.creditHours,
         lectureHours: form.lectureHours,
         tutorialHours: form.tutorialHours,
         labHours: form.labHours,
@@ -298,15 +303,49 @@ const feedbackRef = useRef(null);
             </div>
 
             <label style={{ marginTop: "14px" }}>Credit Hours</label>
-<div className="lookup-row">
-  <input
-    type="number"
-    min="0"
-    value={form.creditHours}
-    onChange={(e) => setForm({ ...form, creditHours: e.target.value })}
-    required
-  />
-</div>
+            <div className="lookup-row">
+              <input
+                type="number"
+                min="0"
+                value={form.creditHours}
+                onChange={(e) => setForm({ ...form, creditHours: e.target.value })}
+                required
+              />
+            </div>
+
+            {/* Weekly hours per component from the curriculum sheet; empty means 0 */}
+            <label style={{ marginTop: "14px" }}>
+              Lecture / Tutorial / Lab hours (optional)
+            </label>
+            <div className="lookup-row">
+              <input
+                type="number"
+                min="0"
+                step="1"
+                placeholder="Lecture"
+                aria-label="Lecture hours"
+                value={form.lectureHours}
+                onChange={(e) => setForm({ ...form, lectureHours: e.target.value })}
+              />
+              <input
+                type="number"
+                min="0"
+                step="1"
+                placeholder="Tutorial"
+                aria-label="Tutorial hours"
+                value={form.tutorialHours}
+                onChange={(e) => setForm({ ...form, tutorialHours: e.target.value })}
+              />
+              <input
+                type="number"
+                min="0"
+                step="1"
+                placeholder="Lab"
+                aria-label="Lab hours"
+                value={form.labHours}
+                onChange={(e) => setForm({ ...form, labHours: e.target.value })}
+              />
+            </div>
 
             <label style={{ marginTop: "14px" }}>Curriculum</label>
             <div className="lookup-row">

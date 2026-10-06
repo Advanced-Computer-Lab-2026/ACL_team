@@ -4,6 +4,38 @@ function sendError(res, status, message) {
   return res.status(status).json({ error: { message } });
 }
 
+// Reads creditHours and the optional lecture/tutorial/lab hours from a
+// request body. Missing component hours default to 0.
+// Returns { values } or { error }.
+function readHours(body) {
+  const creditHours = Number(body.creditHours);
+
+  if (
+    body.creditHours === undefined ||
+    body.creditHours === '' ||
+    !Number.isFinite(creditHours) ||
+    creditHours < 0
+  ) {
+    return { error: 'creditHours must be a non-negative number' };
+  }
+
+  const values = { creditHours };
+
+  for (const field of ['lectureHours', 'tutorialHours', 'labHours']) {
+    const raw = body[field];
+    const value = raw === undefined || raw === '' || raw === null ? 0 : Number(raw);
+
+    if (!Number.isInteger(value) || value < 0) {
+      return { error: `${field} must be a non-negative whole number` };
+    }
+
+    values[field] = value;
+  }
+
+  values.totalHours = values.lectureHours + values.tutorialHours + values.labHours;
+  return { values };
+}
+
 // GET /api/courses
 async function getCourses(req, res) {
   try {
@@ -29,13 +61,15 @@ async function getCourseById(req, res) {
 async function createCourse(req, res) {
   try {
     const {
-      code, name, courseType, curriculum, offeringSeason,
-      prerequisites, lectureHours, tutorialHours, labHours,
+      code, name, courseType, curriculum, offeringSeason, prerequisites,
     } = req.body;
 
     if (!code || !name || !curriculum?.length || !offeringSeason?.length) {
-      return sendError(res, 400, 'code, name, curriculum and offeringSeason are required');
+      return sendError(res, 400, 'code, name, creditHours, curriculum and offeringSeason are required');
     }
+
+    const hours = readHours(req.body);
+    if (hours.error) return sendError(res, 400, hours.error);
 
     const existing = await Course.findOne({ code: code.trim() });
     if (existing) {
@@ -49,17 +83,12 @@ async function createCourse(req, res) {
       }
     }
 
-    const lh = Number(lectureHours) || 0;
-    const th = Number(tutorialHours) || 0;
-    const lb = Number(labHours) || 0;
-    const temp = lh + th + lb;
-    const totalHours= temp*2;
     const majors = new Set(curriculum.map((entry) => entry.major));
 
     const course = await Course.create({
       code: code.trim(),
       name: name.trim(),
-      creditHours: totalHours,
+      ...hours.values,
       courseType: courseType || 'core',
       faculty: 'MET',
       major: majors.size === 2 ? 'both' : [...majors][0],
@@ -67,10 +96,6 @@ async function createCourse(req, res) {
       curriculum,
       offeringSeason,
       prerequisites: prerequisites || [],
-      lectureHours: lh,
-      tutorialHours: th,
-      labHours: lb,
-      totalHours,
       active: true,
     });
 
@@ -87,13 +112,16 @@ async function updateCourse(req, res) {
     if (!course) return sendError(res, 404, 'Course not found');
 
     const {
-  code, name, courseType, curriculum, offeringSeason,
-  prerequisites, creditHours,
-} = req.body;
+      code, name, courseType, curriculum, offeringSeason, prerequisites, active,
+    } = req.body;
 
-if (!code || !name || !curriculum?.length || !offeringSeason?.length || creditHours === undefined) {
-  return sendError(res, 400, 'code, name, creditHours, curriculum and offeringSeason are required');
-}
+    if (!code || !name || !curriculum?.length || !offeringSeason?.length) {
+      return sendError(res, 400, 'code, name, creditHours, curriculum and offeringSeason are required');
+    }
+
+    const hours = readHours(req.body);
+    if (hours.error) return sendError(res, 400, hours.error);
+    Object.assign(course, hours.values);
 
     if (prerequisites) {
       const prereqCount = await Course.countDocuments({ code: { $in: prerequisites } });

@@ -18,6 +18,13 @@ const courseSchema = new mongoose.Schema(
     ],
     offeringSeason: [{ type: String, enum: ["Winter", "Spring", "Summer"] }],
     prerequisites: [{ type: String }],
+    // Weekly hours per component from the curriculum sheet (2 hours = one
+    // session). Used to know which components a course has, e.g. whether it
+    // needs a tutorial or lab slot (Req 33). 0 means the course has none.
+    lectureHours: { type: Number, default: 0, min: 0 },
+    tutorialHours: { type: Number, default: 0, min: 0 },
+    labHours: { type: Number, default: 0, min: 0 },
+    totalHours: { type: Number, default: 0, min: 0 },
     active: { type: Boolean, default: true },
   },
   { timestamps: true }
