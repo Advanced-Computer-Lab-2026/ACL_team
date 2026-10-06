@@ -37,10 +37,21 @@ function toCourseUpdate(row) {
   const offeringSeason = row.offeringSeason.split(';').map((s) => s.trim()).filter(Boolean);
   const prerequisites = (row.prerequisites || '').split(';').map((p) => p.trim()).filter(Boolean);
 
+  // Optional columns; empty or missing means the course has none of that component
+  const hoursFrom = (value) =>
+    value === undefined || String(value).trim() === '' ? 0 : Number(value);
+  const lectureHours = hoursFrom(row.lectureHours);
+  const tutorialHours = hoursFrom(row.tutorialHours);
+  const labHours = hoursFrom(row.labHours);
+
   return {
     code: row.code.trim(),
     name: row.name.trim(),
     creditHours: Number(row.creditHours),
+    lectureHours,
+    tutorialHours,
+    labHours,
+    totalHours: lectureHours + tutorialHours + labHours,
     courseType: (row.courseType || 'core').trim().toLowerCase(),
     faculty: 'MET',
     major: majors.size === 2 ? 'both' : [...majors][0],
@@ -59,11 +70,11 @@ function toCourseUpdate(row) {
  * multer setup).
  *
  * Expected CSV columns:
- *   code, name, lectureHours, tutorialHours, labHours, courseType,
- *   curriculum, offeringSeason, prerequisites
+ *   required: code, name, creditHours, curriculum, offeringSeason
+ *   optional: courseType, prerequisites, lectureHours, tutorialHours, labHours
  *
  * courseType defaults to "core" if left blank. prerequisites is
- * optional. curriculum uses "major:semester" pairs separated by ";",
+ * optional. lectureHours/tutorialHours/labHours default to 0. curriculum uses "major:semester" pairs separated by ";",
  * where major is "CS", "DMET", or "both" (same semester for both),
  * e.g. "both:5" or "DMET:5;CS:7" for a course taken in different
  * semesters depending on major.

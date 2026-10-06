@@ -2044,3 +2044,26 @@ input {
 .notif-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 18px; font-size: 13px; color: var(--muted); }
 .notif-retry { margin-left: 8px; border: 0; background: none; color: var(--blue); font-weight: 600; text-decoration: underline; cursor: pointer; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* ---------- Course CSV import format ---------- */
+
+.csv-format {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  font-size: 13px;
+}
+
+.csv-format p {
+  margin: 0 0 6px;
+}
+
+.csv-format code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.csv-format .button {
+  margin-top: 6px;
+}

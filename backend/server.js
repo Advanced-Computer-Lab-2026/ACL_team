@@ -10,7 +10,7 @@ import eligibleSwapGroupsRoutes from "./routes/eligibleSwapGroupsRoutes.js";
 import registeredCoursesRoutes from "./routes/registeredCoursesRoutes.js";
 import scheduleRoutes from "./routes/scheduleRoutes.js";
 import courseSlotRoutes from "./routes/courseSlotRoutes.js";
-//import scheduleTemplateRoutes from "./routes/scheduleTemplateRoutes.js";
+import scheduleTemplateRoutes from "./routes/scheduleTemplateRoutes.js";
 import schedulingPreferenceRoutes from "./routes/schedulingPreferenceRoutes.js";
 
 // Main branch routes
@@ -73,7 +73,7 @@ app.use("/api/registered-courses", courseSlotRoutes);
 // =========================
 // Schedule Templates
 // =========================
-//app.use("/api/schedule-templates", scheduleTemplateRoutes);
+app.use("/api/schedule-templates", scheduleTemplateRoutes);
 
 // =========================
 // Student Management

@@ -5,8 +5,12 @@ import {
   updateScheduleTemplate,
   getScheduleTemplates,
 } from "../controllers/scheduleTemplateController.js";
+import requireRole from "../middleware/requireRole.js";
 
 const router = express.Router();
+
+// Requirements 28 and 29 belong to the Coordinator
+router.use(requireRole("coordinator"));
 
 // Req 28 - Create standard schedule template
 router.post("/", createScheduleTemplate);
