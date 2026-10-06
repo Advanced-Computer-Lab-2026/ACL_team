@@ -41,7 +41,7 @@ import StudentAdvisingDetails from "./pages/StudentAdvisingDetails";
 
 // Schedule Templates - Req 28 + Req 29
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
-import Sidebar from "./components/Sidebar";
+import Sidebar, { SidebarRail } from "./components/Sidebar";
 
 function Placeholder({ title }) {
   return (
@@ -82,6 +82,15 @@ function App() {
     );
   }
 
+  // The sidebar can be closed to a slim rail; the choice survives reloads
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => localStorage.getItem("sidebarOpen") !== "false"
+  );
+
+  useEffect(() => {
+    localStorage.setItem("sidebarOpen", String(sidebarOpen));
+  }, [sidebarOpen]);
+
 
   return (
     <AuthProvider>
@@ -111,12 +120,19 @@ function App() {
             path="/*"
             element={
               <ProtectedRoute>
-                <div className="app-layout">
+                <div
+                  className={`app-layout${sidebarOpen ? "" : " sidebar-collapsed"}`}
+                >
 
-                  <Sidebar
-                    theme={theme}
-                    toggleTheme={toggleTheme}
-                  />
+                  {sidebarOpen ? (
+                    <Sidebar
+                      theme={theme}
+                      toggleTheme={toggleTheme}
+                      onClose={() => setSidebarOpen(false)}
+                    />
+                  ) : (
+                    <SidebarRail onOpen={() => setSidebarOpen(true)} />
+                  )}
 
                   <main className="main-content">
 
