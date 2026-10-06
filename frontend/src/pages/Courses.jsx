@@ -14,9 +14,7 @@ const emptyForm = {
   code: "",
   name: "",
   courseType: "core",
-  lectureHours: "",
-  tutorialHours: "",
-  labHours: "",
+  creditHours: "",
   curriculum: "",
   offeringSeason: [],
   prerequisites: "",
@@ -54,7 +52,7 @@ export default function Courses() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const formRef = useRef(null);
-
+const feedbackRef = useRef(null);
   async function loadData() {
     try {
       setError("");
@@ -177,32 +175,34 @@ export default function Courses() {
   }
 
   async function handleImport(e) {
-    e.preventDefault();
+  e.preventDefault();
 
-    if (!importFile) {
-      setError("Choose a CSV file first.");
-      return;
-    }
-
-    try {
-      setError("");
-      setMessage("");
-      setRowErrors([]);
-
-      const result = await importCourses(importFile);
-
-      setMessage(
-        `${result.message} (${result.created} created, ${result.updated} updated, ${result.totalRows} rows)`
-      );
-      setImportFile(null);
-      e.target.reset();
-      await loadData();
-    } catch (err) {
-      const apiError = err.response?.data?.error;
-      setError(apiError?.message || "Could not import the file.");
-      setRowErrors(apiError?.rowErrors || []);
-    }
+  if (!importFile) {
+    setError("Choose a CSV file first.");
+    feedbackRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
   }
+
+  try {
+    setError("");
+    setMessage("");
+    setRowErrors([]);
+
+    const result = await importCourses(importFile);
+
+    setMessage(
+      `${result.message} (${result.created} created, ${result.updated} updated, ${result.totalRows} rows)`
+    );
+    setImportFile(null);
+    e.target.reset();
+    await loadData();
+  } catch (err) {
+    setError(err.response?.data?.error?.message || "Could not import the file.");
+    setRowErrors(err.response?.data?.rowErrors || []);
+  } finally {
+    feedbackRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
 
   return (
     <div>
@@ -216,8 +216,10 @@ export default function Courses() {
         </div>
       </div>
 
-      {message && <div className="assign-feedback success">{message}</div>}
-      {error && <div className="assign-feedback error">{error}</div>}
+      <div ref={feedbackRef}>
+  {message && <div className="assign-feedback success">{message}</div>}
+  {error && <div className="assign-feedback error">{error}</div>}
+</div>
 
       {rowErrors.length > 0 && (
         <section className="courses-panel" style={{ marginBottom: "22px" }}>
@@ -295,35 +297,16 @@ export default function Courses() {
               </select>
             </div>
 
-            <label style={{ marginTop: "14px" }}>
-              Lecture / Tutorial / Lab Hours
-            </label>
-            <div className="lookup-row">
-              <input
-                type="number"
-                min="0"
-                value={form.lectureHours}
-                onChange={(e) => setForm({ ...form, lectureHours: e.target.value })}
-                placeholder="Lecture"
-                required
-              />
-              <input
-                type="number"
-                min="0"
-                value={form.tutorialHours}
-                onChange={(e) => setForm({ ...form, tutorialHours: e.target.value })}
-                placeholder="Tutorial"
-                required
-              />
-              <input
-                type="number"
-                min="0"
-                value={form.labHours}
-                onChange={(e) => setForm({ ...form, labHours: e.target.value })}
-                placeholder="Lab"
-                required
-              />
-            </div>
+            <label style={{ marginTop: "14px" }}>Credit Hours</label>
+<div className="lookup-row">
+  <input
+    type="number"
+    min="0"
+    value={form.creditHours}
+    onChange={(e) => setForm({ ...form, creditHours: e.target.value })}
+    required
+  />
+</div>
 
             <label style={{ marginTop: "14px" }}>Curriculum</label>
             <div className="lookup-row">
