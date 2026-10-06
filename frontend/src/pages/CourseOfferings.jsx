@@ -37,6 +37,8 @@ import {
 
 import { getTerms } from "../services/termsService.js";
 
+import "../styles/course-offerings.css";
+
 
 
 
@@ -137,36 +139,10 @@ function ToastStack({ toasts, onDismiss }) {
   if (!toasts.length) return null;
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        top: "20px",
-        right: "20px",
-        zIndex: 9999,
-        display: "flex",
-        flexDirection: "column",
-        gap: "10px",
-        maxWidth: "380px",
-      }}
-    >
+    <div className="co-toasts" role="status" aria-live="polite">
       {toasts.map((toast) => (
-        <div
-          key={toast.id}
-          style={{
-            padding: "14px 16px",
-            borderRadius: "10px",
-            background: "#ffffff",
-            border: "1px solid #ddd",
-            boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              gap: "12px",
-            }}
-          >
+        <div key={toast.id} className={`co-toast ${toast.type}`}>
+          <div className="co-toast-head">
             <strong>
               {toast.type === "error"
                 ? "Error"
@@ -177,23 +153,18 @@ function ToastStack({ toasts, onDismiss }) {
 
             <button
               type="button"
+              className="co-icon"
+              aria-label="Dismiss"
               onClick={() => onDismiss(toast.id)}
-              style={{
-                border: "none",
-                background: "transparent",
-                cursor: "pointer",
-              }}
             >
               <X size={14} />
             </button>
           </div>
 
-          <div style={{ marginTop: "5px" }}>
-            {toast.message}
-          </div>
+          <p>{toast.message}</p>
 
           {toast.details?.length > 0 && (
-            <ul style={{ marginTop: "8px", paddingLeft: "18px" }}>
+            <ul>
               {toast.details.map((detail, index) => (
                 <li key={index}>{detail}</li>
               ))}
@@ -208,18 +179,7 @@ function ToastStack({ toasts, onDismiss }) {
 
 function StatusPill({ published }) {
   return (
-    <span
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        padding: "4px 9px",
-        borderRadius: "999px",
-        fontSize: "12px",
-        fontWeight: 600,
-        background: published ? "#e8f7ee" : "#f1f1f1",
-        color: published ? "#187a3d" : "#666",
-      }}
-    >
+    <span className={`co-pill${published ? " published" : ""}`}>
       {published ? "Published" : "Unpublished"}
     </span>
   );
@@ -240,12 +200,7 @@ function Drawer({
 
   return (
     <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 1000,
-        background: "rgba(0,0,0,0.35)",
-      }}
+      className="co-overlay"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           onClose?.();
@@ -253,45 +208,16 @@ function Drawer({
       }}
     >
       <aside
-        style={{
-          position: "absolute",
-          top: 0,
-          right: 0,
-          height: "100%",
-          width: wide ? "760px" : "620px",
-          maxWidth: "95vw",
-          background: "#fff",
-          display: "flex",
-          flexDirection: "column",
-          boxShadow: "-8px 0 30px rgba(0,0,0,0.18)",
-        }}
+        className={`co-drawer${wide ? " wide" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
       >
-        <div
-          style={{
-            padding: "20px",
-            borderBottom: "1px solid #eee",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              gap: "16px",
-            }}
-          >
+        <div className="co-drawer-head">
+          <div className="co-drawer-title">
             <div>
-              <h2 style={{ margin: 0 }}>{title}</h2>
-
-              {subtitle && (
-                <p
-                  style={{
-                    margin: "6px 0 0",
-                    color: "#666",
-                  }}
-                >
-                  {subtitle}
-                </p>
-              )}
+              <h2>{title}</h2>
+              {subtitle && <p>{subtitle}</p>}
             </div>
 
             <button
@@ -304,37 +230,12 @@ function Drawer({
             </button>
           </div>
 
-          {header && (
-            <div style={{ marginTop: "16px" }}>
-              {header}
-            </div>
-          )}
+          {header}
         </div>
 
-        <div
-          style={{
-            flex: 1,
-            overflowY: "auto",
-            padding: "20px",
-          }}
-        >
-          {children}
-        </div>
+        <div className="co-drawer-body">{children}</div>
 
-        {footer && (
-          <div
-            style={{
-              padding: "16px 20px",
-              borderTop: "1px solid #eee",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "flex-end",
-              gap: "10px",
-            }}
-          >
-            {footer}
-          </div>
-        )}
+        {footer && <div className="co-drawer-foot">{footer}</div>}
       </aside>
     </div>
   );
@@ -354,42 +255,12 @@ function ConfirmDialog({
   if (!open) return null;
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 2000,
-        background: "rgba(0,0,0,0.45)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "20px",
-      }}
-    >
-      <div
-        style={{
-          width: "440px",
-          maxWidth: "100%",
-          background: "#fff",
-          borderRadius: "12px",
-          padding: "24px",
-          boxShadow: "0 15px 40px rgba(0,0,0,0.2)",
-        }}
-      >
-        <h3 style={{ marginTop: 0 }}>{title}</h3>
+    <div className="co-dialog-overlay">
+      <div className="co-dialog" role="alertdialog" aria-modal="true" aria-label={title}>
+        <h3>{title}</h3>
+        <p>{body}</p>
 
-        <p style={{ color: "#555", lineHeight: 1.5 }}>
-          {body}
-        </p>
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: "10px",
-            marginTop: "20px",
-          }}
-        >
+        <div className="co-dialog-actions">
           <button
             type="button"
             className="co-btn"
@@ -1101,225 +972,16 @@ function CourseOfferings() {
     (managed?.instructors || []).forEach((i) => merged.set(i._id, i));
     return [...merged.values()];
   }, [instructors, managed]);
-  <style>{`
-  .co-page {
-    padding: 32px;
-    background: #f5f7fb;
-    min-height: 100%;
-    color: #172033;
-  }
-
-  .co-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 24px;
-  }
-
-  .co-head h1 {
-    margin: 0;
-    font-size: 32px;
-    font-weight: 750;
-  }
-
-  .co-head p {
-    margin-top: 8px;
-    color: #667085;
-  }
-
-  .co-btn {
-    border: 1px solid #d0d5dd;
-    background: white;
-    border-radius: 8px;
-    padding: 10px 16px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .co-btn.primary {
-    background: #1d4ed8;
-    color: white;
-    border-color: #1d4ed8;
-  }
-
-  .co-toolbar {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    margin-bottom: 20px;
-  }
-
-  .co-select,
-  .co-input {
-    height: 42px;
-    border: 1px solid #d0d5dd;
-    border-radius: 8px;
-    padding: 0 12px;
-    background: white;
-    font-size: 14px;
-  }
-
-  .co-search {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: white;
-    border: 1px solid #d0d5dd;
-    border-radius: 8px;
-    padding-left: 12px;
-  }
-
-  .co-search .co-input {
-    border: 0;
-    outline: none;
-  }
-
-  .co-list {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .co-row {
-    background: white;
-    border: 1px solid #e4e7ec;
-    border-radius: 12px;
-    padding: 20px;
-    display: grid;
-    grid-template-columns: 1.5fr 1.5fr 80px 80px auto;
-    align-items: center;
-    gap: 20px;
-    box-shadow: 0 2px 8px rgba(16,24,40,.04);
-  }
-
-  .co-code {
-    font-size: 13px;
-    font-weight: 700;
-    color: #1d4ed8;
-    margin-bottom: 4px;
-  }
-
-  .co-name {
-    font-size: 17px;
-    font-weight: 650;
-  }
-
-  .co-cell {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  .co-cell-label {
-    font-size: 11px;
-    text-transform: uppercase;
-    color: #98a2b3;
-    font-weight: 700;
-  }
-
-  .co-row-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-
-  .co-seg {
-    display: flex;
-    background: white;
-    border: 1px solid #d0d5dd;
-    border-radius: 8px;
-    overflow: hidden;
-  }
-
-  .co-seg button {
-    border: 0;
-    background: white;
-    padding: 10px 14px;
-    cursor: pointer;
-  }
-
-  .co-seg button.on {
-    background: #eaf1ff;
-    color: #1d4ed8;
-    font-weight: 700;
-  }
-
-  .co-steps {
-    display: flex;
-    gap: 10px;
-    padding: 18px 24px;
-    border-bottom: 1px solid #eaecf0;
-  }
-
-  .co-step {
-    flex: 1;
-    color: #98a2b3;
-    font-size: 14px;
-  }
-
-  .co-step b {
-    display: inline-flex;
-    width: 28px;
-    height: 28px;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: #f2f4f7;
-    margin-right: 7px;
-  }
-
-  .co-step.on {
-    color: #1d4ed8;
-    font-weight: 700;
-  }
-
-  .co-step.on b,
-  .co-step.done b {
-    background: #1d4ed8;
-    color: white;
-  }
-
-  .co-section {
-    margin-bottom: 24px;
-  }
-
-  .co-section h3 {
-    margin-bottom: 6px;
-    font-size: 18px;
-  }
-
-  .co-section p {
-    color: #667085;
-    margin-top: 0;
-  }
-
-  .co-slotcard {
-    border: 1px solid #e4e7ec;
-    border-radius: 10px;
-    padding: 16px;
-    margin-top: 12px;
-    background: #fafbfc;
-  }
-
-  .co-slotcard:hover {
-    border-color: #b8c7e6;
-  }
-
-  .co-hint {
-    color: #667085;
-    font-size: 13px;
-  }
-`}</style>
 
   return (
-    <div className="co-page">
+    <div>
       <ToastStack toasts={toasts} onDismiss={dismiss} />
 
-      <div className="co-head">
+      <div className="page-heading">
         <div>
-          <h1>Course offerings</h1>
-          <p>
+          <p className="eyebrow">GERMAN UNIVERSITY IN CAIRO</p>
+          <h1>Course Offerings</h1>
+          <p className="page-description">
             Decide which catalogue courses run in a term, who teaches them, and
             which lecture, tutorial and lab groups students can be placed in.
           </p>

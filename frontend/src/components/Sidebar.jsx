@@ -16,6 +16,8 @@ import {
   SlidersHorizontal,
   Bell,
   ClipboardList,
+  PanelLeftOpen,
+  X,
 } from "lucide-react";
 
 import { useAuth } from "../context/useAuth.js";
@@ -182,7 +184,25 @@ function initials(fullName = "") {
     .join("");
 }
 
-function Sidebar({ theme, toggleTheme }) {
+// Shown instead of the sidebar while it is closed: the GUC logo reopens it
+export function SidebarRail({ onOpen }) {
+  return (
+    <aside className="sidebar-rail">
+      <button
+        type="button"
+        className="sidebar-rail-open"
+        onClick={onOpen}
+        aria-label="Open sidebar"
+        title="Open sidebar"
+      >
+        <span className="university-logo">GUC</span>
+        <PanelLeftOpen size={18} />
+      </button>
+    </aside>
+  );
+}
+
+function Sidebar({ theme, toggleTheme, onClose }) {
   const { user, currentTerm, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -208,6 +228,18 @@ function Sidebar({ theme, toggleTheme }) {
                 : "Schedule Management"}
             </p>
           </div>
+
+          {onClose && (
+            <button
+              type="button"
+              className="sidebar-close"
+              onClick={onClose}
+              aria-label="Close sidebar"
+              title="Close sidebar"
+            >
+              <X size={18} />
+            </button>
+          )}
         </div>
 
         <nav className="sidebar-nav">
