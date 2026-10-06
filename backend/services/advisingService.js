@@ -22,6 +22,9 @@ function validateGucEmail(email) {
   return /^[a-zA-Z0-9._%+-]+@guc\.edu\.eg$/i.test(email);
 }
 
+// Same business student ID used by schedule lookup, e.g. 64-12345.
+const STUDENT_ID_PATTERN = /^\d{2}-\d{4,5}$/;
+
 /*
 ============================================================
 REQUIREMENT 11
@@ -224,12 +227,13 @@ export async function assignAdvisorToStudent({
   assignedBy,
 }) {
   const normalizedEmail = normalizeEmail(advisorEmail);
+  const businessStudentId = String(studentId || "").trim();
 
-  if (!mongoose.isValidObjectId(studentId)) {
+  if (!STUDENT_ID_PATTERN.test(businessStudentId)) {
     throw new AdvisingError(
       400,
       "INVALID_STUDENT_ID",
-      "Invalid student ID."
+      "Student IDs look like 64-12345."
     );
   }
 
@@ -251,7 +255,7 @@ export async function assignAdvisorToStudent({
 
   const [student, advisor] = await Promise.all([
     User.findOne({
-      _id: studentId,
+      studentId: businessStudentId,
       role: "student",
       studentType: "advising",
     }),
@@ -309,23 +313,43 @@ export async function assignAdvisorToStudent({
 
   const now = new Date();
 
-  /*
-   * Close the currently active advisor history record.
-   */
-  if (student.advisorHistory?.length) {
-    for (let i = student.advisorHistory.length - 1; i >= 0; i--) {
-      const historyEntry = student.advisorHistory[i];
+  if (!student.advisorHistory) {
+    student.advisorHistory = [];
+  }
 
-      if (!historyEntry.unassignedAt) {
-        historyEntry.unassignedAt = now;
-        break;
-      }
+  /*
+   * Close the open history row. The current assignment is the one
+   * without unassignedAt.
+   */
+  for (let i = student.advisorHistory.length - 1; i >= 0; i--) {
+    const historyEntry = student.advisorHistory[i];
+
+    if (!historyEntry.unassignedAt) {
+      historyEntry.unassignedAt = now;
+      break;
     }
   }
 
   /*
-   * Add the new advisor assignment to history.
+   * A student can already have assignedAdvisor set with no history row,
+   * which is how seeded advising students are stored. Record that advisor
+   * before replacing them so the previous assignment is kept.
    */
+  const previousAdvisorId = student.assignedAdvisor;
+  const previousAdvisorIsRecorded =
+    previousAdvisorId &&
+    student.advisorHistory.some(
+      (entry) => entry.advisor?.toString() === previousAdvisorId.toString()
+    );
+
+  if (previousAdvisorId && !previousAdvisorIsRecorded) {
+    student.advisorHistory.push({
+      advisor: previousAdvisorId,
+      assignedAt: student.createdAt || now,
+      unassignedAt: now,
+    });
+  }
+
   student.advisorHistory.push({
     advisor: advisor._id,
     assignedBy,
