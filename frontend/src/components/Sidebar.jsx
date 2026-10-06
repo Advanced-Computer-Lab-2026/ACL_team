@@ -40,7 +40,8 @@ const LINKS = [
     to: "/offerings",
     label: "Course Offerings",
     icon: BookOpen,
-    roles: ["coordinator", "administrator"],
+    // Requirements 22-27 are Administrator actions; the backend refuses others
+    roles: ["administrator"],
   },
 
   // Member 5 - Schedule Templates - Req 28 + Req 29
