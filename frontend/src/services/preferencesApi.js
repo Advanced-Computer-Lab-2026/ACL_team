@@ -24,7 +24,7 @@ export async function getCurrentTermId() {
 }
 
 // Accepts either { preferences, deadline, locked } or the preference document itself
-function normalize(data) {
+export function normalize(data) {
   const preferences = data.preferences !== undefined ? data.preferences : data;
   const empty = !preferences || !preferences._id;
   return {
