@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
+
 import {
   BrowserRouter,
   Routes,
   Route,
 } from "react-router-dom";
 
+// Existing pages
 import Advising from "./pages/Advising.jsx";
-import Sidebar from "./components/Sidebar";
 import Schedule from "./pages/Schedule";
 import RegisteredCourses from "./pages/RegisteredCourses";
 import Wallet from "./pages/Wallet";
@@ -15,22 +16,32 @@ import EligibleSwapGroups from "./pages/EligibleSwapGroups";
 import AssignStandardGroup from "./pages/AssignStandardGroup";
 import StudentDirectory from "./pages/StudentDirectory.jsx";
 import StudentDetails from "./pages/StudentDetails.jsx";
+
+// Student / account pages
 import MySchedulingPreferences from "./pages/MySchedulingPreferences.jsx";
 import StudentPreferences from "./pages/StudentPreferences.jsx";
 import Login from "./pages/Login.jsx";
 import Profile from "./pages/Profile.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
-import ProtectedRoute from "./components/ProtectedRoute.jsx";
 
+// Authentication
+import ProtectedRoute from "./components/ProtectedRoute.jsx";
+import { AuthProvider } from "./context/AuthContext.jsx";
+
+// Course / academic pages
 import CourseOfferings from "./pages/CourseOfferings.jsx";
 import Courses from "./pages/Courses.jsx";
 import Terms from "./pages/AcademicTerms.jsx";
 import Notifications from "./pages/Notifications.jsx";
 import StudentPreferencesList from "./pages/StudentPreferencesList.jsx";
 
-import { AuthProvider } from "./context/AuthContext.jsx";
+// Advisor pages
 import AdvisorStudents from "./pages/AdvisorStudents";
 import StudentAdvisingDetails from "./pages/StudentAdvisingDetails";
+
+// Schedule Templates - Req 28 + Req 29
+import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
+
 
 function Placeholder({ title }) {
   return (
@@ -53,6 +64,7 @@ function Placeholder({ title }) {
   );
 }
 
+
 function App() {
   const [theme, setTheme] = useState(
     () => localStorage.getItem("theme") || "light"
@@ -63,18 +75,23 @@ function App() {
     localStorage.setItem("theme", theme);
   }, [theme]);
 
+
   function toggleTheme() {
     setTheme((current) =>
       current === "light" ? "dark" : "light"
     );
   }
 
+
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
 
-          {/* Public pages */}
+          {/* =========================
+              PUBLIC PAGES
+          ========================== */}
+
           <Route
             path="/login"
             element={<Login />}
@@ -85,7 +102,11 @@ function App() {
             element={<ForgotPassword />}
           />
 
-          {/* Protected application */}
+
+          {/* =========================
+              PROTECTED APPLICATION
+          ========================== */}
+
           <Route
             path="/*"
             element={
@@ -98,7 +119,12 @@ function App() {
                   />
 
                   <main className="main-content">
+
                     <Routes>
+
+                      {/* =========================
+                          MAIN SCHEDULE
+                      ========================== */}
 
                       <Route
                         path="/"
@@ -110,14 +136,25 @@ function App() {
                         element={<Schedule />}
                       />
 
+
+                      {/* =========================
+                          COURSES
+                      ========================== */}
+
                       <Route
                         path="/courses/:courseId"
                         element={<CourseSlotDetails />}
                       />
+
                       <Route
                         path="/courses"
                         element={<RegisteredCourses />}
                       />
+
+
+                      {/* =========================
+                          ADVISING / WALLET
+                      ========================== */}
 
                       <Route
                         path="/advising"
@@ -134,10 +171,25 @@ function App() {
                         element={<Profile />}
                       />
 
+
+                      {/* =========================
+                          STUDENT SWAP / GROUP
+                      ========================== */}
+
                       <Route
                         path="/swap-groups"
                         element={<EligibleSwapGroups />}
                       />
+
+                      <Route
+                        path="/assign-group"
+                        element={<AssignStandardGroup />}
+                      />
+
+
+                      {/* =========================
+                          STUDENT PREFERENCES
+                      ========================== */}
 
                       <Route
                         path="/preferences"
@@ -150,41 +202,67 @@ function App() {
                       />
 
                       <Route
-                        path="/assign-group"
-                        element={<AssignStandardGroup />}
-                      />
-
-                      {/* Student Preferences List */}
-                      <Route
                         path="/student-preferences"
                         element={<StudentPreferencesList />}
                       />
 
-                      {/* Member 5 - Course Offerings */}
+
+                      {/* =========================
+                          COURSE OFFERINGS
+                          Member 5
+                      ========================== */}
+
                       <Route
                         path="/offerings"
                         element={<CourseOfferings />}
                       />
 
-                      {/* Course Catalogue */}
+
+                      {/* =========================
+                          SCHEDULE TEMPLATES
+                          Req 28 + Req 29
+                      ========================== */}
+
+                      <Route
+                        path="/schedule-templates"
+                        element={<ScheduleTemplate />}
+                      />
+
+
+                      {/* =========================
+                          COURSE CATALOGUE
+                      ========================== */}
+
                       <Route
                         path="/course-catalogue"
                         element={<Courses />}
                       />
 
-                      {/* Academic Terms */}
+
+                      {/* =========================
+                          ACADEMIC TERMS
+                      ========================== */}
+
                       <Route
                         path="/terms"
                         element={<Terms />}
                       />
 
-                      {/* Notifications */}
+
+                      {/* =========================
+                          NOTIFICATIONS
+                      ========================== */}
+
                       <Route
                         path="/notifications"
                         element={<Notifications />}
                       />
 
-                      {/* Student Directory */}
+
+                      {/* =========================
+                          STUDENT DIRECTORY
+                      ========================== */}
+
                       <Route
                         path="/students"
                         element={<StudentDirectory />}
@@ -195,7 +273,62 @@ function App() {
                         element={<StudentDetails />}
                       />
 
-                      {/* Other pages */}
+
+                      {/* =========================
+                          ADVISOR
+                      ========================== */}
+
+                      <Route
+                        path="/advisor/students"
+                        element={<AdvisorStudents />}
+                      />
+
+                      <Route
+                        path="/students/:studentId/advising"
+                        element={
+                          <StudentAdvisingDetails mode="advisor" />
+                        }
+                      />
+
+                      <Route
+                        path="/coordinator/students/:studentId/academic"
+                        element={
+                          <StudentAdvisingDetails mode="coordinator" />
+                        }
+                      />
+
+
+                      {/* =========================
+                          CURRENT STUDENT HISTORY
+                      ========================== */}
+
+                      <Route
+                        path="/my/academic-history"
+                        element={
+                          <StudentAdvisingDetails
+                            key="my-history"
+                            mode="self"
+                            initialTab="history"
+                          />
+                        }
+                      />
+
+                      <Route
+                        path="/my/transcript"
+                        element={
+                          <StudentAdvisingDetails
+                            key="my-transcript"
+                            mode="self"
+                            initialTab="transcript"
+                          />
+                        }
+                      />
+
+
+                      {/* =========================
+                          OTHER PAGES
+                      ========================== */}
+
                       <Route
                         path="/plan"
                         element={
@@ -209,34 +342,9 @@ function App() {
                           <Placeholder title="Requests" />
                         }
                       />
-                      
-                      {/* Member 7 - Advising students, academic history & transcript (Req 50-56, 61) */}
-                      <Route
-                        path="/advisor/students"
-                        element={<AdvisorStudents />}
-                      />
-
-                      <Route
-                        path="/students/:studentId/advising"
-                        element={<StudentAdvisingDetails mode="advisor" />}
-                      />
-
-                      <Route
-                        path="/coordinator/students/:studentId/academic"
-                        element={<StudentAdvisingDetails mode="coordinator" />}
-                      />
-
-                      <Route
-                        path="/my/academic-history"
-                        element={<StudentAdvisingDetails key="my-history" mode="self" initialTab="history" />}
-                      />
-
-                      <Route
-                        path="/my/transcript"
-                        element={<StudentAdvisingDetails key="my-transcript" mode="self" initialTab="transcript" />}
-                      />
 
                     </Routes>
+
                   </main>
 
                 </div>

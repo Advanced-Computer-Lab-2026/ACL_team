@@ -1,4 +1,5 @@
 import { NavLink, useNavigate } from "react-router-dom";
+
 import {
   LogOut,
   CalendarDays,
@@ -40,6 +41,14 @@ const LINKS = [
     label: "Course Offerings",
     icon: BookOpen,
     roles: ["coordinator", "administrator"],
+  },
+
+  // Member 5 - Schedule Templates - Req 28 + Req 29
+  {
+    to: "/schedule-templates",
+    label: "Schedule Templates",
+    icon: CalendarDays,
+    roles: ["coordinator"],
   },
 
   {
@@ -194,6 +203,7 @@ function Sidebar({ theme, toggleTheme }) {
 
           <div>
             <h2>German University in Cairo</h2>
+
             <p>
               {currentTerm
                 ? currentTerm.label
@@ -252,6 +262,7 @@ function Sidebar({ theme, toggleTheme }) {
 
           <div>
             <strong>{user?.fullName}</strong>
+
             <span>
               {ROLE_LABELS[user?.role] ?? user?.role}
             </span>

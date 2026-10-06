@@ -6,6 +6,7 @@ import CourseOffering from "../models/CourseOffering.js";
 // =====================================================
 // Req 28: Create standard schedule template
 // =====================================================
+
 export const createScheduleTemplate = async (req, res) => {
   try {
     const {
@@ -17,7 +18,10 @@ export const createScheduleTemplate = async (req, res) => {
       published = false,
     } = req.body;
 
+    // -------------------------------------------------
     // 1. Required fields
+    // -------------------------------------------------
+
     if (
       !term ||
       !major ||
@@ -30,14 +34,20 @@ export const createScheduleTemplate = async (req, res) => {
       });
     }
 
+    // -------------------------------------------------
     // 2. Validate major
+    // -------------------------------------------------
+
     if (!["CS", "DMET"].includes(major)) {
       return res.status(400).json({
         message: "major must be CS or DMET",
       });
     }
 
+    // -------------------------------------------------
     // 3. Validate semester
+    // -------------------------------------------------
+
     if (
       !Number.isInteger(Number(semester)) ||
       Number(semester) < 1 ||
@@ -48,7 +58,10 @@ export const createScheduleTemplate = async (req, res) => {
       });
     }
 
+    // -------------------------------------------------
     // 4. Validate group number
+    // -------------------------------------------------
+
     if (
       !Number.isInteger(Number(groupNumber)) ||
       Number(groupNumber) < 1
@@ -58,7 +71,10 @@ export const createScheduleTemplate = async (req, res) => {
       });
     }
 
+    // -------------------------------------------------
     // 5. Check academic term
+    // -------------------------------------------------
+
     const academicTerm = await AcademicTerm.findById(term);
 
     if (!academicTerm) {
@@ -67,7 +83,10 @@ export const createScheduleTemplate = async (req, res) => {
       });
     }
 
+    // -------------------------------------------------
     // 6. Check for duplicate template
+    // -------------------------------------------------
+
     const existingTemplate = await ScheduleTemplate.findOne({
       term,
       major,
@@ -82,14 +101,20 @@ export const createScheduleTemplate = async (req, res) => {
       });
     }
 
+    // -------------------------------------------------
     // 7. Validate slots
+    // -------------------------------------------------
+
     if (!Array.isArray(slots) || slots.length === 0) {
       return res.status(400).json({
         message: "slots must be a non-empty array",
       });
     }
 
+    // -------------------------------------------------
     // 8. Prevent duplicate slot IDs
+    // -------------------------------------------------
+
     const uniqueSlotIds = [...new Set(slots.map(String))];
 
     if (uniqueSlotIds.length !== slots.length) {
@@ -98,7 +123,10 @@ export const createScheduleTemplate = async (req, res) => {
       });
     }
 
+    // -------------------------------------------------
     // 9. Find selected slots
+    // -------------------------------------------------
+
     const foundSlots = await Slot.find({
       _id: { $in: uniqueSlotIds },
     });
@@ -109,7 +137,10 @@ export const createScheduleTemplate = async (req, res) => {
       });
     }
 
-    // 10. Check that all slots belong to selected term
+    // -------------------------------------------------
+    // 10. Check all slots belong to selected term
+    // -------------------------------------------------
+
     const invalidTermSlot = foundSlots.some(
       (slot) => slot.term.toString() !== term.toString()
     );
@@ -121,14 +152,20 @@ export const createScheduleTemplate = async (req, res) => {
       });
     }
 
-    // 11. Get course offerings
+    // -------------------------------------------------
+    // 11. Get course offerings behind the slots
+    // -------------------------------------------------
+
     const offeringIds = [
       ...new Set(
         foundSlots.map((slot) => slot.offering.toString())
       ),
     ];
 
+    // -------------------------------------------------
     // 12. All offerings must be published
+    // -------------------------------------------------
+
     const publishedOfferings = await CourseOffering.find({
       _id: { $in: offeringIds },
       published: true,
@@ -141,7 +178,10 @@ export const createScheduleTemplate = async (req, res) => {
       });
     }
 
+    // -------------------------------------------------
     // 13. Check major + semester eligibility
+    // -------------------------------------------------
+
     const eligibleOfferings = await CourseOffering.find({
       _id: { $in: offeringIds },
       eligibleGroups: {
@@ -159,7 +199,10 @@ export const createScheduleTemplate = async (req, res) => {
       });
     }
 
+    // -------------------------------------------------
     // 14. Check timetable conflicts
+    // -------------------------------------------------
+
     for (let i = 0; i < foundSlots.length; i++) {
       for (let j = i + 1; j < foundSlots.length; j++) {
         const slotA = foundSlots[i];
@@ -183,14 +226,20 @@ export const createScheduleTemplate = async (req, res) => {
       }
     }
 
+    // -------------------------------------------------
     // 15. Validate published
+    // -------------------------------------------------
+
     if (typeof published !== "boolean") {
       return res.status(400).json({
         message: "published must be a boolean",
       });
     }
 
+    // -------------------------------------------------
     // 16. Create template
+    // -------------------------------------------------
+
     const template = await ScheduleTemplate.create({
       term,
       major,
@@ -200,7 +249,10 @@ export const createScheduleTemplate = async (req, res) => {
       published,
     });
 
+    // -------------------------------------------------
     // 17. Return created template
+    // -------------------------------------------------
+
     const createdTemplate = await ScheduleTemplate.findById(
       template._id
     )
@@ -208,8 +260,12 @@ export const createScheduleTemplate = async (req, res) => {
       .populate({
         path: "slots",
         populate: [
-          { path: "course" },
-          { path: "offering" },
+          {
+            path: "course",
+          },
+          {
+            path: "offering",
+          },
         ],
       });
 
@@ -217,7 +273,6 @@ export const createScheduleTemplate = async (req, res) => {
       message: "Standard schedule template created successfully",
       template: createdTemplate,
     });
-
   } catch (error) {
     console.error("Create schedule template error:", error);
 
@@ -232,6 +287,7 @@ export const createScheduleTemplate = async (req, res) => {
 // =====================================================
 // Req 29: Update standard schedule template
 // =====================================================
+
 export const updateScheduleTemplate = async (req, res) => {
   try {
     const {
@@ -243,7 +299,10 @@ export const updateScheduleTemplate = async (req, res) => {
       published,
     } = req.body;
 
+    // -------------------------------------------------
     // 1. Required fields used to identify template
+    // -------------------------------------------------
+
     if (
       !term ||
       !major ||
@@ -256,14 +315,20 @@ export const updateScheduleTemplate = async (req, res) => {
       });
     }
 
+    // -------------------------------------------------
     // 2. Validate major
+    // -------------------------------------------------
+
     if (!["CS", "DMET"].includes(major)) {
       return res.status(400).json({
         message: "major must be CS or DMET",
       });
     }
 
+    // -------------------------------------------------
     // 3. Validate semester
+    // -------------------------------------------------
+
     if (
       !Number.isInteger(Number(semester)) ||
       Number(semester) < 1 ||
@@ -274,7 +339,10 @@ export const updateScheduleTemplate = async (req, res) => {
       });
     }
 
+    // -------------------------------------------------
     // 4. Validate group number
+    // -------------------------------------------------
+
     if (
       !Number.isInteger(Number(groupNumber)) ||
       Number(groupNumber) < 1
@@ -284,7 +352,10 @@ export const updateScheduleTemplate = async (req, res) => {
       });
     }
 
-    // 5. Find the template by term + major + semester + group
+    // -------------------------------------------------
+    // 5. Find template
+    // -------------------------------------------------
+
     const template = await ScheduleTemplate.findOne({
       term,
       major,
@@ -298,7 +369,10 @@ export const updateScheduleTemplate = async (req, res) => {
       });
     }
 
+    // -------------------------------------------------
     // 6. Update slots if provided
+    // -------------------------------------------------
+
     if (slots !== undefined) {
       if (!Array.isArray(slots) || slots.length === 0) {
         return res.status(400).json({
@@ -404,7 +478,10 @@ export const updateScheduleTemplate = async (req, res) => {
       template.slots = uniqueSlotIds;
     }
 
+    // -------------------------------------------------
     // 7. Update published status if provided
+    // -------------------------------------------------
+
     if (published !== undefined) {
       if (typeof published !== "boolean") {
         return res.status(400).json({
@@ -415,10 +492,16 @@ export const updateScheduleTemplate = async (req, res) => {
       template.published = published;
     }
 
+    // -------------------------------------------------
     // 8. Save
+    // -------------------------------------------------
+
     await template.save();
 
+    // -------------------------------------------------
     // 9. Return updated template
+    // -------------------------------------------------
+
     const updatedTemplate = await ScheduleTemplate.findById(
       template._id
     )
@@ -426,8 +509,12 @@ export const updateScheduleTemplate = async (req, res) => {
       .populate({
         path: "slots",
         populate: [
-          { path: "course" },
-          { path: "offering" },
+          {
+            path: "course",
+          },
+          {
+            path: "offering",
+          },
         ],
       });
 
@@ -435,12 +522,106 @@ export const updateScheduleTemplate = async (req, res) => {
       message: "Standard schedule template updated successfully",
       template: updatedTemplate,
     });
-
   } catch (error) {
     console.error("Update schedule template error:", error);
 
     return res.status(500).json({
       message: "Failed to update schedule template",
+      error: error.message,
+    });
+  }
+};
+
+
+// =====================================================
+// Get schedule templates
+// Used by frontend to display existing templates
+// =====================================================
+
+export const getScheduleTemplates = async (req, res) => {
+  try {
+    const {
+      term,
+      major,
+      semester,
+      groupNumber,
+    } = req.query;
+
+    const filter = {};
+
+    if (term) {
+      filter.term = term;
+    }
+
+    if (major) {
+      if (!["CS", "DMET"].includes(major)) {
+        return res.status(400).json({
+          message: "major must be CS or DMET",
+        });
+      }
+
+      filter.major = major;
+    }
+
+    if (semester !== undefined) {
+      if (
+        !Number.isInteger(Number(semester)) ||
+        Number(semester) < 1 ||
+        Number(semester) > 10
+      ) {
+        return res.status(400).json({
+          message:
+            "semester must be an integer between 1 and 10",
+        });
+      }
+
+      filter.semester = Number(semester);
+    }
+
+    if (groupNumber !== undefined) {
+      if (
+        !Number.isInteger(Number(groupNumber)) ||
+        Number(groupNumber) < 1
+      ) {
+        return res.status(400).json({
+          message:
+            "groupNumber must be an integer greater than 0",
+        });
+      }
+
+      filter.groupNumber = Number(groupNumber);
+    }
+
+    const templates = await ScheduleTemplate.find(filter)
+      .populate("term")
+      .populate({
+        path: "slots",
+        populate: [
+          {
+            path: "course",
+            select: "code name title",
+          },
+          {
+            path: "offering",
+            select: "published instructors",
+          },
+        ],
+      })
+      .sort({
+        major: 1,
+        semester: 1,
+        groupNumber: 1,
+      });
+
+    return res.status(200).json({
+      count: templates.length,
+      templates,
+    });
+  } catch (error) {
+    console.error("Get schedule templates error:", error);
+
+    return res.status(500).json({
+      message: "Failed to fetch schedule templates",
       error: error.message,
     });
   }
