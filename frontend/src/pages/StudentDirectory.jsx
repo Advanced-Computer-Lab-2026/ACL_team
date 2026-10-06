@@ -214,7 +214,7 @@ function StudentDirectory() {
 <option value="Probation">
   Probation
 </option>
-            <option value="Dismissed">Dismissed</option>
+            
           </select>
 
           <select
