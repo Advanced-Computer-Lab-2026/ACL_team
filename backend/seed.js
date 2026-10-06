@@ -210,7 +210,7 @@ const normalStudents = [
     fullName: "Hana Khaled",
     gpa: 1.85,
     major: "CS",
-    academicStanding: "Good Academic Standing",
+    
     studyGroup: "5th semester",
     enrollmentStatus: "active",
     failed: [],
@@ -221,7 +221,7 @@ const normalStudents = [
     fullName: "Ziad Fathy",
     gpa: 2.30,
     major: "CS",
-    academicStanding: "Good Academic Standing",
+    
     studyGroup: "5th semester",
     enrollmentStatus: "active",
     failed: [],
