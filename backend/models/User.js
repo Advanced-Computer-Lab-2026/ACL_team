@@ -38,10 +38,7 @@ const userSchema = new mongoose.Schema(
     studyGroup: { type: String },
     // GUC scale: 0.7 is the best grade, 5.0 is a fail; 3.70 or above means probation
     gpa: { type: Number, min: 0.7, max: 5 },
-    academicStanding: {
-      type: String,
-      enum: ["Good Academic Standing", "Probation"],
-    },
+    
     enrollmentStatus: { type: String, enum: ["active", "inactive"] },
 
     // Advising-student-only fields
@@ -54,6 +51,10 @@ const userSchema = new mongoose.Schema(
         "undeclaredMajor",
         "transfer",
       ],
+    },
+    academicStanding: {
+      type: String,
+      enum: ["Good Academic Standing", "Probation"],
     },
     assignedAdvisor: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     // Every assignment and reassignment is kept; the current one has no unassignedAt
