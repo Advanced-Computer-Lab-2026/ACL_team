@@ -41,7 +41,7 @@ import StudentAdvisingDetails from "./pages/StudentAdvisingDetails";
 
 // Schedule Templates - Req 28 + Req 29
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
-
+import Sidebar from "./components/Sidebar";
 
 function Placeholder({ title }) {
   return (
