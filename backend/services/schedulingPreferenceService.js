@@ -244,6 +244,7 @@ export async function getStudentPreferences({
     submitted: Boolean(preferences),
     preferences: preferences
       ? {
+          _id: preferences._id,
           preferredDays: preferences.preferredDays,
           avoidedDays: preferences.avoidedDays,
           desiredDaysOff: preferences.desiredDaysOff,
@@ -253,6 +254,7 @@ export async function getStudentPreferences({
           priorityOrder: preferences.priorityOrder,
           note: preferences.note,
           lastUpdatedAt: preferences.updatedAt,
+          updatedAt: preferences.updatedAt,
         }
       : null,
   };
