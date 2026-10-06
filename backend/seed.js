@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { pathToFileURL } from "node:url";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 
@@ -846,7 +847,10 @@ function notificationRecipientFilter(fixture) {
     : { email: fixture.email };
 }
 
-async function seedNotificationFixtures() {
+export async function seedNotificationFixtures() {
+  let inserted = 0;
+  let existing = 0;
+
   for (const fixture of NOTIFICATION_FIXTURES) {
     const filter = notificationRecipientFilter(fixture);
     const recipient = await User.findOne(filter);
@@ -877,12 +881,17 @@ async function seedNotificationFixtures() {
 
     // timestamps: false so a later run does not refresh updatedAt on a row
     // that already exists. $setOnInsert is applied only when the row is created.
-    await Notification.updateOne(
+    const result = await Notification.updateOne(
       { recipient: recipient._id, title: fixture.title },
       { $setOnInsert: doc },
       { upsert: true, timestamps: false, runValidators: true }
     );
+
+    if (result.upsertedCount > 0) inserted += 1;
+    else existing += 1;
   }
+
+  return { total: NOTIFICATION_FIXTURES.length, inserted, existing };
 }
 
 // Walks back from the current term one regular semester at a time
@@ -1251,4 +1260,12 @@ async function seedDatabase() {
   }
 }
 
-seedDatabase();
+// import.meta.main is the ES-module equivalent of CommonJS require.main === module.
+// The path comparison covers Node versions that do not define import.meta.main.
+const ranAsScript = import.meta.main === true
+  || (process.argv[1] != null
+    && import.meta.url === pathToFileURL(process.argv[1]).href);
+
+if (ranAsScript) {
+  seedDatabase();
+}
