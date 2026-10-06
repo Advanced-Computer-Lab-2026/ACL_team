@@ -247,7 +247,7 @@ export default function Advising() {
                 onChange={(e) =>
                   setStudentId(e.target.value)
                 }
-                placeholder="Student MongoDB ID"
+                placeholder="64-12345"
                 required
               />
             </div>
