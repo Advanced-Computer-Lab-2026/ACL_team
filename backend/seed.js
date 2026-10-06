@@ -11,6 +11,7 @@ import Slot from "./models/Slot.js";
 import ScheduleTemplate from "./models/ScheduleTemplate.js";
 import StudentSchedule from "./models/StudentSchedule.js";
 import WalletTransaction from "./models/WalletTransaction.js";
+import Notification from "./models/Notification.js";
 
 /*
 |--------------------------------------------------------------------------
@@ -19,8 +20,9 @@ import WalletTransaction from "./models/WalletTransaction.js";
 | assignments, academic history, one term of schedules and a wallet).
 | Safe to run repeatedly: users, courses, the term, offerings, slots and
 | templates are upserted, seeded students' academic records are
-| regenerated, and student schedules and wallet history are only created
-| when missing so changes made through the app are kept.
+| regenerated, and student schedules, wallet history and the Requirement 5
+| notification fixtures are only created when missing so changes made
+| through the app are kept.
 |--------------------------------------------------------------------------
 */
 
@@ -521,6 +523,80 @@ const STUDENT_SCHEDULES = [
   }
 ];
 
+// Requirement 5 demo inbox. Permanent welcome/onboarding copy for one
+// existing account of each stakeholder role. Mariam Hassan also has two
+// extra notes so her inbox can show unread and already-read messages.
+// Inserted once per recipient + title. A later seed run does not update
+// these rows, so a read flag set in the app is kept, and a notification
+// the app already created with the same recipient and title is left as-is.
+// Recipients are resolved by studentId or email, never by ObjectId.
+const NOTIFICATION_FIXTURES = [
+  {
+    studentId: "64-12355",
+    title: "Welcome to the Scheduling System",
+    message: "Your normal student account is ready. Use Schedule to see the weekly timetable in this demo. This message does not register you for courses or change a group.",
+    type: "welcome",
+    link: "/",
+    read: false,
+    createdAt: new Date("2026-10-01T09:00:00.000Z")
+  },
+  {
+    studentId: "64-12346",
+    title: "Where to review your profile",
+    message: "Profile shows the name, student ID, major, and academic standing already stored for your demo account. Opening it does not change those details.",
+    type: "welcome",
+    link: "/profile",
+    read: true,
+    readAt: new Date("2026-10-01T10:00:00.000Z"),
+    createdAt: new Date("2026-10-01T09:00:00.000Z")
+  },
+  {
+    studentId: "64-12346",
+    title: "How to use notifications",
+    message: "Open a message to mark it as read. Read messages stay in the list. Marking a message as read does not change your academic record.",
+    type: "welcome",
+    link: "/notifications",
+    read: false,
+    createdAt: new Date("2026-10-02T09:00:00.000Z")
+  },
+  {
+    studentId: "64-12346",
+    title: "Welcome to the Scheduling System",
+    message: "Your advising student account is ready. Messages for you will appear in this inbox. This welcome does not submit preferences, assign an advisor, or publish a schedule.",
+    type: "welcome",
+    link: "/notifications",
+    read: false,
+    createdAt: new Date("2026-10-03T09:00:00.000Z")
+  },
+  {
+    email: "sara.ahmed@guc.edu.eg",
+    title: "Welcome to the Scheduling System",
+    message: "Your advisor account is ready. Advising Students opens the list available in this demo. This welcome does not assign or remove a student.",
+    type: "welcome",
+    link: "/advisor/students",
+    read: false,
+    createdAt: new Date("2026-10-01T09:00:00.000Z")
+  },
+  {
+    email: "coordinator@guc.edu.eg",
+    title: "Welcome to the Scheduling System",
+    message: "Your coordinator account is ready. Student Directory lists the demo students. This welcome does not import accounts or change a schedule.",
+    type: "welcome",
+    link: "/students",
+    read: false,
+    createdAt: new Date("2026-10-01T09:00:00.000Z")
+  },
+  {
+    email: "admin@guc.edu.eg",
+    title: "Welcome to the Scheduling System",
+    message: "Your administrator account is ready. Course Catalogue and Academic Terms are available in this demo. This welcome does not create a course or change a term.",
+    type: "welcome",
+    link: "/course-catalogue",
+    read: false,
+    createdAt: new Date("2026-10-01T09:00:00.000Z")
+  }
+];
+
 // Ahmed Ali's wallet history, oldest first; created only if he has none
 const WALLET_HISTORY = {
   studentId: "64-12345",
@@ -753,6 +829,60 @@ async function seedWalletHistory() {
     { $set: { walletBalance: balance } },
     { runValidators: true }
   );
+}
+
+function notificationRecipientFilter(fixture) {
+  const hasStudentId = Boolean(fixture.studentId);
+  const hasEmail = Boolean(fixture.email);
+
+  if (hasStudentId === hasEmail) {
+    throw new Error(
+      `Notification "${fixture.title}" must identify its recipient by studentId or email`
+    );
+  }
+
+  return hasStudentId
+    ? { studentId: fixture.studentId }
+    : { email: fixture.email };
+}
+
+async function seedNotificationFixtures() {
+  for (const fixture of NOTIFICATION_FIXTURES) {
+    const filter = notificationRecipientFilter(fixture);
+    const recipient = await User.findOne(filter);
+
+    if (!recipient) {
+      throw new Error(
+        `Cannot seed notification "${fixture.title}": no user matching ${JSON.stringify(filter)}`
+      );
+    }
+
+    const doc = {
+      recipient: recipient._id,
+      title: fixture.title,
+      message: fixture.message,
+      type: fixture.type,
+      read: fixture.read,
+      createdAt: fixture.createdAt,
+      updatedAt: fixture.createdAt
+    };
+
+    if (fixture.link) {
+      doc.link = fixture.link;
+    }
+
+    if (fixture.readAt) {
+      doc.readAt = fixture.readAt;
+    }
+
+    // timestamps: false so a later run does not refresh updatedAt on a row
+    // that already exists. $setOnInsert is applied only when the row is created.
+    await Notification.updateOne(
+      { recipient: recipient._id, title: fixture.title },
+      { $setOnInsert: doc },
+      { upsert: true, timestamps: false, runValidators: true }
+    );
+  }
 }
 
 // Walks back from the current term one regular semester at a time
@@ -1066,6 +1196,7 @@ async function seedDatabase() {
 
     const scheduleTerm = await seedCurrentTermSchedules(coursesByCode);
     await seedWalletHistory();
+    await seedNotificationFixtures();
 
     console.log(
       `${scheduleTerm.season} ${scheduleTerm.academicYear} term, offerings, slots, templates and schedules created/updated`
@@ -1093,6 +1224,7 @@ async function seedDatabase() {
     console.log("Schedule templates:", await ScheduleTemplate.countDocuments());
     console.log("Student schedules:", await StudentSchedule.countDocuments());
     console.log("Wallet transactions:", await WalletTransaction.countDocuments());
+    console.log("Notifications:", await Notification.countDocuments());
     console.log("");
     console.log("Seeded GPA vs GPA from generated grades:");
 
