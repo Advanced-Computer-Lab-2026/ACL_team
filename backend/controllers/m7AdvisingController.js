@@ -28,6 +28,24 @@ function currentUserId(req) {
 }
 
 /*
+ * Any student (normal or advising) may read their OWN academic records.
+ * Staff use the /students/:studentId/... routes instead.
+ */
+export function requireStudent(req, res, next) {
+  if (req.user?.role !== "student") {
+    return res.status(403).json({
+      error: {
+        code: "STUDENT_ONLY",
+        message: "Only students can access their own academic records.",
+      },
+    });
+  }
+  return next();
+}
+
+const OWN_RECORDS = { includeNormal: true };
+
+/*
  * Requirement 52
  * Advisor: list of advisors for the "Advisor" filter.
  * GET /api/advising/advisor/advisor-options
@@ -57,7 +75,7 @@ export async function getYearsForStudent(req, res) {
 
 /*
  * Requirement 54
- * Advising student: their OWN academic history.
+ * Any student (normal or advising): their OWN academic history.
  * Mandatory-course candidates are removed because Requirement 61
  * is for Advisors and Coordinators only.
  * GET /api/advising/my/history
@@ -65,7 +83,8 @@ export async function getYearsForStudent(req, res) {
 export async function getMyHistory(req, res) {
   try {
     const { mandatoryCandidates, ...result } = await getStudentAcademicHistory(
-      currentUserId(req)
+      currentUserId(req),
+      OWN_RECORDS
     );
     return res.status(200).json(result);
   } catch (error) {
@@ -75,12 +94,12 @@ export async function getMyHistory(req, res) {
 
 /*
  * Requirement 55
- * Advising student: academic years they attended.
+ * Any student (normal or advising): academic years they attended.
  * GET /api/advising/my/years
  */
 export async function getMyYears(req, res) {
   try {
-    const result = await getStudentYears(currentUserId(req));
+    const result = await getStudentYears(currentUserId(req), OWN_RECORDS);
     return res.status(200).json(result);
   } catch (error) {
     return handleError(res, error);
@@ -89,14 +108,15 @@ export async function getMyYears(req, res) {
 
 /*
  * Requirement 55, 56
- * Advising student: their OWN transcript for one academic year.
+ * Any student (normal or advising): their OWN transcript for one academic year.
  * GET /api/advising/my/transcript/:year   (year is URL-encoded, e.g. 2024%2F2025)
  */
 export async function getMyTranscript(req, res) {
   try {
     const result = await getStudentTranscriptByYear(
       currentUserId(req),
-      req.params.year
+      req.params.year,
+      OWN_RECORDS
     );
     return res.status(200).json(result);
   } catch (error) {

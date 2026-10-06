@@ -20,6 +20,7 @@ import {
   getMyHistory,
   getMyYears,
   getMyTranscript,
+  requireStudent,
 } from "../controllers/m7AdvisingController.js";
 
 const router = express.Router();
@@ -224,10 +225,10 @@ router.get("/students/:studentId/transcript/:year", requireAdvisorOrCoordinator,
 // Req 55: attended academic years (Advisor / Coordinator)
 router.get("/students/:studentId/years", requireAdvisorOrCoordinator, getYearsForStudent);
 
-// Req 54-56: the advising student's OWN history, years and transcript (from req.user)
-router.get("/my/history", requireAdvisingStudent, getMyHistory);
-router.get("/my/years", requireAdvisingStudent, getMyYears);
-router.get("/my/transcript/:year", requireAdvisingStudent, getMyTranscript);
+// Req 54-56: any student's (normal or advising) OWN history, years and transcript (from req.user)
+router.get("/my/history", requireStudent, getMyHistory);
+router.get("/my/years", requireStudent, getMyYears);
+router.get("/my/transcript/:year", requireStudent, getMyTranscript);
 router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
 
 router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);

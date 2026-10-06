@@ -609,21 +609,29 @@ export async function listAdvisorOptions() {
     .lean();
 }
 
-async function loadAdvisingStudent(studentId) {
+/*
+ * Loads one student for Requirements 54-56 and 61.
+ * Staff routes (Advisor / Coordinator) only see ADVISING students.
+ * The student's own /my/... routes pass { includeNormal: true } so that
+ * normal students can also see their own academic history and transcript.
+ */
+async function loadAdvisingStudent(studentId, { includeNormal = false } = {}) {
   if (!mongoose.isValidObjectId(studentId)) {
     throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID.");
   }
 
-  const student = await User.findOne({
-    _id: studentId,
-    role: "student",
-    studentType: "advising",
-  })
+  const query = { _id: studentId, role: "student" };
+  if (!includeNormal) query.studentType = "advising";
+
+  const student = await User.findOne(query)
     .select("fullName email studentId major currentSemester gpa academicStanding assignedAdvisor")
     .populate("assignedAdvisor", "fullName email")
     .lean();
 
   if (!student) {
+    if (includeNormal) {
+      throw new AdvisingError(404, "STUDENT_NOT_FOUND", "Student was not found.");
+    }
     throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
   }
 
@@ -669,8 +677,8 @@ function studentSummary(student) {
  * Requirement 55
  * Academic years the student actually has records for (newest first).
  */
-export async function getStudentYears(studentId) {
-  const student = await loadAdvisingStudent(studentId);
+export async function getStudentYears(studentId, options = {}) {
+  const student = await loadAdvisingStudent(studentId, options);
   const years = await AcademicRecord.distinct("academicYear", { student: student._id });
   return { years: years.sort().reverse() };
 }
@@ -680,8 +688,8 @@ export async function getStudentYears(studentId) {
  * Transcript for one academic year, grouped into the sessions that have records,
  * in the order Winter, Spring, Summer, First Makeup, Second Makeup.
  */
-export async function getStudentTranscriptByYear(studentId, year) {
-  const student = await loadAdvisingStudent(studentId);
+export async function getStudentTranscriptByYear(studentId, year, options = {}) {
+  const student = await loadAdvisingStudent(studentId, options);
 
   const records = await AcademicRecord.find({ student: student._id, academicYear: year })
     .populate("course", "code name creditHours")
@@ -718,8 +726,8 @@ export async function getStudentTranscriptByYear(studentId, year) {
 /*
  * Requirement 54 (and 61 for Advisors / Coordinators)
  */
-export async function getStudentAcademicHistory(studentId) {
-  const student = await loadAdvisingStudent(studentId);
+export async function getStudentAcademicHistory(studentId, options = {}) {
+  const student = await loadAdvisingStudent(studentId, options);
 
   const records = await AcademicRecord.find({ student: student._id })
     .populate("course", "code name creditHours")
