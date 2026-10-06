@@ -94,7 +94,10 @@ function studentSummary(student, schedule) {
     studentType: student.studentType,
     major: student.major,
     currentSemester: student.currentSemester,
-    academicStanding: student.academicStanding || null,
+    ...(student.studentType === "advising"
+    ? { academicStanding: student.academicStanding || null }
+    : {}),
+    
     assignedAdvisor: advisorPayload(student.assignedAdvisor),
     accountStatus: getAccountStatus(student.active),
     ...workflow,
@@ -117,12 +120,16 @@ function matchesFilters(student, filters) {
     return false;
   }
 
-  if (
-    filters.academicStanding &&
-    student.academicStanding !== filters.academicStanding
-  ) {
+  if (filters.academicStanding) {
+  // Academic standing only applies to advising students.
+  if (student.studentType !== "advising") {
     return false;
   }
+
+  if (student.academicStanding !== filters.academicStanding) {
+    return false;
+  }
+}
 
   if (
     filters.workflowStatus &&

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/useAuth.js";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import {
   getStudentDetails,
@@ -234,12 +234,14 @@ function StudentDetails() {
             </strong>
           </div>
 
-          <div className="details-row">
-            <span>Academic Standing</span>
-            <strong>
-              {student.academicStanding || "—"}
-            </strong>
-          </div>
+          {student.studentType === "advising" && (
+  <div className="details-row">
+    <span>Academic Standing</span>
+    <strong>
+      {student.academicStanding || "—"}
+    </strong>
+  </div>
+)}
 
           <div className="details-row">
             <span>Enrollment Status</span>
