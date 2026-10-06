@@ -179,6 +179,23 @@ const feedbackRef = useRef(null);
     }
   }
 
+  // Requirement 128: a ready-to-edit example of the expected CSV format
+  function downloadSampleCsv() {
+    const sample = [
+      "code,name,creditHours,courseType,curriculum,offeringSeason,prerequisites,lectureHours,tutorialHours,labHours",
+      "CSEN 102,Introduction to Computer Science,6,core,both:1,Winter;Spring,,2,2,2",
+      "DMET 502,Computer Graphics,6,core,DMET:5;CS:7,Winter;Spring,CSEN 202;CSEN 301,2,2,2",
+      "HUMA 1001,Project Management,4,huma,both:10,Winter;Spring,,2,2,0",
+    ].join("\n");
+
+    const url = URL.createObjectURL(new Blob([sample], { type: "text/csv" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "courses-sample.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function handleImport(e) {
   e.preventDefault();
 
@@ -401,6 +418,25 @@ const feedbackRef = useRef(null);
         <div className="section-heading">
           <h2>Import from CSV</h2>
           <p>All rows are validated first; nothing is imported if any row has an error.</p>
+        </div>
+
+        <div className="csv-format">
+          <p>
+            <strong>Required columns:</strong>{" "}
+            <code>code, name, creditHours, curriculum, offeringSeason</code>
+          </p>
+          <p>
+            <strong>Optional columns:</strong>{" "}
+            <code>courseType, prerequisites, lectureHours, tutorialHours, labHours</code>
+          </p>
+          <p>
+            Curriculum is <code>major:semester</code> pairs (e.g. <code>both:5</code> or{" "}
+            <code>DMET:5;CS:7</code>). Seasons and prerequisites are separated by{" "}
+            <code>;</code>. Existing course codes are updated, new ones are created.
+          </p>
+          <button type="button" className="button secondary" onClick={downloadSampleCsv}>
+            Download sample CSV
+          </button>
         </div>
 
         <form onSubmit={handleImport}>
