@@ -10,18 +10,18 @@ import {
 } from "../controllers/academicTermController.js";
 
 const router = express.Router();
-router.use(protect, restrictTo('administrator'));
 
-// Every route below first checks that the user is logged in (protect),
-// then checks that their role is Administrator (restrictTo).
-// router.use(protect, restrictTo("administrator"));
+// Login is required for every term route. Coordinators may read terms so
+// they can build schedule templates. Creating and editing a term stays
+// with the administrator.
+router.use(protect);
 
-router.get("/", getTerms);
+router.get("/", restrictTo("coordinator", "administrator"), getTerms);
 
-router.get("/:id", getTermById);
+router.get("/:id", restrictTo("coordinator", "administrator"), getTermById);
 
-router.post("/", createTerm); // Requirement 16
+router.post("/", restrictTo("administrator"), createTerm); // Requirement 16
 
-router.put("/:id", updateTerm); // Requirement 17
+router.put("/:id", restrictTo("administrator"), updateTerm); // Requirement 17
 
 export default router;
