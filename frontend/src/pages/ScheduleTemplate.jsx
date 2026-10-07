@@ -6,7 +6,7 @@ import {
   updateScheduleTemplate,
 } from "../services/scheduleTemplateService.js";
 
-import { getAcademicTerms } from "../services/academicTermService.js";
+import { academicTermLabel, getAcademicTerms } from "../services/academicTermService.js";
 import { getCourseOfferingsByTerm } from "../services/courseOfferingService.js";
 
 export default function ScheduleTemplate() {
@@ -441,11 +441,7 @@ export default function ScheduleTemplate() {
                   key={term._id}
                   value={term._id}
                 >
-                  {term.name ||
-                    term.termName ||
-                    `${term.academicYear || ""} ${
-                      term.term || ""
-                    }`}
+                  {academicTermLabel(term)}
                 </option>
               ))}
             </select>
