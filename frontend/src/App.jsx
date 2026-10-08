@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
+
 import {
   BrowserRouter,
   Routes,
   Route,
 } from "react-router-dom";
 
-import Sidebar from "./components/Sidebar";
+// Existing pages
+import Advising from "./pages/Advising.jsx";
 import Schedule from "./pages/Schedule";
 import RegisteredCourses from "./pages/RegisteredCourses";
 import Wallet from "./pages/Wallet";
@@ -15,12 +17,41 @@ import AssignStandardGroup from "./pages/AssignStandardGroup";
 import StudentDirectory from "./pages/StudentDirectory.jsx";
 import StudentDetails from "./pages/StudentDetails.jsx";
 
+// Student / account pages
+import MySchedulingPreferences from "./pages/MySchedulingPreferences.jsx";
+import StudentPreferences from "./pages/StudentPreferences.jsx";
+import Login from "./pages/Login.jsx";
+import Profile from "./pages/Profile.jsx";
+import ForgotPassword from "./pages/ForgotPassword.jsx";
+
+// Authentication
+import ProtectedRoute from "./components/ProtectedRoute.jsx";
+import { AuthProvider } from "./context/AuthContext.jsx";
+
+// Course / academic pages
+import CourseOfferings from "./pages/CourseOfferings.jsx";
+import Courses from "./pages/Courses.jsx";
+import Terms from "./pages/AcademicTerms.jsx";
+import Notifications from "./pages/Notifications.jsx";
+import StudentPreferencesList from "./pages/StudentPreferencesList.jsx";
+
+// Advisor pages
+import AdvisorStudents from "./pages/AdvisorStudents";
+import StudentAdvisingDetails from "./pages/StudentAdvisingDetails";
+
+// Schedule Templates - Req 28 + Req 29
+import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
+import Sidebar, { SidebarRail } from "./components/Sidebar";
+
 function Placeholder({ title }) {
   return (
     <div>
       <div className="page-heading">
         <div>
-          <p className="eyebrow">NORTHGATE UNIVERSITY</p>
+          <p className="eyebrow">
+            GERMAN UNIVERSITY IN CAIRO
+          </p>
+
           <h1>{title}</h1>
         </div>
       </div>
@@ -33,6 +64,7 @@ function Placeholder({ title }) {
   );
 }
 
+
 function App() {
   const [theme, setTheme] = useState(
     () => localStorage.getItem("theme") || "light"
@@ -43,62 +75,302 @@ function App() {
     localStorage.setItem("theme", theme);
   }, [theme]);
 
+
   function toggleTheme() {
     setTheme((current) =>
       current === "light" ? "dark" : "light"
     );
   }
 
+  // The sidebar can be closed to a slim rail; the choice survives reloads
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => localStorage.getItem("sidebarOpen") !== "false"
+  );
+
+  useEffect(() => {
+    localStorage.setItem("sidebarOpen", String(sidebarOpen));
+  }, [sidebarOpen]);
+
+
   return (
-    <BrowserRouter>
-      <div className="app-layout">
-        <Sidebar theme={theme} toggleTheme={toggleTheme} />
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
 
-        <main className="main-content">
-          <Routes>
-            <Route path="/" element={<Schedule />} />
+          {/* =========================
+              PUBLIC PAGES
+          ========================== */}
 
-            <Route
-              path="/students/:studentId/schedule"
-              element={<Schedule />}
-            />
+          <Route
+            path="/login"
+            element={<Login />}
+          />
 
-            <Route
-              path="/courses/:courseId"
-              element={<CourseSlotDetails />}
-            />
+          <Route
+            path="/forgot-password"
+            element={<ForgotPassword />}
+          />
 
-            <Route path="/courses" element={<RegisteredCourses />} />
 
-            <Route path="/wallet" element={<Wallet />} />
+          {/* =========================
+              PROTECTED APPLICATION
+          ========================== */}
 
-            <Route path="/swap-groups" element={<EligibleSwapGroups />} />
+          <Route
+            path="/*"
+            element={
+              <ProtectedRoute>
+                <div
+                  className={`app-layout${sidebarOpen ? "" : " sidebar-collapsed"}`}
+                >
 
-            <Route path="/assign-group" element={<AssignStandardGroup />} />
+                  {sidebarOpen ? (
+                    <Sidebar
+                      theme={theme}
+                      toggleTheme={toggleTheme}
+                      onClose={() => setSidebarOpen(false)}
+                    />
+                  ) : (
+                    <SidebarRail onOpen={() => setSidebarOpen(true)} />
+                  )}
 
-            <Route
-              path="/offerings"
-              element={<Placeholder title="Course Offerings" />}
-            />
+                  <main className="main-content">
 
-            <Route
-              path="/plan"
-              element={<Placeholder title="Graduation Plan" />}
-            />
+                    <Routes>
 
-            <Route
-              path="/requests"
-              element={<Placeholder title="Requests" />}
-            />
-            <Route path="/students" element={<StudentDirectory />} />
-<Route
-  path="/students/:studentId"
-  element={<StudentDetails />}
-/>
-          </Routes>
-        </main>
-      </div>
-    </BrowserRouter>
+                      {/* =========================
+                          MAIN SCHEDULE
+                      ========================== */}
+
+                      <Route
+                        path="/"
+                        element={<Schedule />}
+                      />
+
+                      <Route
+                        path="/students/:studentId/schedule"
+                        element={<Schedule />}
+                      />
+
+
+                      {/* =========================
+                          COURSES
+                      ========================== */}
+
+                      <Route
+                        path="/courses/:courseId"
+                        element={<CourseSlotDetails />}
+                      />
+
+                      <Route
+                        path="/courses"
+                        element={<RegisteredCourses />}
+                      />
+
+
+                      {/* =========================
+                          ADVISING / WALLET
+                      ========================== */}
+
+                      <Route
+                        path="/advising"
+                        element={<Advising />}
+                      />
+
+                      <Route
+                        path="/wallet"
+                        element={<Wallet />}
+                      />
+
+                      <Route
+                        path="/profile"
+                        element={<Profile />}
+                      />
+
+
+                      {/* =========================
+                          STUDENT SWAP / GROUP
+                      ========================== */}
+
+                      <Route
+                        path="/swap-groups"
+                        element={<EligibleSwapGroups />}
+                      />
+
+                      <Route
+                        path="/assign-group"
+                        element={<AssignStandardGroup />}
+                      />
+
+
+                      {/* =========================
+                          STUDENT PREFERENCES
+                      ========================== */}
+
+                      <Route
+                        path="/preferences"
+                        element={<MySchedulingPreferences />}
+                      />
+
+                      <Route
+                        path="/students/:studentId/preferences"
+                        element={<StudentPreferences />}
+                      />
+
+                      <Route
+                        path="/student-preferences"
+                        element={<StudentPreferencesList />}
+                      />
+
+
+                      {/* =========================
+                          COURSE OFFERINGS
+                          Member 5
+                      ========================== */}
+
+                      <Route
+                        path="/offerings"
+                        element={<CourseOfferings />}
+                      />
+
+
+                      {/* =========================
+                          SCHEDULE TEMPLATES
+                          Req 28 + Req 29
+                      ========================== */}
+
+                      <Route
+                        path="/schedule-templates"
+                        element={<ScheduleTemplate />}
+                      />
+
+
+                      {/* =========================
+                          COURSE CATALOGUE
+                      ========================== */}
+
+                      <Route
+                        path="/course-catalogue"
+                        element={<Courses />}
+                      />
+
+
+                      {/* =========================
+                          ACADEMIC TERMS
+                      ========================== */}
+
+                      <Route
+                        path="/terms"
+                        element={<Terms />}
+                      />
+
+
+                      {/* =========================
+                          NOTIFICATIONS
+                      ========================== */}
+
+                      <Route
+                        path="/notifications"
+                        element={<Notifications />}
+                      />
+
+
+                      {/* =========================
+                          STUDENT DIRECTORY
+                      ========================== */}
+
+                      <Route
+                        path="/students"
+                        element={<StudentDirectory />}
+                      />
+
+                      <Route
+                        path="/students/:studentId"
+                        element={<StudentDetails />}
+                      />
+
+
+                      {/* =========================
+                          ADVISOR
+                      ========================== */}
+
+                      <Route
+                        path="/advisor/students"
+                        element={<AdvisorStudents />}
+                      />
+
+                      <Route
+                        path="/students/:studentId/advising"
+                        element={
+                          <StudentAdvisingDetails mode="advisor" />
+                        }
+                      />
+
+                      <Route
+                        path="/coordinator/students/:studentId/academic"
+                        element={
+                          <StudentAdvisingDetails mode="coordinator" />
+                        }
+                      />
+
+
+                      {/* =========================
+                          CURRENT STUDENT HISTORY
+                      ========================== */}
+
+                      <Route
+                        path="/my/academic-history"
+                        element={
+                          <StudentAdvisingDetails
+                            key="my-history"
+                            mode="self"
+                            initialTab="history"
+                          />
+                        }
+                      />
+
+                      <Route
+                        path="/my/transcript"
+                        element={
+                          <StudentAdvisingDetails
+                            key="my-transcript"
+                            mode="self"
+                            initialTab="transcript"
+                          />
+                        }
+                      />
+
+
+                      {/* =========================
+                          OTHER PAGES
+                      ========================== */}
+
+                      <Route
+                        path="/plan"
+                        element={
+                          <Placeholder title="Graduation Plan" />
+                        }
+                      />
+
+                      <Route
+                        path="/requests"
+                        element={
+                          <Placeholder title="Requests" />
+                        }
+                      />
+
+                    </Routes>
+
+                  </main>
+
+                </div>
+              </ProtectedRoute>
+            }
+          />
+
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 

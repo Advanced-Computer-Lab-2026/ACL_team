@@ -26,76 +26,71 @@ function StudentDirectory() {
 
   const [advisors, setAdvisors] = useState([]);
 
-  async function loadStudents() {
-    try {
-      setLoading(true);
-      setError("");
+  async function loadStudents(filtersToUse = filters) {
+  try {
+    setLoading(true);
+    setError("");
 
-      const data = await getStudents(filters);
+    const data = await getStudents(filtersToUse);
 
-      setStudents(data.students || []);
-      setTotal(data.total || 0);
+    setStudents(data.students || []);
+    setTotal(data.total || 0);
 
-      const uniqueAdvisors = (data.students || [])
-        .filter((student) => student.assignedAdvisor)
-        .map((student) => student.assignedAdvisor)
-        .filter(
-          (advisor, index, array) =>
-            array.findIndex((item) => item.id === advisor.id) === index
-        );
+    const uniqueAdvisors = (data.students || [])
+      .filter((student) => student.assignedAdvisor)
+      .map((student) => student.assignedAdvisor)
+      .filter(
+        (advisor, index, array) =>
+          array.findIndex((item) => item.id === advisor.id) === index
+      );
 
-      setAdvisors(uniqueAdvisors);
-    } catch (err) {
-      setError(err.message || "Failed to load students.");
-    } finally {
-      setLoading(false);
-    }
+    setAdvisors(uniqueAdvisors);
+  } catch (err) {
+    setError(err.message || "Failed to load students.");
+  } finally {
+    setLoading(false);
   }
+}
 
   useEffect(() => {
     loadStudents();
   }, []);
 
-  function handleFilterChange(event) {
-    const { name, value } = event.target;
+  async function handleFilterChange(event) {
+  const { name, value } = event.target;
 
-    setFilters((current) => ({
-      ...current,
-      [name]: value,
-    }));
-  }
+  const updatedFilters = {
+    ...filters,
+    [name]: value,
+  };
+
+  setFilters(updatedFilters);
+
+  await loadStudents(updatedFilters);
+}
 
   function handleSearch(event) {
     event.preventDefault();
     loadStudents();
   }
 
-  function clearFilters() {
-    const emptyFilters = {
-      q: "",
-      studentType: "",
-      advisorId: "",
-      major: "",
-      currentSemester: "",
-      academicStanding: "",
-      workflowStatus: "",
-      blockingStep: "",
-      accountStatus: "",
-    };
+  async function clearFilters() {
+  const emptyFilters = {
+    q: "",
+    studentType: "",
+    advisorId: "",
+    major: "",
+    currentSemester: "",
+    academicStanding: "",
+    workflowStatus: "",
+    blockingStep: "",
+    accountStatus: "",
+  };
 
-    setFilters(emptyFilters);
+  setFilters(emptyFilters);
 
-    setTimeout(() => {
-      getStudents(emptyFilters)
-        .then((data) => {
-          setStudents(data.students || []);
-          setTotal(data.total || 0);
-        })
-        .catch((err) => {
-          setError(err.message || "Failed to load students.");
-        });
-    }, 0);
-  }
+  await loadStudents(emptyFilters);
+}
 
   function getStatusClass(status) {
     if (!status) {
@@ -180,19 +175,17 @@ function StudentDirectory() {
             value={filters.major}
             onChange={handleFilterChange}
           >
-            <option value="">All Majors</option>
-            <option value="Computer Science">
-              Computer Science
-            </option>
-            <option value="Computer Engineering">
-              Computer Engineering
-            </option>
-            <option value="Electronics Engineering">
-              Electronics Engineering
-            </option>
-            <option value="Communications Engineering">
-              Communications Engineering
-            </option>
+            
+          <option value="">All Majors</option>
+
+<option value="CS">
+  Computer Science
+</option>
+
+<option value="DMET">
+  DMET
+</option>
+           
           </select>
 
           <select
@@ -214,10 +207,14 @@ function StudentDirectory() {
             value={filters.academicStanding}
             onChange={handleFilterChange}
           >
-            <option value="">All Academic Standing</option>
-            <option value="Good">Good</option>
-            <option value="Probation">Probation</option>
-            <option value="Dismissed">Dismissed</option>
+          <option value="">All Academic Standing</option>
+<option value="Good Academic Standing">
+  Good Academic Standing
+</option>
+<option value="Probation">
+  Probation
+</option>
+            
           </select>
 
           <select
@@ -225,12 +222,67 @@ function StudentDirectory() {
             value={filters.workflowStatus}
             onChange={handleFilterChange}
           >
-            <option value="">All Workflow Statuses</option>
-            <option value="Not Started">Not Started</option>
-            <option value="Not Assigned">Not Assigned</option>
-            <option value="In Progress">In Progress</option>
-            <option value="Completed">Completed</option>
-            <option value="Blocked">Blocked</option>
+       <option value="">All Workflow Statuses</option>
+
+<option value="Schedule Assigned">
+  Schedule Assigned
+</option>
+
+<option value="Swap Request Open">
+  Swap Request Open
+</option>
+
+<option value="Swap Completed">
+  Swap Completed
+</option>
+
+<option value="Swap Withdrawn">
+  Swap Withdrawn
+</option>
+
+<option value="Swap Expired">
+  Swap Expired
+</option>
+
+<option value="Not Started">
+  Not Started
+</option>
+
+<option value="Draft">
+  Draft
+</option>
+
+<option value="Ready for Student Review">
+  Ready for Student Review
+</option>
+
+<option value="Change Request Pending">
+  Change Request Pending
+</option>
+
+<option value="Pending Approval">
+  Pending Approval
+</option>
+
+<option value="Awaiting Payment Choice">
+  Awaiting Payment Choice
+</option>
+
+<option value="Deferred to Next Installment">
+  Deferred to Next Installment
+</option>
+
+<option value="Ready to Process">
+  Ready to Process
+</option>
+
+<option value="Processed">
+  Processed
+</option>
+
+<option value="Reopened">
+  Reopened
+</option>
           </select>
 
           <select

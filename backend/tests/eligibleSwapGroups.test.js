@@ -192,6 +192,64 @@ describe("GET /api/me/eligible-swap-groups", { concurrency: false }, () => {
       }
     }
   });
+
+  test("an eligible destination keeps every lecture, tutorial and lab", async () => {
+    let created;
+
+    try {
+      created = await createCompleteDestination(fixtures.term);
+
+      const { status, body } = await getEligible(created.student.email);
+
+      assert.equal(status, 200);
+      assert.equal(body.term.label, `${fixtures.term.season} ${fixtures.term.academicYear}`);
+      assert.equal(body.currentGroup.templateId, String(created.currentTemplate._id));
+      assert.deepEqual(body.courseCodes, ["CSEN 901", "CSEN 902"]);
+
+      assert.equal(body.groups.length, 1);
+      const destination = body.groups[0];
+      assert.equal(destination.templateId, String(created.destinationTemplate._id));
+      assert.notEqual(destination.templateId, body.currentGroup.templateId);
+      assert.equal(destination.groupNumber, created.destinationTemplate.groupNumber);
+
+      const meetingIds = destination.meetings.map((meeting) => meeting.id).sort();
+      const expectedIds = created.destinationSlots.map((slot) => String(slot._id)).sort();
+      assert.deepEqual(meetingIds, expectedIds);
+      assert.equal(destination.meetings.length, created.destinationSlots.length);
+
+      for (const type of ["Lecture", "Tutorial", "Lab"]) {
+        const stored = created.destinationSlots.filter((slot) => slot.type === type);
+        const returned = destination.meetings.filter((meeting) => meeting.type === type);
+
+        assert.ok(stored.length >= 2);
+        assert.equal(returned.length, stored.length);
+        assert.deepEqual(
+          returned.map((meeting) => meeting.id).sort(),
+          stored.map((slot) => String(slot._id)).sort()
+        );
+      }
+
+      const storedGraphicsTutorials = created.destinationSlots.filter(
+        (slot) => slot.type === "Tutorial" && String(slot.course) === String(created.graphics._id)
+      );
+      const returnedGraphicsTutorials = destination.meetings.filter(
+        (meeting) => meeting.type === "Tutorial" && meeting.courseCode === "CSEN 901"
+      );
+
+      assert.equal(storedGraphicsTutorials.length, 2);
+      assert.equal(new Set(storedGraphicsTutorials.map((slot) => slot.groupNumber)).size, 2);
+      assert.deepEqual(
+        returnedGraphicsTutorials.map((meeting) => meeting.groupNumber).sort((left, right) => left - right),
+        storedGraphicsTutorials.map((slot) => slot.groupNumber).sort((left, right) => left - right)
+      );
+      assert.equal(
+        new Set(destination.meetings.filter((meeting) => meeting.type === "Tutorial").map((meeting) => meeting.courseCode)).size,
+        2
+      );
+    } finally {
+      await created?.remove();
+    }
+  });
 });
 
 async function snapshot() {
@@ -496,4 +554,134 @@ async function createFixtures(now = new Date()) {
       full: fullSlots[0],
     },
   };
+}
+
+// A destination whose week has several meetings of each type, including two
+// tutorials of one course. Those two use different group numbers because a
+// slot is unique per offering, type and group number. The course-code set is
+// still exactly the student's two subjects. Courses are separate from the
+// shared fixtures so this template cannot become eligible for Hana or Mona.
+async function createCompleteDestination(term) {
+  const created = {
+    courses: [],
+    offerings: [],
+    slots: [],
+    templates: [],
+    schedules: [],
+    users: [],
+  };
+
+  async function remove() {
+    await StudentSchedule.deleteMany({ _id: { $in: created.schedules } });
+    await ScheduleTemplate.deleteMany({ _id: { $in: created.templates } });
+    await Slot.deleteMany({ _id: { $in: created.slots } });
+    await CourseOffering.deleteMany({ _id: { $in: created.offerings } });
+    await Course.deleteMany({ _id: { $in: created.courses } });
+    await User.deleteMany({ _id: { $in: created.users } });
+  }
+
+  try {
+    const [graphics, compilers] = await Course.create([
+      { code: "CSEN 901", name: "Computer Graphics II", creditHours: 6 },
+      { code: "CSEN 902", name: "Compiler Design", creditHours: 6 },
+    ]);
+    created.courses.push(graphics._id, compilers._id);
+
+    const [graphicsOffering, compilersOffering] = await CourseOffering.create([
+      { course: graphics._id, term: term._id, published: true },
+      { course: compilers._id, term: term._id, published: true },
+    ]);
+    created.offerings.push(graphicsOffering._id, compilersOffering._id);
+
+    const offeringByCode = {
+      "CSEN 901": graphicsOffering,
+      "CSEN 902": compilersOffering,
+    };
+    const courseByCode = {
+      "CSEN 901": graphics,
+      "CSEN 902": compilers,
+    };
+
+    const destinationSlots = await Slot.create(
+      [
+        { code: "CSEN 901", type: "Lecture", groupNumber: 2, day: "Saturday", startTime: "08:15", endTime: "10:15", room: "H12" },
+        { code: "CSEN 902", type: "Lecture", groupNumber: 2, day: "Tuesday", startTime: "08:15", endTime: "10:15", room: "H12" },
+        { code: "CSEN 901", type: "Tutorial", groupNumber: 2, day: "Saturday", startTime: "10:30", endTime: "12:30", room: "C3.201" },
+        { code: "CSEN 901", type: "Tutorial", groupNumber: 4, day: "Sunday", startTime: "10:30", endTime: "12:30", room: "C3.202" },
+        { code: "CSEN 902", type: "Tutorial", groupNumber: 2, day: "Tuesday", startTime: "10:30", endTime: "12:30", room: "C3.201" },
+        { code: "CSEN 901", type: "Lab", groupNumber: 2, day: "Saturday", startTime: "13:00", endTime: "15:00", room: "C7.211" },
+        { code: "CSEN 901", type: "Lab", groupNumber: 3, day: "Monday", startTime: "13:00", endTime: "15:00", room: "C7.212" },
+        { code: "CSEN 902", type: "Lab", groupNumber: 2, day: "Wednesday", startTime: "13:00", endTime: "15:00", room: "C7.211" },
+      ].map((spec) => ({
+        offering: offeringByCode[spec.code]._id,
+        course: courseByCode[spec.code]._id,
+        term: term._id,
+        type: spec.type,
+        groupNumber: spec.groupNumber,
+        day: spec.day,
+        startTime: spec.startTime,
+        endTime: spec.endTime,
+        room: spec.room,
+        maxCapacity: 25,
+      }))
+    );
+    created.slots.push(...destinationSlots.map((slot) => slot._id));
+
+    // The student's own template only exists so the destination is "another"
+    // published group. Requirement 34 reads its id, not its slots.
+    const [currentTemplate, destinationTemplate] = await ScheduleTemplate.create([
+      {
+        term: term._id,
+        major: "CS",
+        semester: 5,
+        groupNumber: 11,
+        slots: [],
+        published: true,
+      },
+      {
+        term: term._id,
+        major: "CS",
+        semester: 5,
+        groupNumber: 12,
+        slots: destinationSlots.map((slot) => slot._id),
+        published: true,
+      },
+    ]);
+    created.templates.push(currentTemplate._id, destinationTemplate._id);
+
+    const student = await User.create({
+      fullName: "Nour Adel",
+      email: "6419034@student.guc.edu.eg",
+      password: "not-used-in-tests",
+      role: "student",
+      studentType: "normal",
+      studentId: "64-19034",
+      major: "CS",
+      currentSemester: 5,
+      active: true,
+    });
+    created.users.push(student._id);
+
+    const schedule = await StudentSchedule.create({
+      student: student._id,
+      term: term._id,
+      studentType: "normal",
+      template: currentTemplate._id,
+      courses: [graphics._id, compilers._id],
+      status: "Schedule Assigned",
+    });
+    created.schedules.push(schedule._id);
+
+    return {
+      student,
+      graphics,
+      currentTemplate,
+      destinationTemplate,
+      destinationSlots,
+      remove,
+    };
+  } catch (error) {
+    await remove();
+    throw error;
+  }
 }

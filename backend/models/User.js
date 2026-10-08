@@ -21,6 +21,8 @@ const userSchema = new mongoose.Schema(
     // Password reset: the one-time password is stored hashed, like the password
     passwordResetOtp: { type: String },
     passwordResetOtpExpires: { type: Date },
+    // Wrong codes entered for the current one-time password
+    passwordResetAttempts: { type: Number, default: 0 },
 
     // Advisor-only: whether the Coordinator has added them to the advising
     // system. Removing sets this to false instead of deleting the account.
@@ -36,10 +38,7 @@ const userSchema = new mongoose.Schema(
     studyGroup: { type: String },
     // GUC scale: 0.7 is the best grade, 5.0 is a fail; 3.70 or above means probation
     gpa: { type: Number, min: 0.7, max: 5 },
-    academicStanding: {
-      type: String,
-      enum: ["Good Academic Standing", "Probation"],
-    },
+    
     enrollmentStatus: { type: String, enum: ["active", "inactive"] },
 
     // Advising-student-only fields
@@ -52,6 +51,10 @@ const userSchema = new mongoose.Schema(
         "undeclaredMajor",
         "transfer",
       ],
+    },
+    academicStanding: {
+      type: String,
+      enum: ["Good Academic Standing", "Probation"],
     },
     assignedAdvisor: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     // Every assignment and reassignment is kept; the current one has no unassignedAt
@@ -70,6 +73,7 @@ const userSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
 
 const User = mongoose.model("User", userSchema);
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useAuth } from "../context/useAuth.js";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import {
   getStudentDetails,
@@ -7,6 +8,7 @@ import {
 } from "../services/studentManagementService.js";
 
 function StudentDetails() {
+  const { user } = useAuth();
   const { studentId } = useParams();
   const navigate = useNavigate();
 
@@ -16,7 +18,6 @@ function StudentDetails() {
 
   // Temporary development role.
   // We will connect this to the real logged-in user later.
-  const [currentUserRole] = useState("administrator");
 
   async function loadStudent() {
     try {
@@ -113,7 +114,20 @@ function StudentDetails() {
         </button>
 
         <div className="student-details-actions">
-          {currentUserRole === "administrator" && (
+          {student.studentType === "advising" && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() =>
+                navigate(`/coordinator/students/${student.id}/academic`, {
+                  state: { backTo: `/students/${studentId}` },
+                })
+              }
+            >
+              Academic History & Transcript
+            </button>
+          )}
+          {user?.role === "administrator" && (
             <button
               type="button"
               onClick={handleAccountStatusChange}
@@ -128,6 +142,12 @@ function StudentDetails() {
                 : "Activate Account"}
             </button>
           )}
+          {["advisor", "coordinator"].includes(user?.role) &&
+  student.studentType === "advising" && (
+    <Link to={`/students/${student.id}/preferences`} className="secondary-button">
+      View scheduling preferences
+    </Link>
+  )}
         </div>
       </div>
 
@@ -214,12 +234,14 @@ function StudentDetails() {
             </strong>
           </div>
 
-          <div className="details-row">
-            <span>Academic Standing</span>
-            <strong>
-              {student.academicStanding || "—"}
-            </strong>
-          </div>
+          {student.studentType === "advising" && (
+  <div className="details-row">
+    <span>Academic Standing</span>
+    <strong>
+      {student.academicStanding || "—"}
+    </strong>
+  </div>
+)}
 
           <div className="details-row">
             <span>Enrollment Status</span>

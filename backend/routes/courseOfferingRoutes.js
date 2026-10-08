@@ -1,17 +1,50 @@
 import express from "express";
-
+ 
+import { protect, restrictTo } from "../middleware/auth.js";
+ 
 import {
   createCourseOffering,
   getCourseOfferingsByTerm,
   getCourseOfferingById,
+  getCourseOfferingsByAcademicTerm,
+  listInstructors,
+  updateCourseOffering,
+  addCourseOfferingSlot,
+  updateCourseOfferingSlot,
+  deleteCourseOfferingSlot,
+  deleteCourseOffering,
+  updateCourseOfferingPublication,
+  updateTermPublication,
 } from "../controllers/courseOfferingController.js";
-
+ 
 const router = express.Router();
-
-router.post("/", createCourseOffering);
-
+ 
+router.use(protect);
+ 
+/* Instructor picker data (must stay above GET /:id) */
+router.get("/instructors", restrictTo("administrator"), listInstructors);
+ 
+/*
+ * READ: any logged-in user (coordinators need published offerings).
+ * The controller only returns published offerings to non-administrators.
+ */
 router.get("/", getCourseOfferingsByTerm);
-
 router.get("/:id", getCourseOfferingById);
-
+ 
+/* WRITE: administrators only */
+router.use(restrictTo("administrator"));
+ 
+router.post("/by-term", getCourseOfferingsByAcademicTerm);
+router.post("/", createCourseOffering);
+ 
+router.patch("/term/:termId/publication", updateTermPublication);
+ 
+router.patch("/:id", updateCourseOffering);
+router.patch("/:id/publication", updateCourseOfferingPublication);
+router.delete("/:id", deleteCourseOffering);
+ 
+router.post("/:id/slots", addCourseOfferingSlot);
+router.patch("/:offeringId/slots/:slotId", updateCourseOfferingSlot);
+router.delete("/:offeringId/slots/:slotId", deleteCourseOfferingSlot);
+ 
 export default router;

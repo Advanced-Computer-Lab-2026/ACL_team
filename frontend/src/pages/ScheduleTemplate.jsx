@@ -1,0 +1,1239 @@
+import { useEffect, useMemo, useState } from "react";
+
+import {
+  getScheduleTemplates,
+  createScheduleTemplate,
+  updateScheduleTemplate,
+} from "../services/scheduleTemplateService.js";
+
+import { academicTermLabel, getAcademicTerms } from "../services/academicTermService.js";
+import { getCourseOfferingsByTerm } from "../services/courseOfferingService.js";
+
+export default function ScheduleTemplate() {
+  const [terms, setTerms] = useState([]);
+  const [offerings, setOfferings] = useState([]);
+  const [templates, setTemplates] = useState([]);
+
+  const [loading, setLoading] = useState(false);
+  const [loadingOfferings, setLoadingOfferings] = useState(false);
+
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const [selectedTerm, setSelectedTerm] = useState("");
+  const [selectedMajor, setSelectedMajor] = useState("");
+  const [selectedSemester, setSelectedSemester] = useState("");
+  const [selectedGroup, setSelectedGroup] = useState("");
+
+  const [selectedSlots, setSelectedSlots] = useState([]);
+
+  const [editingTemplate, setEditingTemplate] = useState(null);
+  const [published, setPublished] = useState(false);
+
+  // =====================================================
+  // Load academic terms
+  // =====================================================
+
+  useEffect(() => {
+    loadTerms();
+    loadTemplates();
+  }, []);
+
+  async function loadTerms() {
+    try {
+      const data = await getAcademicTerms();
+
+      setTerms(Array.isArray(data) ? data : data.terms || []);
+    } catch (err) {
+      console.error(err);
+      setError(
+        err.response?.data?.message ||
+          "Failed to load academic terms"
+      );
+    }
+  }
+
+  // =====================================================
+  // Load existing templates
+  // =====================================================
+
+  async function loadTemplates() {
+    try {
+      const data = await getScheduleTemplates();
+
+      setTemplates(data.templates || []);
+    } catch (err) {
+      console.error(err);
+
+      setError(
+        err.response?.data?.message ||
+          "Failed to load schedule templates"
+      );
+    }
+  }
+
+  // =====================================================
+  // Load course offerings when term changes
+  // =====================================================
+
+  useEffect(() => {
+    if (!selectedTerm) {
+      setOfferings([]);
+      return;
+    }
+
+    loadOfferings(selectedTerm);
+  }, [selectedTerm]);
+
+  async function loadOfferings(termId) {
+    try {
+      setLoadingOfferings(true);
+      setError("");
+
+      const data = await getCourseOfferingsByTerm(termId);
+
+      const list = Array.isArray(data)
+        ? data
+        : data.offerings || data.courseOfferings || [];
+
+      // Only published offerings can be used
+      setOfferings(
+        list.filter((offering) => offering.published === true)
+      );
+    } catch (err) {
+      console.error(err);
+
+      setError(
+        err.response?.data?.message ||
+          "Failed to load course offerings"
+      );
+
+      setOfferings([]);
+    } finally {
+      setLoadingOfferings(false);
+    }
+  }
+
+  // =====================================================
+  // Get slots from eligible offerings
+  // =====================================================
+
+  const availableSlots = useMemo(() => {
+    if (!selectedMajor || !selectedSemester) {
+      return [];
+    }
+
+    const semester = Number(selectedSemester);
+
+    const eligibleOfferings = offerings.filter((offering) =>
+      offering.eligibleGroups?.some(
+        (group) =>
+          group.major === selectedMajor &&
+          Number(group.semester) === semester
+      )
+    );
+
+    const slots = [];
+
+    eligibleOfferings.forEach((offering) => {
+      if (!offering.slots) {
+        return;
+      }
+
+      offering.slots.forEach((slot) => {
+        slots.push({
+          ...slot,
+          offeringData: offering,
+        });
+      });
+    });
+
+    return slots;
+  }, [
+    offerings,
+    selectedMajor,
+    selectedSemester,
+  ]);
+
+  // =====================================================
+  // Select / unselect slot
+  // =====================================================
+
+  function toggleSlot(slotId) {
+    setSelectedSlots((current) => {
+      if (current.includes(slotId)) {
+        return current.filter((id) => id !== slotId);
+      }
+
+      return [...current, slotId];
+    });
+  }
+
+  // =====================================================
+  // Reset form
+  // =====================================================
+
+  function resetForm() {
+    setSelectedTerm("");
+    setSelectedMajor("");
+    setSelectedSemester("");
+    setSelectedGroup("");
+    setSelectedSlots([]);
+    setPublished(false);
+    setEditingTemplate(null);
+  }
+
+  // =====================================================
+  // Create template
+  // =====================================================
+
+  async function handleCreate() {
+    try {
+      setError("");
+      setSuccess("");
+
+      if (!selectedTerm) {
+        setError("Please select an academic term.");
+        return;
+      }
+
+      if (!selectedMajor) {
+        setError("Please select a major.");
+        return;
+      }
+
+      if (!selectedSemester) {
+        setError("Please select a semester.");
+        return;
+      }
+
+      if (!selectedGroup) {
+        setError("Please select a study group.");
+        return;
+      }
+
+      if (selectedSlots.length === 0) {
+        setError("Please select at least one slot.");
+        return;
+      }
+
+      setLoading(true);
+
+      await createScheduleTemplate({
+        term: selectedTerm,
+        major: selectedMajor,
+        semester: Number(selectedSemester),
+        groupNumber: Number(selectedGroup),
+        slots: selectedSlots,
+        published,
+      });
+
+      setSuccess(
+        "Standard schedule template created successfully."
+      );
+
+      resetForm();
+
+      await loadTemplates();
+    } catch (err) {
+      console.error(err);
+
+      setError(
+        err.response?.data?.message ||
+          "Failed to create schedule template"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // =====================================================
+  // Start editing
+  // =====================================================
+
+  function startEditing(template) {
+    setEditingTemplate(template);
+
+    setSelectedTerm(
+      template.term?._id || template.term || ""
+    );
+
+    setSelectedMajor(template.major);
+    setSelectedSemester(String(template.semester));
+    setSelectedGroup(String(template.groupNumber));
+
+    setSelectedSlots(
+      (template.slots || []).map((slot) => slot._id)
+    );
+
+    setPublished(Boolean(template.published));
+
+    setError("");
+    setSuccess("");
+
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
+  }
+
+  // =====================================================
+  // Update template
+  // =====================================================
+
+  async function handleUpdate() {
+    try {
+      setError("");
+      setSuccess("");
+
+      if (!editingTemplate) {
+        return;
+      }
+
+      if (selectedSlots.length === 0) {
+        setError("Please select at least one slot.");
+        return;
+      }
+
+      setLoading(true);
+
+      await updateScheduleTemplate({
+        term: selectedTerm,
+        major: selectedMajor,
+        semester: Number(selectedSemester),
+        groupNumber: Number(selectedGroup),
+        slots: selectedSlots,
+        published,
+      });
+
+      setSuccess(
+        "Standard schedule template updated successfully."
+      );
+
+      resetForm();
+
+      await loadTemplates();
+    } catch (err) {
+      console.error(err);
+
+      setError(
+        err.response?.data?.message ||
+          "Failed to update schedule template"
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // =====================================================
+  // Group slots by course
+  // =====================================================
+
+  const groupedSlots = availableSlots.reduce(
+    (groups, slot) => {
+      const courseId =
+        slot.course?._id ||
+        slot.course ||
+        "unknown";
+
+      if (!groups[courseId]) {
+        groups[courseId] = [];
+      }
+
+      groups[courseId].push(slot);
+
+      return groups;
+    },
+    {}
+  );
+
+  return (
+    <div className="schedule-template-page">
+
+      {/* =================================================
+          HEADER
+      ================================================= */}
+
+      <div className="schedule-template-header">
+        <div>
+          <h1>Schedule Templates</h1>
+
+          <p>
+            Create and update standard schedules for
+            normal students by major, semester and
+            study group.
+          </p>
+        </div>
+      </div>
+
+      {/* =================================================
+          MESSAGES
+      ================================================= */}
+
+      {error && (
+        <div className="schedule-template-alert error">
+          {error}
+        </div>
+      )}
+
+      {success && (
+        <div className="schedule-template-alert success">
+          {success}
+        </div>
+      )}
+
+      {/* =================================================
+          FORM
+      ================================================= */}
+
+      <div className="schedule-template-card">
+
+        <div className="schedule-template-card-header">
+          <div>
+            <h2>
+              {editingTemplate
+                ? "Update Schedule Template"
+                : "Create Schedule Template"}
+            </h2>
+
+            <p>
+              Choose the target student group and
+              select the course groups that belong
+              to the standard timetable.
+            </p>
+          </div>
+
+          {editingTemplate && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={resetForm}
+            >
+              Cancel Edit
+            </button>
+          )}
+        </div>
+
+        {/* =================================================
+            BASIC INFORMATION
+        ================================================= */}
+
+        <div className="template-form-grid">
+
+          {/* TERM */}
+
+          <div className="template-field">
+            <label>Academic Term</label>
+
+            <select
+              value={selectedTerm}
+              onChange={(e) => {
+                setSelectedTerm(e.target.value);
+                setSelectedSlots([]);
+              }}
+            >
+              <option value="">
+                Select academic term
+              </option>
+
+              {terms.map((term) => (
+                <option
+                  key={term._id}
+                  value={term._id}
+                >
+                  {academicTermLabel(term)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* MAJOR */}
+
+          <div className="template-field">
+            <label>Major</label>
+
+            <select
+              value={selectedMajor}
+              onChange={(e) => {
+                setSelectedMajor(e.target.value);
+                setSelectedSlots([]);
+              }}
+            >
+              <option value="">
+                Select major
+              </option>
+
+              <option value="CS">
+                Computer Science (CS)
+              </option>
+
+              <option value="DMET">
+                Digital Media Engineering &
+                Technology (DMET)
+              </option>
+            </select>
+          </div>
+
+          {/* SEMESTER */}
+
+          <div className="template-field">
+            <label>Semester</label>
+
+            <select
+              value={selectedSemester}
+              onChange={(e) => {
+                setSelectedSemester(e.target.value);
+                setSelectedSlots([]);
+              }}
+            >
+              <option value="">
+                Select semester
+              </option>
+
+              {Array.from(
+                { length: 10 },
+                (_, index) => index + 1
+              ).map((semester) => (
+                <option
+                  key={semester}
+                  value={semester}
+                >
+                  Semester {semester}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* STUDY GROUP */}
+
+          <div className="template-field">
+            <label>Study Group</label>
+
+            <input
+              type="number"
+              min="1"
+              value={selectedGroup}
+              onChange={(e) =>
+                setSelectedGroup(e.target.value)
+              }
+              placeholder="e.g. 1"
+            />
+          </div>
+
+        </div>
+
+        {/* =================================================
+            PUBLISHED
+        ================================================= */}
+
+        <div className="template-publish-option">
+
+          <label className="checkbox-label">
+
+            <input
+              type="checkbox"
+              checked={published}
+              onChange={(e) =>
+                setPublished(e.target.checked)
+              }
+            />
+
+            <span>
+              Publish this standard schedule template
+            </span>
+
+          </label>
+
+          <p>
+            Published templates can be used as standard
+            schedules for the selected student group.
+          </p>
+
+        </div>
+
+        {/* =================================================
+            AVAILABLE SLOTS
+        ================================================= */}
+
+        <div className="template-slots-section">
+
+          <div className="template-section-header">
+            <div>
+              <h3>Course Groups</h3>
+
+              <p>
+                Select the lecture, tutorial and lab
+                groups that should belong to this
+                standard schedule.
+              </p>
+            </div>
+
+            <span className="slot-count">
+              {selectedSlots.length} selected
+            </span>
+          </div>
+
+          {!selectedTerm ||
+          !selectedMajor ||
+          !selectedSemester ? (
+            <div className="template-empty">
+              Select a term, major and semester to
+              see available course groups.
+            </div>
+          ) : loadingOfferings ? (
+            <div className="template-empty">
+              Loading course groups...
+            </div>
+          ) : availableSlots.length === 0 ? (
+            <div className="template-empty">
+              No published eligible course groups
+              are available for this selection.
+            </div>
+          ) : (
+            <div className="template-slot-list">
+
+              {Object.entries(groupedSlots).map(
+                ([courseId, courseSlots]) => {
+
+                  const firstSlot = courseSlots[0];
+
+                  const course =
+                    firstSlot.course || {};
+
+                  return (
+                    <div
+                      key={courseId}
+                      className="template-course"
+                    >
+
+                      <div className="template-course-header">
+                        <div>
+                          <strong>
+                            {course.code ||
+                              "Course"}
+                          </strong>
+
+                          <span>
+                            {course.name ||
+                              course.title ||
+                              ""}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="template-slot-grid">
+
+                        {courseSlots.map((slot) => {
+
+                          const selected =
+                            selectedSlots.includes(
+                              slot._id
+                            );
+
+                          return (
+                            <button
+                              type="button"
+                              key={slot._id}
+                              className={`template-slot ${
+                                selected
+                                  ? "selected"
+                                  : ""
+                              }`}
+                              onClick={() =>
+                                toggleSlot(slot._id)
+                              }
+                            >
+
+                              <div className="slot-top">
+
+                                <strong>
+                                  {slot.type}
+                                </strong>
+
+                                <span>
+                                  Group{" "}
+                                  {slot.groupNumber}
+                                </span>
+
+                              </div>
+
+                              <div className="slot-details">
+
+                                <span>
+                                  {slot.day}
+                                </span>
+
+                                <span>
+                                  {slot.startTime} –{" "}
+                                  {slot.endTime}
+                                </span>
+
+                                <span>
+                                  Room {slot.room}
+                                </span>
+
+                              </div>
+
+                              {selected && (
+                                <div className="slot-selected">
+                                  ✓ Selected
+                                </div>
+                              )}
+
+                            </button>
+                          );
+                        })}
+
+                      </div>
+
+                    </div>
+                  );
+                }
+              )}
+
+            </div>
+          )}
+
+        </div>
+
+        {/* =================================================
+            ACTIONS
+        ================================================= */}
+
+        <div className="template-actions">
+
+          <button
+            type="button"
+            className="primary-button"
+            disabled={loading}
+            onClick={
+              editingTemplate
+                ? handleUpdate
+                : handleCreate
+            }
+          >
+            {loading
+              ? "Saving..."
+              : editingTemplate
+              ? "Update Template"
+              : "Create Template"}
+          </button>
+
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={resetForm}
+          >
+            Clear
+          </button>
+
+        </div>
+
+      </div>
+
+      {/* =================================================
+          EXISTING TEMPLATES
+      ================================================= */}
+
+      <div className="schedule-template-card">
+
+        <div className="schedule-template-card-header">
+          <div>
+            <h2>Existing Templates</h2>
+
+            <p>
+              View and update existing standard
+              schedules.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={loadTemplates}
+          >
+            Refresh
+          </button>
+        </div>
+
+        {templates.length === 0 ? (
+          <div className="template-empty">
+            No schedule templates have been created yet.
+          </div>
+        ) : (
+          <div className="template-table-wrapper">
+
+            <table className="template-table">
+
+              <thead>
+                <tr>
+                  <th>Term</th>
+                  <th>Major</th>
+                  <th>Semester</th>
+                  <th>Group</th>
+                  <th>Courses / Groups</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+
+              <tbody>
+
+                {templates.map((template) => {
+
+                  const term =
+                    template.term || {};
+
+                  return (
+                    <tr key={template._id}>
+
+                      <td>
+                        {term.name ||
+                          term.termName ||
+                          `${term.academicYear || ""} ${
+                            term.term || ""
+                          }`}
+                      </td>
+
+                      <td>
+                        <span className="major-badge">
+                          {template.major}
+                        </span>
+                      </td>
+
+                      <td>
+                        Semester{" "}
+                        {template.semester}
+                      </td>
+
+                      <td>
+                        Group{" "}
+                        {template.groupNumber}
+                      </td>
+
+                      <td>
+                        {template.slots?.length || 0}{" "}
+                        groups
+                      </td>
+
+                      <td>
+                        <span
+                          className={`status-badge ${
+                            template.published
+                              ? "published"
+                              : "unpublished"
+                          }`}
+                        >
+                          {template.published
+                            ? "Published"
+                            : "Unpublished"}
+                        </span>
+                      </td>
+
+                      <td>
+                        <button
+                          type="button"
+                          className="edit-button"
+                          onClick={() =>
+                            startEditing(template)
+                          }
+                        >
+                          Edit
+                        </button>
+                      </td>
+
+                    </tr>
+                  );
+                })}
+
+              </tbody>
+
+            </table>
+
+          </div>
+        )}
+
+      </div>
+
+      {/* =================================================
+          INLINE STYLING
+      ================================================= */}
+
+      <style>{`
+
+        .schedule-template-page {
+          padding: 32px;
+          max-width: 1450px;
+          margin: 0 auto;
+        }
+
+        .schedule-template-header {
+          margin-bottom: 28px;
+        }
+
+        .schedule-template-header h1 {
+          margin: 0 0 8px;
+          font-size: 30px;
+          font-weight: 800;
+        }
+
+        .schedule-template-header p {
+          margin: 0;
+          color: var(--text-muted, #64748b);
+        }
+
+        .schedule-template-card {
+          background: var(--surface, #ffffff);
+          border: 1px solid var(--border, #e2e8f0);
+          border-radius: 18px;
+          padding: 26px;
+          margin-bottom: 24px;
+          box-shadow: 0 8px 30px rgba(15, 23, 42, 0.06);
+        }
+
+        .schedule-template-card-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 20px;
+          margin-bottom: 24px;
+        }
+
+        .schedule-template-card-header h2 {
+          margin: 0 0 6px;
+          font-size: 21px;
+          font-weight: 750;
+        }
+
+        .schedule-template-card-header p {
+          margin: 0;
+          color: var(--text-muted, #64748b);
+        }
+
+        .template-form-grid {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 18px;
+        }
+
+        .template-field {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+
+        .template-field label {
+          font-size: 13px;
+          font-weight: 700;
+        }
+
+        .template-field select,
+        .template-field input {
+          width: 100%;
+          box-sizing: border-box;
+          padding: 11px 13px;
+          border: 1px solid var(--border, #dbe3ef);
+          border-radius: 10px;
+          background: var(--input-bg, #ffffff);
+          color: var(--text, #0f172a);
+          font-size: 14px;
+          outline: none;
+        }
+
+        .template-field select:focus,
+        .template-field input:focus {
+          border-color: var(--primary, #2563eb);
+          box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        .template-publish-option {
+          margin-top: 24px;
+          padding: 16px;
+          border-radius: 12px;
+          background: var(--surface-muted, #f8fafc);
+          border: 1px solid var(--border, #e2e8f0);
+        }
+
+        .checkbox-label {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .checkbox-label input {
+          width: 17px;
+          height: 17px;
+        }
+
+        .template-publish-option p {
+          margin: 7px 0 0 27px;
+          font-size: 13px;
+          color: var(--text-muted, #64748b);
+        }
+
+        .template-slots-section {
+          margin-top: 30px;
+        }
+
+        .template-section-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 16px;
+        }
+
+        .template-section-header h3 {
+          margin: 0 0 5px;
+          font-size: 18px;
+        }
+
+        .template-section-header p {
+          margin: 0;
+          color: var(--text-muted, #64748b);
+          font-size: 13px;
+        }
+
+        .slot-count {
+          padding: 7px 12px;
+          border-radius: 999px;
+          background: var(--primary-soft, #eff6ff);
+          color: var(--primary, #2563eb);
+          font-size: 13px;
+          font-weight: 700;
+        }
+
+        .template-empty {
+          padding: 35px 20px;
+          text-align: center;
+          border: 1px dashed var(--border, #cbd5e1);
+          border-radius: 12px;
+          color: var(--text-muted, #64748b);
+          background: var(--surface-muted, #f8fafc);
+        }
+
+        .template-course {
+          border: 1px solid var(--border, #e2e8f0);
+          border-radius: 14px;
+          margin-bottom: 16px;
+          overflow: hidden;
+        }
+
+        .template-course-header {
+          padding: 14px 16px;
+          background: var(--surface-muted, #f8fafc);
+          border-bottom: 1px solid var(--border, #e2e8f0);
+        }
+
+        .template-course-header div {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+
+        .template-course-header strong {
+          font-size: 15px;
+        }
+
+        .template-course-header span {
+          color: var(--text-muted, #64748b);
+          font-size: 14px;
+        }
+
+        .template-slot-grid {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 12px;
+          padding: 14px;
+        }
+
+        .template-slot {
+          text-align: left;
+          border: 1px solid var(--border, #dbe3ef);
+          background: var(--surface, #ffffff);
+          border-radius: 12px;
+          padding: 14px;
+          cursor: pointer;
+          transition: 0.18s ease;
+        }
+
+        .template-slot:hover {
+          transform: translateY(-1px);
+          border-color: var(--primary, #2563eb);
+        }
+
+        .template-slot.selected {
+          border-color: var(--primary, #2563eb);
+          background: var(--primary-soft, #eff6ff);
+          box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1);
+        }
+
+        .slot-top {
+          display: flex;
+          justify-content: space-between;
+          gap: 10px;
+          margin-bottom: 12px;
+        }
+
+        .slot-top strong {
+          font-size: 14px;
+        }
+
+        .slot-top span {
+          font-size: 12px;
+          color: var(--text-muted, #64748b);
+        }
+
+        .slot-details {
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+          color: var(--text-muted, #64748b);
+          font-size: 12px;
+        }
+
+        .slot-selected {
+          margin-top: 10px;
+          font-size: 12px;
+          font-weight: 700;
+          color: var(--primary, #2563eb);
+        }
+
+        .template-actions {
+          display: flex;
+          gap: 12px;
+          margin-top: 26px;
+          padding-top: 20px;
+          border-top: 1px solid var(--border, #e2e8f0);
+        }
+
+        .primary-button,
+        .secondary-button,
+        .edit-button {
+          border: none;
+          border-radius: 10px;
+          padding: 10px 16px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .primary-button {
+          background: var(--primary, #2563eb);
+          color: white;
+        }
+
+        .primary-button:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+        }
+
+        .secondary-button {
+          background: var(--surface-muted, #f1f5f9);
+          color: var(--text, #0f172a);
+          border: 1px solid var(--border, #e2e8f0);
+        }
+
+        .edit-button {
+          background: var(--primary-soft, #eff6ff);
+          color: var(--primary, #2563eb);
+        }
+
+        .template-table-wrapper {
+          overflow-x: auto;
+        }
+
+        .template-table {
+          width: 100%;
+          border-collapse: collapse;
+        }
+
+        .template-table th,
+        .template-table td {
+          padding: 14px 12px;
+          text-align: left;
+          border-bottom: 1px solid var(--border, #e2e8f0);
+          font-size: 14px;
+        }
+
+        .template-table th {
+          font-size: 12px;
+          text-transform: uppercase;
+          letter-spacing: 0.04em;
+          color: var(--text-muted, #64748b);
+        }
+
+        .major-badge,
+        .status-badge {
+          display: inline-flex;
+          padding: 5px 9px;
+          border-radius: 999px;
+          font-size: 11px;
+          font-weight: 750;
+        }
+
+        .major-badge {
+          background: var(--primary-soft, #eff6ff);
+          color: var(--primary, #2563eb);
+        }
+
+        .status-badge.published {
+          background: #dcfce7;
+          color: #166534;
+        }
+
+        .status-badge.unpublished {
+          background: #f1f5f9;
+          color: #64748b;
+        }
+
+        .schedule-template-alert {
+          padding: 13px 16px;
+          border-radius: 10px;
+          margin-bottom: 18px;
+          font-size: 14px;
+          font-weight: 600;
+        }
+
+        .schedule-template-alert.error {
+          background: #fef2f2;
+          color: #b91c1c;
+          border: 1px solid #fecaca;
+        }
+
+        .schedule-template-alert.success {
+          background: #f0fdf4;
+          color: #166534;
+          border: 1px solid #bbf7d0;
+        }
+
+        @media (max-width: 1000px) {
+          .template-form-grid {
+            grid-template-columns: repeat(2, 1fr);
+          }
+
+          .template-slot-grid {
+            grid-template-columns: repeat(2, 1fr);
+          }
+        }
+
+        @media (max-width: 650px) {
+          .schedule-template-page {
+            padding: 18px;
+          }
+
+          .template-form-grid,
+          .template-slot-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .schedule-template-card-header {
+            flex-direction: column;
+          }
+        }
+
+      `}</style>
+
+    </div>
+  );
+}

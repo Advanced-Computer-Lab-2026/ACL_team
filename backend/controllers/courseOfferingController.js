@@ -1,9 +1,454 @@
+import mongoose from "mongoose";
+ 
 import Course from "../models/Course.js";
 import AcademicTerm from "../models/AcademicTerm.js";
 import CourseOffering from "../models/CourseOffering.js";
 import Slot from "../models/Slot.js";
+import StudentSchedule from "../models/StudentSchedule.js";
 
-export const createCourseOffering = async (req, res) => {
+// If your instructors live in their own model file and nothing else imports
+// it, uncomment the next line so the model is registered with Mongoose:
+// import "../models/Instructor.js";
+ 
+/* ------------------------------------------------------------------ *
+ * CONFIGURATION
+ * ------------------------------------------------------------------ */
+ 
+const OFFICIAL_TIME_SLOTS = [
+  { id: 1, startTime: "08:15", endTime: "09:45" },
+  { id: 2, startTime: "10:00", endTime: "11:30" },
+  { id: 3, startTime: "11:45", endTime: "13:15" },
+  { id: 4, startTime: "13:45", endTime: "15:15" },
+  { id: 5, startTime: "15:45", endTime: "17:15" },
+];
+ 
+const VALID_SLOT_TYPES = ["Lecture", "Tutorial", "Lab"];
+ 
+// Must match the enum in models/Slot.js (GUC week: Saturday - Thursday)
+const VALID_DAYS = [
+  "Saturday",
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+];
+ 
+const ACTIVE_SCHEDULE_STATUSES = [
+  "Schedule Assigned",
+  "Swap Request Open",
+  "Swap Completed",
+  "Processed",
+];
+ 
+// Set to false if two slots may share a room at the same time
+const ENFORCE_ROOM_CLASH = true;
+ 
+/*
+ * Where instructors are stored. The first registered model in this list
+ * is used. When it is the User model, only users whose role contains
+ * "instructor" are offered in the picker.
+ */
+const INSTRUCTOR_MODEL_NAMES = ["Instructor", "User"];
+const INSTRUCTOR_ID_FIELDS = [
+  "instructorId",
+  "universityId",
+  "staffId",
+  "employeeId",
+  "userId",
+];
+const INSTRUCTOR_NAME_FIELDS = ["name", "fullName", "displayName"];
+ 
+const HEX24 = /^[a-f0-9]{24}$/i;
+ 
+/* ------------------------------------------------------------------ *
+ * GENERAL HELPERS
+ * ------------------------------------------------------------------ */
+ 
+function isAdmin(req) {
+  return req.user?.role === "administrator";
+}
+ 
+function isOfficialTimeSlot(startTime, endTime) {
+  return OFFICIAL_TIME_SLOTS.some(
+    (s) => s.startTime === startTime && s.endTime === endTime
+  );
+}
+ 
+function sendError(res, error, label, fallback) {
+  console.error(`${label}:`, error);
+ 
+  if (error?.code === 11000) {
+    return res.status(409).json({
+      message:
+        "That record already exists (same slot type and group number in this offering, or a duplicate offering).",
+    });
+  }
+ 
+  if (error?.name === "ValidationError") {
+    return res.status(400).json({ message: error.message });
+  }
+ 
+  if (error?.name === "CastError") {
+    return res.status(400).json({ message: "Invalid ID supplied." });
+  }
+ 
+  return res.status(500).json({ message: error.message || fallback });
+}
+ 
+function courseLabel(course) {
+  return (
+    course?.code ||
+    course?.courseCode ||
+    course?.courseId ||
+    String(course?._id || course || "course")
+  );
+}
+ 
+/* ------------------------------------------------------------------ *
+ * INSTRUCTOR HELPERS (names instead of raw IDs)
+ * ------------------------------------------------------------------ */
+ 
+function instructorModel() {
+  for (const name of INSTRUCTOR_MODEL_NAMES) {
+    if (mongoose.models[name]) return mongoose.models[name];
+  }
+  return null;
+}
+ 
+function instructorIdFields(Model) {
+  // Only String fields can be matched against typed IDs like "61-12666"
+  return INSTRUCTOR_ID_FIELDS.filter(
+    (field) => Model.schema.path(field)?.instance === "String"
+  );
+}
+ 
+const rawInstructorValue = (value) =>
+  String(value?._id ?? value ?? "").trim();
+ 
+function toInstructorView(doc) {
+  const name =
+    INSTRUCTOR_NAME_FIELDS.map((f) => doc[f]).find(Boolean) ||
+    [doc.firstName, doc.lastName].filter(Boolean).join(" ") ||
+    doc.email ||
+    String(doc._id);
+ 
+  const instructorId =
+    INSTRUCTOR_ID_FIELDS.map((f) => doc[f]).find(Boolean) || "";
+ 
+  return {
+    _id: String(doc._id),
+    name,
+    instructorId: String(instructorId),
+    email: doc.email || "",
+  };
+}
+ 
+/** Map every known raw value (ObjectId or staff ID) to an instructor view. */
+async function lookupInstructors(raws) {
+  const Model = instructorModel();
+  const map = new Map();
+ 
+  if (!Model || raws.length === 0) return map;
+ 
+  const idFields = instructorIdFields(Model);
+  const hex = raws.filter((r) => HEX24.test(r));
+  const or = [];
+ 
+  if (hex.length) or.push({ _id: { $in: hex } });
+  for (const field of idFields) or.push({ [field]: { $in: raws } });
+ 
+  if (or.length === 0) return map;
+ 
+  const docs = await Model.find({ $or: or })
+    .select("-password -passwordHash")
+    .lean();
+ 
+  for (const doc of docs) {
+    const view = toInstructorView(doc);
+    map.set(view._id, view);
+ 
+    for (const field of idFields) {
+      if (doc[field] !== undefined && doc[field] !== null) {
+        map.set(String(doc[field]), view);
+      }
+    }
+  }
+ 
+  return map;
+}
+ 
+/** Turn whatever the client sent into stored instructor IDs. */
+async function resolveInstructors(input) {
+  const raws = [...new Set(input.map(rawInstructorValue).filter(Boolean))];
+ 
+  // No instructor model found: keep the values exactly as typed
+  if (!instructorModel()) return { ids: raws };
+ 
+  const map = await lookupInstructors(raws);
+  const ids = [];
+ 
+  for (const raw of raws) {
+    const view = map.get(raw);
+ 
+    if (!view) {
+      return { error: `Instructor "${raw}" was not found.` };
+    }
+ 
+    if (!ids.includes(view._id)) ids.push(view._id);
+  }
+ 
+  return { ids };
+}
+ 
+/** Replace raw instructor values with { _id, name, instructorId }. */
+async function decorateInstructors(offerings) {
+  const raws = new Set();
+ 
+  for (const offering of offerings) {
+    for (const value of offering.instructors || []) {
+      const raw = rawInstructorValue(value);
+      if (raw) raws.add(raw);
+    }
+  }
+ 
+  const map = await lookupInstructors([...raws]);
+ 
+  return offerings.map((offering) => ({
+    ...offering,
+    instructors: (offering.instructors || []).map((value) => {
+      const raw = rawInstructorValue(value);
+ 
+      return (
+        map.get(raw) || { _id: raw, name: raw, instructorId: raw, email: "" }
+      );
+    }),
+  }));
+}
+ 
+/* ------------------------------------------------------------------ *
+ * VALIDATION HELPERS
+ * ------------------------------------------------------------------ */
+ 
+function validateEligibleGroups(groups, courseDoc) {
+  if (!Array.isArray(groups)) {
+    return { error: "Eligible groups must be an array." };
+  }
+ 
+  const clean = [];
+ 
+  for (const group of groups) {
+    const major = String(group?.major || "").trim();
+    const semester = Number(group?.semester);
+ 
+    if (!major || !Number.isInteger(semester) || semester < 1) {
+      return {
+        error:
+          "Each eligible group needs a major and a semester of at least 1.",
+      };
+    }
+ 
+    if (!clean.some((g) => g.major === major && g.semester === semester)) {
+      clean.push({ major, semester });
+    }
+  }
+ 
+  if (clean.length === 0) {
+    return { error: "Select at least one eligible major/semester group." };
+  }
+ 
+  const curriculum = Array.isArray(courseDoc?.curriculum)
+    ? courseDoc.curriculum
+    : [];
+ 
+  if (curriculum.length > 0) {
+    for (const group of clean) {
+      const inCurriculum = curriculum.some(
+        (c) =>
+          String(c.major || "").trim() === group.major &&
+          Number(c.semester) === group.semester
+      );
+ 
+      if (!inCurriculum) {
+        return {
+          error: `${group.major} semester ${group.semester} is not in this course's curriculum.`,
+        };
+      }
+    }
+  }
+ 
+  return { groups: clean };
+}
+ 
+function checkSlot(slot) {
+  if (!VALID_SLOT_TYPES.includes(slot.type)) {
+    return "Slot type must be Lecture, Tutorial, or Lab.";
+  }
+ 
+  if (!VALID_DAYS.includes(slot.day)) {
+    return "Invalid teaching day.";
+  }
+ 
+  if (!isOfficialTimeSlot(slot.startTime, slot.endTime)) {
+    return "Invalid time slot. Please use one of the official university teaching periods.";
+  }
+ 
+  if (
+    !Number.isInteger(Number(slot.groupNumber)) ||
+    Number(slot.groupNumber) < 1
+  ) {
+    return "Group number must be a whole number of at least 1.";
+  }
+ 
+  if (!slot.room || !String(slot.room).trim()) {
+    return "Room is required.";
+  }
+ 
+  if (
+    !Number.isInteger(Number(slot.maxCapacity)) ||
+    Number(slot.maxCapacity) < 1
+  ) {
+    return "Maximum capacity must be a whole number of at least 1.";
+  }
+ 
+  return null;
+}
+ 
+async function findRoomClash({ term, day, room, startTime, endTime, excludeSlotId }) {
+  if (!ENFORCE_ROOM_CLASH) return null;
+ 
+  const query = { term, day, startTime, endTime, room: String(room).trim() };
+ 
+  if (excludeSlotId) query._id = { $ne: excludeSlotId };
+ 
+  return Slot.findOne(query)
+    .collation({ locale: "en", strength: 2 })
+    .lean();
+}
+ 
+const roomClashMessage = (slot) =>
+  `Room ${slot.room} is already booked on ${slot.day} ${slot.startTime}-${slot.endTime}.`;
+ 
+/* ------------------------------------------------------------------ *
+ * VIEW BUILDERS
+ * ------------------------------------------------------------------ */
+ 
+/** Add slots (with remaining capacity) and instructor names. */
+async function buildOfferingViews(offerings) {
+  const ids = offerings.map((o) => o._id);
+ 
+  const slots = ids.length
+    ? await Slot.find({ offering: { $in: ids } })
+        .sort({ type: 1, groupNumber: 1 })
+        .lean()
+    : [];
+ 
+  const byOffering = {};
+ 
+  for (const slot of slots) {
+    const key = String(slot.offering);
+    const assignedCount = Number(slot.assignedCount || 0);
+ 
+    (byOffering[key] ||= []).push({
+      ...slot,
+      assignedCount,
+      remainingCapacity: Math.max(
+        0,
+        Number(slot.maxCapacity || 0) - assignedCount
+      ),
+    });
+  }
+ 
+  const withSlots = offerings.map((o) => ({
+    ...o,
+    slots: byOffering[String(o._id)] || [],
+  }));
+ 
+  return decorateInstructors(withSlots);
+}
+ 
+async function loadOfferingView(id) {
+  const offering = await CourseOffering.findById(id)
+    .populate("course")
+    .populate("term")
+    .lean();
+ 
+  if (!offering) return null;
+ 
+  const [view] = await buildOfferingViews([offering]);
+  return view;
+}
+ 
+/* ------------------------------------------------------------------ *
+ * SCHEDULE / PUBLISH HELPERS
+ * ------------------------------------------------------------------ */
+ 
+async function usedByActiveSchedule(offeringId) {
+  const slotIds = await Slot.find({ offering: offeringId }).distinct("_id");
+  if (slotIds.length === 0) return false;
+ 
+  return Boolean(
+    await StudentSchedule.exists({
+      slots: { $in: slotIds },
+      status: { $in: ACTIVE_SCHEDULE_STATUSES },
+    })
+  );
+}
+ 
+async function publishBlockers(offering) {
+  const issues = [];
+ 
+  const slotCount = await Slot.countDocuments({ offering: offering._id });
+ 
+  if (slotCount === 0) issues.push("it has no slots");
+  if (!offering.instructors || offering.instructors.length === 0) {
+    issues.push("it has no instructors");
+  }
+  if (!offering.eligibleGroups || offering.eligibleGroups.length === 0) {
+    issues.push("it has no eligible major/semester groups");
+  }
+ 
+  return issues;
+}
+ 
+/* ------------------------------------------------------------------ *
+ * INSTRUCTOR LIST (for the picker)
+ * ------------------------------------------------------------------ */
+ 
+export async function listInstructors(req, res) {
+  try {
+    const Model = instructorModel();
+ 
+    if (!Model) {
+      return res.status(200).json({ instructors: [] });
+    }
+ 
+    const filter = Model.schema.path("role") ? { role: /instructor/i } : {};
+ 
+    const docs = await Model.find(filter)
+      .select("-password -passwordHash")
+      .lean();
+ 
+    const instructors = docs
+      .map(toInstructorView)
+      .sort((a, b) => a.name.localeCompare(b.name));
+ 
+    return res.status(200).json({ instructors });
+  } catch (error) {
+    return sendError(
+      res,
+      error,
+      "listInstructors",
+      "Failed to load instructors."
+    );
+  }
+}
+ 
+/* ------------------------------------------------------------------ *
+ * CREATE OFFERING  (Req. 22)
+ * ------------------------------------------------------------------ */
+ 
+export async function createCourseOffering(req, res) {
   try {
     const {
       course,
@@ -12,185 +457,701 @@ export const createCourseOffering = async (req, res) => {
       eligibleGroups = [],
       slots = [],
     } = req.body;
-
-    // 1. Check required fields
-    if (!course || !term) {
+ 
+    if (!course) {
+      return res.status(400).json({ message: "Course is required." });
+    }
+    if (!term) {
+      return res.status(400).json({ message: "Academic term is required." });
+    }
+    if (!Array.isArray(instructors)) {
+      return res
+        .status(400)
+        .json({ message: "Instructors must be an array." });
+    }
+    if (!Array.isArray(slots) || slots.length === 0) {
       return res.status(400).json({
-        message: "course and term are required",
+        message: "At least one lecture, tutorial, or lab slot is required.",
       });
     }
-
-    // 2. Check that the course exists
-    const existingCourse = await Course.findById(course);
-
-    if (!existingCourse) {
-      return res.status(404).json({
-        message: "Course not found",
-      });
+ 
+    const courseDoc = await Course.findById(course);
+    if (!courseDoc) {
+      return res.status(404).json({ message: "Course not found." });
     }
-
-    // 3. Check that the academic term exists
-    const existingTerm = await AcademicTerm.findById(term);
-
-    if (!existingTerm) {
-      return res.status(404).json({
-        message: "Academic term not found",
-      });
+ 
+    const termDoc = await AcademicTerm.findById(term);
+    if (!termDoc) {
+      return res.status(404).json({ message: "Academic term not found." });
     }
-
-    // 4. Check if this course is already offered in this term
-    const existingOffering = await CourseOffering.findOne({
-      course,
-      term,
-    });
-
-    if (existingOffering) {
+ 
+    const existing = await CourseOffering.findOne({ course, term });
+    if (existing) {
       return res.status(409).json({
-        message: "This course already has an offering in this term",
+        message:
+          "A course offering for this course already exists in this academic term.",
       });
     }
-
-    // 5. Validate slots
-    for (const slot of slots) {
-      if (
-        !slot.type ||
-        !slot.groupNumber ||
-        !slot.day ||
-        !slot.startTime ||
-        !slot.endTime ||
-        !slot.room ||
-        !slot.maxCapacity
-      ) {
+ 
+    const groupResult = validateEligibleGroups(eligibleGroups, courseDoc);
+    if (groupResult.error) {
+      return res.status(400).json({ message: groupResult.error });
+    }
+ 
+    const instructorResult = await resolveInstructors(instructors);
+    if (instructorResult.error) {
+      return res.status(400).json({ message: instructorResult.error });
+    }
+ 
+    const typeGroupKeys = new Set();
+    const roomKeys = new Set();
+ 
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i];
+      const problem = checkSlot(slot);
+ 
+      if (problem) {
+        return res.status(400).json({ message: `Slot ${i + 1}: ${problem}` });
+      }
+ 
+      const typeKey = `${slot.type}-${Number(slot.groupNumber)}`;
+      if (typeGroupKeys.has(typeKey)) {
         return res.status(400).json({
-          message: "All slot fields are required",
+          message: `Duplicate ${slot.type} group ${slot.groupNumber} in this offering.`,
         });
       }
-
-      if (!["Lecture", "Tutorial", "Lab"].includes(slot.type)) {
-        return res.status(400).json({
-          message: "Invalid slot type",
+      typeGroupKeys.add(typeKey);
+ 
+      if (ENFORCE_ROOM_CLASH) {
+        const roomKey = `${slot.day}|${slot.startTime}|${String(slot.room)
+          .trim()
+          .toLowerCase()}`;
+ 
+        if (roomKeys.has(roomKey)) {
+          return res.status(409).json({
+            message: `Slot ${i + 1}: room ${slot.room} is used twice on ${slot.day} ${slot.startTime}-${slot.endTime} in this offering.`,
+          });
+        }
+        roomKeys.add(roomKey);
+ 
+        const clash = await findRoomClash({
+          term,
+          day: slot.day,
+          room: slot.room,
+          startTime: slot.startTime,
+          endTime: slot.endTime,
         });
-      }
-
-      if (slot.startTime >= slot.endTime) {
-        return res.status(400).json({
-          message: "Slot start time must be before end time",
-        });
-      }
-
-      if (slot.maxCapacity < 1) {
-        return res.status(400).json({
-          message: "Slot max capacity must be at least 1",
-        });
+ 
+        if (clash) {
+          return res
+            .status(409)
+            .json({ message: `Slot ${i + 1}: ${roomClashMessage(clash)}` });
+        }
       }
     }
-
-    // 6. Create the course offering
+ 
     const offering = await CourseOffering.create({
       course,
       term,
-      instructors,
-      eligibleGroups,
+      instructors: instructorResult.ids,
+      eligibleGroups: groupResult.groups,
       published: false,
     });
-
-    // 7. Create the slots
-    const createdSlots = [];
-
-    for (const slot of slots) {
-      const newSlot = await Slot.create({
-        offering: offering._id,
-        course,
-        term,
-        type: slot.type,
-        groupNumber: slot.groupNumber,
-        day: slot.day,
-        startTime: slot.startTime,
-        endTime: slot.endTime,
-        room: slot.room,
-        maxCapacity: slot.maxCapacity,
-        assignedCount: 0,
+ 
+    try {
+      const createdSlots = await Slot.insertMany(
+        slots.map((slot) => ({
+          offering: offering._id,
+          course: offering.course,
+          term: offering.term,
+          type: slot.type,
+          groupNumber: Number(slot.groupNumber),
+          day: slot.day,
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+          room: String(slot.room).trim(),
+          maxCapacity: Number(slot.maxCapacity),
+        }))
+      );
+ 
+      return res.status(201).json({
+        message: "Course offering created successfully.",
+        offering: await loadOfferingView(offering._id),
+        slots: createdSlots,
       });
-
-      createdSlots.push(newSlot);
+    } catch (slotError) {
+      await Slot.deleteMany({ offering: offering._id });
+      await CourseOffering.deleteOne({ _id: offering._id });
+      throw slotError;
     }
-
-    // 8. Return the created offering and slots
-    return res.status(201).json({
-      message: "Course offering created successfully",
-      offering,
-      slots: createdSlots,
-    });
   } catch (error) {
-    console.error("Create course offering error:", error);
-
-    return res.status(500).json({
-      message: "Failed to create course offering",
-      error: error.message,
-    });
+    return sendError(
+      res,
+      error,
+      "createCourseOffering",
+      "Failed to create course offering."
+    );
   }
-};
-export const getCourseOfferingsByTerm = async (req, res) => {
+}
+ 
+/* ------------------------------------------------------------------ *
+ * VIEW OFFERINGS  (Req. 23)
+ * ------------------------------------------------------------------ */
+ 
+export async function getCourseOfferingsByTerm(req, res) {
   try {
-    const { term } = req.query;
-
+    const { term, publishedOnly } = req.query;
+ 
     if (!term) {
-      return res.status(400).json({
-        message: "term is required",
-      });
+      return res.status(400).json({ message: "Academic term is required." });
     }
-
-    const offerings = await CourseOffering.find({ term })
+ 
+    const filter = { term };
+ 
+    if (!isAdmin(req) || publishedOnly === true || publishedOnly === "true") {
+      filter.published = true;
+    }
+ 
+    const offerings = await CourseOffering.find(filter)
       .populate("course")
-      .populate("term");
-
+      .populate("term")
+      .lean();
+ 
+    const result = await buildOfferingViews(offerings);
+ 
     return res.status(200).json({
       term,
-      count: offerings.length,
-      offerings,
+      count: result.length,
+      offerings: result,
     });
   } catch (error) {
-    console.error("Get course offerings error:", error);
-
-    return res.status(500).json({
-      message: "Failed to retrieve course offerings",
-      error: error.message,
-    });
-  }};
-
-export const getCourseOfferingById = async (req, res) => {
+    return sendError(
+      res,
+      error,
+      "getCourseOfferingsByTerm",
+      "Failed to retrieve course offerings."
+    );
+  }
+}
+ 
+export async function getCourseOfferingById(req, res) {
   try {
-    const { id } = req.params;
-
-    const offering = await CourseOffering.findById(id)
-      .populate("course")
-      .populate("term");
-
-    if (!offering) {
-      return res.status(404).json({
-        message: "Course offering not found",
+    const offering = await loadOfferingView(req.params.id);
+ 
+    if (!offering || (!isAdmin(req) && !offering.published)) {
+      return res.status(404).json({ message: "Course offering not found." });
+    }
+ 
+    return res.status(200).json({ offering, slots: offering.slots });
+  } catch (error) {
+    return sendError(
+      res,
+      error,
+      "getCourseOfferingById",
+      "Failed to retrieve course offering."
+    );
+  }
+}
+ 
+export async function getCourseOfferingsByAcademicTerm(req, res) {
+  try {
+    const { season, academicYear } = req.body;
+ 
+    if (!season || !academicYear) {
+      return res.status(400).json({
+        message: "Season and academic year are required.",
       });
     }
-
-    const slots = await Slot.find({
-      offering: offering._id,
-    }).sort({
-      type: 1,
-      groupNumber: 1,
-      day: 1,
-      startTime: 1,
-    });
-
+ 
+    const term = await AcademicTerm.findOne({ season, academicYear });
+    if (!term) {
+      return res.status(404).json({ message: "Academic term not found." });
+    }
+ 
+    const offerings = await CourseOffering.find({ term: term._id })
+      .populate("course")
+      .populate("term")
+      .lean();
+ 
+    const result = await buildOfferingViews(offerings);
+ 
+    return res.status(200).json({ term, count: result.length, offerings: result });
+  } catch (error) {
+    return sendError(
+      res,
+      error,
+      "getCourseOfferingsByAcademicTerm",
+      "Failed to retrieve course offerings."
+    );
+  }
+}
+ 
+/* ------------------------------------------------------------------ *
+ * UPDATE OFFERING  (Req. 25)
+ * ------------------------------------------------------------------ */
+ 
+export async function updateCourseOffering(req, res) {
+  try {
+    const { id } = req.params;
+ 
+    const offering = await CourseOffering.findById(id);
+    if (!offering) {
+      return res.status(404).json({ message: "Course offering not found." });
+    }
+ 
+    const { instructors, eligibleGroups } = req.body;
+ 
+    if (instructors !== undefined) {
+      if (!Array.isArray(instructors)) {
+        return res
+          .status(400)
+          .json({ message: "Instructors must be an array." });
+      }
+ 
+      const result = await resolveInstructors(instructors);
+      if (result.error) {
+        return res.status(400).json({ message: result.error });
+      }
+ 
+      if (offering.published && result.ids.length === 0) {
+        return res.status(400).json({
+          message:
+            "A published offering must keep at least one instructor. Unpublish it first.",
+        });
+      }
+ 
+      offering.instructors = result.ids;
+    }
+ 
+    if (eligibleGroups !== undefined) {
+      const courseDoc = await Course.findById(offering.course);
+      const groupResult = validateEligibleGroups(eligibleGroups, courseDoc);
+ 
+      if (groupResult.error) {
+        return res.status(400).json({ message: groupResult.error });
+      }
+ 
+      offering.eligibleGroups = groupResult.groups;
+    }
+ 
+    await offering.save();
+ 
     return res.status(200).json({
-      offering,
-      slots,
+      message: "Course offering updated successfully.",
+      offering: await loadOfferingView(id),
     });
   } catch (error) {
-    console.error("Get course offering error:", error);
-
-    return res.status(500).json({
-      message: "Failed to retrieve course offering",
-      error: error.message,
-    });
+    return sendError(
+      res,
+      error,
+      "updateCourseOffering",
+      "Failed to update course offering."
+    );
   }
-};
+}
+ 
+/* ------------------------------------------------------------------ *
+ * ADD A SLOT  (Req. 25)
+ * ------------------------------------------------------------------ */
+ 
+export async function addCourseOfferingSlot(req, res) {
+  try {
+    const offering = await CourseOffering.findById(req.params.id);
+ 
+    if (!offering) {
+      return res.status(404).json({ message: "Course offering not found." });
+    }
+ 
+    const data = req.body;
+    const problem = checkSlot(data);
+ 
+    if (problem) {
+      return res.status(400).json({ message: problem });
+    }
+ 
+    const clash = await findRoomClash({
+      term: offering.term,
+      day: data.day,
+      room: data.room,
+      startTime: data.startTime,
+      endTime: data.endTime,
+    });
+ 
+    if (clash) {
+      return res.status(409).json({ message: roomClashMessage(clash) });
+    }
+ 
+    const slot = await Slot.create({
+      offering: offering._id,
+      course: offering.course,
+      term: offering.term,
+      type: data.type,
+      groupNumber: Number(data.groupNumber),
+      day: data.day,
+      startTime: data.startTime,
+      endTime: data.endTime,
+      room: String(data.room).trim(),
+      maxCapacity: Number(data.maxCapacity),
+    });
+ 
+    return res.status(201).json({ message: "Slot added successfully.", slot });
+  } catch (error) {
+    return sendError(res, error, "addCourseOfferingSlot", "Failed to add slot.");
+  }
+}
+ 
+/* ------------------------------------------------------------------ *
+ * UPDATE ONE SLOT  (Req. 25)
+ * ------------------------------------------------------------------ */
+ 
+export async function updateCourseOfferingSlot(req, res) {
+  try {
+    const { offeringId, slotId } = req.params;
+ 
+    const offering = await CourseOffering.findById(offeringId);
+    if (!offering) {
+      return res.status(404).json({ message: "Course offering not found." });
+    }
+ 
+    const slot = await Slot.findOne({ _id: slotId, offering: offeringId });
+    if (!slot) {
+      return res.status(404).json({ message: "Slot not found." });
+    }
+ 
+    const body = req.body;
+ 
+    const merged = {
+      type: body.type ?? slot.type,
+      groupNumber: body.groupNumber ?? slot.groupNumber,
+      day: body.day ?? slot.day,
+      startTime: body.startTime ?? slot.startTime,
+      endTime: body.endTime ?? slot.endTime,
+      room: body.room ?? slot.room,
+      maxCapacity: body.maxCapacity ?? slot.maxCapacity,
+    };
+ 
+    const problem = checkSlot(merged);
+    if (problem) {
+      return res.status(400).json({ message: problem });
+    }
+ 
+    const assignedCount = Number(slot.assignedCount || 0);
+ 
+    if (Number(merged.maxCapacity) < assignedCount) {
+      return res.status(409).json({
+        message: `Maximum capacity cannot be below the currently assigned student count (${assignedCount}).`,
+      });
+    }
+ 
+    if (assignedCount > 0) {
+      const moved =
+        merged.type !== slot.type ||
+        Number(merged.groupNumber) !== Number(slot.groupNumber) ||
+        merged.day !== slot.day ||
+        merged.startTime !== slot.startTime ||
+        merged.endTime !== slot.endTime;
+ 
+      if (moved) {
+        return res.status(409).json({
+          message: `Type, group number, day and time cannot change while ${assignedCount} student(s) are assigned. Room and capacity can still be edited.`,
+        });
+      }
+    }
+ 
+    const clash = await findRoomClash({
+      term: slot.term,
+      day: merged.day,
+      room: merged.room,
+      startTime: merged.startTime,
+      endTime: merged.endTime,
+      excludeSlotId: slot._id,
+    });
+ 
+    if (clash) {
+      return res.status(409).json({ message: roomClashMessage(clash) });
+    }
+ 
+    slot.type = merged.type;
+    slot.groupNumber = Number(merged.groupNumber);
+    slot.day = merged.day;
+    slot.startTime = merged.startTime;
+    slot.endTime = merged.endTime;
+    slot.room = String(merged.room).trim();
+    slot.maxCapacity = Number(merged.maxCapacity);
+ 
+    await slot.save();
+ 
+    return res.status(200).json({
+      message: "Course offering slot updated successfully.",
+      slot: await Slot.findById(slotId).lean(),
+    });
+  } catch (error) {
+    return sendError(
+      res,
+      error,
+      "updateCourseOfferingSlot",
+      "Failed to update course offering slot."
+    );
+  }
+}
+ 
+/* ------------------------------------------------------------------ *
+ * DELETE ONE SLOT  (Req. 26)
+ * ------------------------------------------------------------------ */
+ 
+export async function deleteCourseOfferingSlot(req, res) {
+  try {
+    const { offeringId, slotId } = req.params;
+ 
+    const offering = await CourseOffering.findById(offeringId);
+    if (!offering) {
+      return res.status(404).json({ message: "Course offering not found." });
+    }
+ 
+    const slot = await Slot.findOne({ _id: slotId, offering: offeringId });
+    if (!slot) {
+      return res.status(404).json({ message: "Slot not found." });
+    }
+ 
+    const assignedCount = Number(slot.assignedCount || 0);
+ 
+    if (assignedCount > 0) {
+      return res.status(409).json({
+        message: `Cannot delete this slot because ${assignedCount} student(s) are currently assigned to it.`,
+      });
+    }
+ 
+    if (await StudentSchedule.exists({ slots: slot._id })) {
+      return res.status(409).json({
+        message:
+          "Cannot delete this slot because a student schedule still references it.",
+      });
+    }
+ 
+   
+ 
+    const slotCount = await Slot.countDocuments({ offering: offeringId });
+    if (slotCount <= 1) {
+      return res.status(409).json({
+        message:
+          "This is the last slot of the offering. Delete the whole offering instead.",
+      });
+    }
+ 
+    await Slot.deleteOne({ _id: slotId });
+ 
+    return res.status(200).json({
+      message: "Course offering slot deleted successfully.",
+    });
+  } catch (error) {
+    return sendError(
+      res,
+      error,
+      "deleteCourseOfferingSlot",
+      "Failed to delete course offering slot."
+    );
+  }
+}
+ 
+/* ------------------------------------------------------------------ *
+ * DELETE COMPLETE OFFERING  (Req. 26)
+ * ------------------------------------------------------------------ */
+ 
+export async function deleteCourseOffering(req, res) {
+  try {
+    const { id } = req.params;
+ 
+    const offering = await CourseOffering.findById(id);
+    if (!offering) {
+      return res.status(404).json({ message: "Course offering not found." });
+    }
+ 
+    const slots = await Slot.find({ offering: id }).lean();
+ 
+    if (slots.some((s) => Number(s.assignedCount || 0) > 0)) {
+      return res.status(409).json({
+        message:
+          "Cannot delete this course offering because students are still assigned to one or more slots. Remove the student assignments first.",
+      });
+    }
+ 
+    if (slots.length > 0) {
+      const slotIds = slots.map((s) => s._id);
+ 
+      if (await StudentSchedule.exists({ slots: { $in: slotIds } })) {
+        return res.status(409).json({
+          message:
+            "Cannot delete this course offering because a student schedule still references one of its slots.",
+        });
+      }
+    }
+ 
+  
+ 
+    await Slot.deleteMany({ offering: id });
+    await CourseOffering.deleteOne({ _id: id });
+ 
+    return res.status(200).json({
+      message: "Course offering deleted successfully.",
+    });
+  } catch (error) {
+    return sendError(
+      res,
+      error,
+      "deleteCourseOffering",
+      "Failed to delete course offering."
+    );
+  }
+}
+ 
+/* ------------------------------------------------------------------ *
+ * PUBLISH / UNPUBLISH ONE OFFERING  (Req. 27)
+ * ------------------------------------------------------------------ */
+ 
+export async function updateCourseOfferingPublication(req, res) {
+  try {
+    const { id } = req.params;
+    const { published } = req.body;
+ 
+    if (typeof published !== "boolean") {
+      return res
+        .status(400)
+        .json({ message: "published must be true or false." });
+    }
+ 
+    const offering = await CourseOffering.findById(id);
+    if (!offering) {
+      return res.status(404).json({ message: "Course offering not found." });
+    }
+ 
+    if (offering.published === published) {
+      return res.status(200).json({
+        message: published
+          ? "Course offering is already published."
+          : "Course offering is already unpublished.",
+        offering: await loadOfferingView(id),
+      });
+    }
+ 
+    if (published) {
+      const issues = await publishBlockers(offering);
+ 
+      if (issues.length > 0) {
+        return res.status(409).json({
+          message: `Cannot publish this course offering: ${issues.join(", ")}.`,
+        });
+      }
+    } else if (await usedByActiveSchedule(id)) {
+      return res.status(409).json({
+        message:
+          "Cannot unpublish this course offering because it is used by an active or processed schedule.",
+      });
+    }
+ 
+    offering.published = published;
+    await offering.save();
+ 
+    // Read it back so we never report success for a change that was not stored
+    const saved = await CourseOffering.findById(id).lean();
+ 
+    if (saved.published !== published) {
+      return res.status(500).json({
+        message:
+          "The publication status was not saved. Check that the CourseOffering schema has a boolean `published` field.",
+      });
+    }
+ 
+    return res.status(200).json({
+      message: published
+        ? "Course offering published successfully."
+        : "Course offering unpublished successfully.",
+      offering: await loadOfferingView(id),
+    });
+  } catch (error) {
+    return sendError(
+      res,
+      error,
+      "updateCourseOfferingPublication",
+      "Failed to update course offering publication status."
+    );
+  }
+}
+ 
+/* ------------------------------------------------------------------ *
+ * PUBLISH / UNPUBLISH ALL OFFERINGS OF A TERM  (Req. 27)
+ * ------------------------------------------------------------------ */
+ 
+export async function updateTermPublication(req, res) {
+  try {
+    const { termId } = req.params;
+    const { published } = req.body;
+ 
+    if (typeof published !== "boolean") {
+      return res
+        .status(400)
+        .json({ message: "published must be true or false." });
+    }
+ 
+    const termDoc = await AcademicTerm.findById(termId);
+    if (!termDoc) {
+      return res.status(404).json({ message: "Academic term not found." });
+    }
+ 
+    const offerings = await CourseOffering.find({ term: termId }).populate(
+      "course"
+    );
+ 
+    let changed = 0;
+    let unchanged = 0;
+    const skipped = [];
+ 
+    for (const offering of offerings) {
+      if (offering.published === published) {
+        unchanged++;
+        continue;
+      }
+ 
+      if (published) {
+        const issues = await publishBlockers(offering);
+ 
+        if (issues.length > 0) {
+          skipped.push({
+            offeringId: offering._id,
+            course: courseLabel(offering.course),
+            reason: issues.join(", "),
+          });
+          continue;
+        }
+      } else if (await usedByActiveSchedule(offering._id)) {
+        skipped.push({
+          offeringId: offering._id,
+          course: courseLabel(offering.course),
+          reason: "used by an active or processed schedule",
+        });
+        continue;
+      }
+ 
+      offering.published = published;
+      await offering.save();
+      changed++;
+    }
+ 
+    const verb = published ? "published" : "unpublished";
+ 
+    return res.status(200).json({
+      message:
+        `${changed} offering(s) ${verb}.` +
+        (skipped.length ? ` ${skipped.length} skipped.` : ""),
+      changed,
+      unchanged,
+      skipped,
+    });
+  } catch (error) {
+    return sendError(
+      res,
+      error,
+      "updateTermPublication",
+      "Failed to update term publication."
+    );
+  }
+}

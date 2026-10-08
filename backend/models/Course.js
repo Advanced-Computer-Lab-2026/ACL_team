@@ -4,21 +4,11 @@ const courseSchema = new mongoose.Schema(
   {
     code: { type: String, required: true, unique: true, trim: true },
     name: { type: String, required: true, trim: true },
-    // Equal to the course's total weekly hours (lecture + tutorial + lab)
     creditHours: { type: Number, required: true, min: 0 },
-    courseType: {
-      type: String,
-      enum: ["core", "elective", "huma"],
-      default: "core",
-    },
+    courseType: { type: String, enum: ["core", "elective", "huma"], default: "core" },
     faculty: { type: String },
-    // "both" when the course is in the CS and the DMET curriculum
     major: { type: String, enum: ["CS", "DMET", "both"], default: "both" },
-    // Earliest semester the course is taken in, for display and filtering
     recommendedSemester: { type: Number, min: 1, max: 10 },
-    // Where the course sits in each major's curriculum. Usually the same
-    // semester for both majors, but not always (DMET 502 is semester 5 for
-    // DMET and semester 7 for CS).
     curriculum: [
       {
         _id: false,
@@ -27,19 +17,18 @@ const courseSchema = new mongoose.Schema(
       },
     ],
     offeringSeason: [{ type: String, enum: ["Winter", "Spring", "Summer"] }],
-
-    // Stored as course codes, e.g. ["CSEN 102", "CSEN 202"]
     prerequisites: [{ type: String }],
-
-    lectureHours: { type: Number, default: 0 },
-    tutorialHours: { type: Number, default: 0 },
-    labHours: { type: Number, default: 0 },
-    totalHours: { type: Number, default: 0 },
+    // Weekly hours per component from the curriculum sheet (2 hours = one
+    // session). Used to know which components a course has, e.g. whether it
+    // needs a tutorial or lab slot (Req 33). 0 means the course has none.
+    lectureHours: { type: Number, default: 0, min: 0 },
+    tutorialHours: { type: Number, default: 0, min: 0 },
+    labHours: { type: Number, default: 0, min: 0 },
+    totalHours: { type: Number, default: 0, min: 0 },
     active: { type: Boolean, default: true },
   },
   { timestamps: true }
 );
 
 const Course = mongoose.model("Course", courseSchema);
-
 export default Course;
