@@ -49,7 +49,7 @@ const ENFORCE_ROOM_CLASH = true;
  * is used. When it is the User model, only users whose role contains
  * "instructor" are offered in the picker.
  */
-const INSTRUCTOR_MODEL_NAMES = ["Instructor", "User"];
+const INSTRUCTOR_MODEL_NAMES = ["Instructor"];
 const INSTRUCTOR_ID_FIELDS = [
   "instructorId",
   "universityId",

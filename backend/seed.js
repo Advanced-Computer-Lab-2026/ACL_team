@@ -598,6 +598,105 @@ const NOTIFICATION_FIXTURES = [
   }
 ];
 
+// Instructors are plain names: CourseOffering.instructors is [String].
+// Keyed by course code, covering every course in seed.js.
+const INSTRUCTORS_BY_COURSE = {
+  // 1st semester
+  "CSEN 102": ["Dr. Karim Adel"],
+  "MATH 103": ["Dr. Ahmed Hassan"],
+  "CHEMp 102": ["Dr. Nermine Adel"],
+  "CHEMt 102": ["Dr. Nermine Adel"],
+  "PHYS 101": ["Dr. Tamer Fouad"],
+  "EDPT 201": ["Dr. Ayman Zaki"],
+  "AS 102": ["Ms. Nadine Farouk"],
+  "SM 101": ["Ms. Jessica Miller"],
+  "DE 101": ["Ms. Anna Becker"],
+
+  // 2nd semester
+  "MATH 203": ["Dr. Hala Mansour"],
+  "PHYS 202": ["Dr. Rania Said"],
+  "CSEN 202": ["Dr. Salma Nabil"],
+  "ENGD 301": ["Dr. Heba Ramzy"],
+  "ELCT 201": ["Dr. Khaled Morsi"],
+  "DE 202": ["Mr. Lukas Weber"],
+
+  // 3rd semester
+  "MATH 301": ["Dr. Ahmed Hassan"],
+  "PHYSp 301": ["Dr. Tamer Fouad"],
+  "PHYSt 301": ["Dr. Rania Said"],
+  "ELCT 301": ["Dr. Ayman Zaki"],
+  "CSEN 301": ["Dr. Omar Fathy"],
+  "DE 303": ["Ms. Anna Becker"],
+
+  // 4th semester
+  "MATH 401": ["Dr. Hala Mansour"],
+  "CSEN 403": ["Dr. Laila Samir", "Dr. Youssef Hany"],
+  "CSIS 402": ["Dr. Heba Ramzy"],
+  "CSEN 401": ["Dr. Youssef Hany"],
+  "ELCT 401": ["Dr. Khaled Morsi"],
+  "COMM 401": ["Dr. Ayman Zaki"],
+  "CPS 402": ["Ms. Nadine Farouk"],
+  "RPW 401": ["Ms. Jessica Miller"],
+  "DE 404": ["Mr. Lukas Weber"],
+
+  // 5th semester
+  "MATH 501": ["Dr. Ahmed Hassan"],
+  "DMET 501": ["Dr. Mona Khaled"],
+  "CSEN 501": ["Dr. Karim Adel", "Dr. Salma Nabil"],
+  "CSEN 503": ["Dr. Omar Fathy"],
+  "CSEN 605": ["Dr. Laila Samir"],
+  "CSEN 502": ["Dr. Youssef Hany"],
+  "DMET 502": ["Dr. Mona Khaled"],
+
+  // 6th semester
+  "CSEN 601": ["Dr. Hesham Gamal"],
+  "CSEN 602": ["Dr. Dalia Wael"],
+  "MNGT 601": ["Dr. Amr Salah"],
+  "DMET 602": ["Dr. Sherif Tarek"],
+  "CSEN 603": ["Dr. Mostafa Reda", "Dr. Karim Adel"],
+  "CSEN 604": ["Dr. Karim Adel"],
+  "DMET 601": ["Dr. Yasmine Anwar"],
+  "DMET 603": ["Dr. Walid Nasser", "Dr. Mona Khaled"],
+
+  // 7th semester
+  "CSEN 701": ["Dr. Salma Nabil"],
+  "CSEN 703": ["Dr. Omar Fathy"],
+  "CSEN 702": ["Dr. Laila Samir", "Dr. Youssef Hany"],
+  "CSEN 704": ["Dr. Youssef Hany"],
+  "DMET 702": ["Dr. Mona Khaled"],
+  "DMET 703": ["Dr. Sherif Tarek"],
+  "DMET 704": ["Dr. Yasmine Anwar"],
+  "DMET 706": ["Dr. Walid Nasser", "Dr. Mona Khaled"],
+
+  // 9th semester
+  "DMET 901": ["Dr. Mona Khaled"],
+  "CSEN 901": ["Dr. Hesham Gamal"],
+  "CSEN 903": ["Dr. Dalia Wael"],
+  "DMET 902": ["Dr. Sherif Tarek"],
+  "DMET 904": ["Dr. Yasmine Anwar"],
+
+  // 10th semester
+  "HUMA 1001": ["Dr. Amr Salah"],
+  "CSEN 1001": ["Dr. Mostafa Reda", "Dr. Karim Adel"],
+  "CSEN 1002": ["Dr. Karim Adel"],
+  "CSEN 1003": ["Dr. Salma Nabil"],
+  "DMET 1001": ["Dr. Walid Nasser", "Dr. Mona Khaled"],
+  "DMET 1002": ["Dr. Mona Khaled"],
+  "DMET 1003": ["Dr. Sherif Tarek"],
+
+  // Electives
+  "ELEC 001": ["Dr. Sameh Lotfy"],
+  "ELEC 002": ["Dr. Reem Ashraf"],
+  "ELEC 003": ["Dr. Hossam Eid"],
+  "ELEC 004": ["Dr. Marwa Ismail", "Dr. Tarek Gaber"],
+  "ELEC 005": ["Dr. Tarek Gaber"],
+  "ELEC 006": ["Dr. Sameh Lotfy"],
+  "ELEC 007": ["Dr. Reem Ashraf"],
+  "ELEC 008": ["Dr. Hossam Eid", "Dr. Marwa Ismail"],
+  "ELEC 009": ["Dr. Marwa Ismail"],
+  "ELEC 010": ["Dr. Tarek Gaber"],
+};
+
 // Ahmed Ali's wallet history, oldest first; created only if he has none
 const WALLET_HISTORY = {
   studentId: "64-12345",
@@ -708,7 +807,7 @@ async function seedCurrentTermSchedules(coursesByCode) {
       code,
       await CourseOffering.findOneAndUpdate(
         { course: course._id, term: term._id },
-        { $set: { eligibleGroups, published: true } },
+      { $set: { eligibleGroups, published: true, instructors: INSTRUCTORS_BY_COURSE[code] ?? [] } },
         { upsert: true, returnDocument: "after", runValidators: true }
       )
     );
