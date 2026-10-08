@@ -2,6 +2,14 @@ import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../context/useAuth.js";
+import { canAccessPath, homePathFor } from "../navigation.js";
+
+// Where to go after login: back to the page that sent the user here if their
+// role may open it, otherwise their own home page. This stops a new user from
+// landing on the previous user's page (e.g. an admin on a student page).
+function pathAfterLogin(user, from) {
+  return from && canAccessPath(user, from) ? from : homePathFor(user);
+}
 
 function Login() {
   const { user, login } = useAuth();
@@ -14,10 +22,10 @@ function Login() {
   const [submitting, setSubmitting] = useState(false);
 
   // The page the user tried to open before being sent to login
-  const redirectTo = location.state?.from?.pathname || "/";
+  const from = location.state?.from?.pathname;
 
   if (user) {
-    return <Navigate to={redirectTo} replace />;
+    return <Navigate to={pathAfterLogin(user, from)} replace />;
   }
 
   async function handleSubmit(event) {
@@ -26,8 +34,8 @@ function Login() {
     setSubmitting(true);
 
     try {
-      await login(email, password);
-      navigate(redirectTo, { replace: true });
+      const loggedInUser = await login(email, password);
+      navigate(pathAfterLogin(loggedInUser, from), { replace: true });
     } catch (err) {
       setError(
         err.response?.data?.message ||

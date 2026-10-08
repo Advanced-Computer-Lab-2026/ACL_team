@@ -114,7 +114,8 @@ function StudentDetails() {
         </button>
 
         <div className="student-details-actions">
-          {student.studentType === "advising" && (
+          {/* Academic history is for Coordinators (Reqs 54-56); Administrators cannot open it */}
+          {user?.role === "coordinator" && student.studentType === "advising" && (
             <button
               type="button"
               className="secondary-button"

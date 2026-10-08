@@ -37,12 +37,20 @@ const LINKS = [
     roles: ["student"],
   },
 
-  // Member 5 - Course Offerings
+  // Staff open any student's schedule from the lookup on the same page (Req 31)
+  {
+    to: "/",
+    label: "Student Schedules",
+    icon: CalendarDays,
+    roles: ["advisor", "coordinator", "administrator"],
+  },
+
+  // Member 5 - Course Offerings (Reqs 22-27 are Administrator actions)
   {
     to: "/offerings",
     label: "Course Offerings",
     icon: BookOpen,
-    roles: ["coordinator", "administrator"],
+    roles: ["administrator"],
   },
 
   // Member 5 - Schedule Templates - Req 28 + Req 29
@@ -110,6 +118,8 @@ const LINKS = [
     label: "My Academic History",
     icon: GraduationCap,
     roles: ["student"],
+    // Reqs 54-56 are for advising students
+    studentTypes: ["advising"],
   },
 
   {
@@ -117,6 +127,7 @@ const LINKS = [
     label: "My Transcript",
     icon: FileText,
     roles: ["student"],
+    studentTypes: ["advising"],
   },
 
   {
@@ -245,7 +256,7 @@ function Sidebar({ theme, toggleTheme, onClose }) {
         <nav className="sidebar-nav">
           {links.map(({ to, label, icon: Icon }) => (
             <NavLink
-              key={to}
+              key={`${to}-${label}`}
               to={to}
               end={to === "/"}
               className={({ isActive }) =>
