@@ -1,0 +1,86 @@
+import { matchPath } from "react-router-dom";
+
+/*
+| Which pages each role may open, and where each role lands after login.
+| These rules mirror the backend's role checks, so a user is never sent to a
+| page whose data their role cannot load.
+|
+| Adding a page? Add its path here with the roles that may open it, and add a
+| sidebar link in components/Sidebar.jsx. Paths that are not listed here are
+| allowed for every logged-in user.
+*/
+
+const ALL = ["student", "advisor", "coordinator", "administrator"];
+const STAFF = ["advisor", "coordinator", "administrator"];
+
+const ROUTE_ACCESS = [
+  // Students see their own schedule here; staff get the "View a student's
+  // schedule" lookup (Req 31)
+  { path: "/", roles: ALL },
+  { path: "/students/:studentId/schedule", roles: STAFF },
+
+  { path: "/profile", roles: ALL },
+  { path: "/notifications", roles: ALL },
+
+  // Students
+  { path: "/courses", roles: ["student"] },
+  { path: "/courses/:courseId", roles: ["student"] },
+  { path: "/swap-groups", roles: ["student"], studentTypes: ["normal"] },
+  { path: "/wallet", roles: ["student"], studentTypes: ["advising"] },
+  { path: "/preferences", roles: ["student"], studentTypes: ["advising"] },
+  { path: "/my/academic-history", roles: ["student"], studentTypes: ["advising"] },
+  { path: "/my/transcript", roles: ["student"], studentTypes: ["advising"] },
+
+  // Advisors and coordinators
+  { path: "/advisor/students", roles: ["advisor"] },
+  { path: "/students/:studentId/advising", roles: ["advisor", "coordinator"] },
+  { path: "/student-preferences", roles: ["advisor", "coordinator"] },
+  { path: "/students/:studentId/preferences", roles: ["advisor", "coordinator"] },
+
+  // Coordinators
+  { path: "/advising", roles: ["coordinator"] },
+  { path: "/assign-group", roles: ["coordinator"] },
+  { path: "/schedule-templates", roles: ["coordinator"] },
+  { path: "/coordinator/students/:studentId/academic", roles: ["coordinator"] },
+
+  // Coordinators and administrators
+  { path: "/students", roles: ["coordinator", "administrator"] },
+  { path: "/students/:studentId", roles: ["coordinator", "administrator"] },
+
+  // Administrators
+  { path: "/offerings", roles: ["administrator"] },
+  { path: "/course-catalogue", roles: ["administrator"] },
+  { path: "/terms", roles: ["administrator"] },
+];
+
+// The first page each role sees after logging in
+const HOME_BY_ROLE = {
+  student: "/",
+  advisor: "/advisor/students",
+  coordinator: "/students",
+  administrator: "/students",
+};
+
+export function homePathFor(user) {
+  return HOME_BY_ROLE[user?.role] ?? "/profile";
+}
+
+export function canAccessPath(user, pathname) {
+  if (!user) {
+    return false;
+  }
+
+  const rule = ROUTE_ACCESS.find(({ path }) =>
+    matchPath({ path, end: true }, pathname)
+  );
+
+  if (!rule) {
+    return true;
+  }
+
+  if (!rule.roles.includes(user.role)) {
+    return false;
+  }
+
+  return !rule.studentTypes || rule.studentTypes.includes(user.studentType);
+}
