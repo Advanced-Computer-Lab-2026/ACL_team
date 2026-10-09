@@ -17,6 +17,275 @@ const SLOT_TYPES = ["Lecture", "Tutorial", "Lab"];
 // Must match backend/models/Slot.js's DEFAULT_CAPACITY
 const DEFAULT_CAPACITY = { Lecture: 120, Tutorial: 25, Lab: 25 };
 
+const TYPE_SHORT = { Lecture: "Lecture", Tutorial: "Tutorial", Lab: "Lab" };
+
+/** The template's real contents: each course with its chosen lecture/tutorial/lab groups. */
+function summarizeTemplate(template) {
+  const byCourse = new Map();
+
+  for (const slot of template.slots || []) {
+    const course = slot?.course;
+    const key = String(course?._id ?? course ?? slot?._id);
+
+    if (!byCourse.has(key)) {
+      byCourse.set(key, { code: course?.code || "Unknown course", name: course?.name || "", slots: [] });
+    }
+
+    byCourse.get(key).slots.push(slot);
+  }
+
+  return [...byCourse.values()].sort((a, b) => String(a.code).localeCompare(String(b.code)));
+}
+
+const DAYS = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"];
+
+const OFFICIAL_PERIODS = [
+  ["08:15", "09:45"],
+  ["10:00", "11:30"],
+  ["11:45", "13:15"],
+  ["13:45", "15:15"],
+  ["15:45", "17:15"],
+];
+
+// The lecture group a slot belongs to: a lecture's own group number, or the
+// lecture group stored on a tutorial / lab (null for older slots without one)
+const lectureGroupOfSlot = (slot) =>
+  slot.type === "Lecture" ? Number(slot.groupNumber) : slot.lectureGroup == null ? null : Number(slot.lectureGroup);
+
+/**
+ * Why a slot cannot join the template next to the ones already chosen, or "".
+ * A template is never a mix of two tutorials (or two labs) of one course, and
+ * a course's lecture, tutorial and lab must come from the same lecture group.
+ */
+function mixReason(candidate, chosen) {
+  for (const other of chosen) {
+    if (String(other.slot._id) === String(candidate.slot._id)) continue;
+
+    // Every tutorial in a template has the same tutorial number (and every lab
+    // the same lab number), across all of its courses
+    if (
+      candidate.type !== "Lecture" &&
+      other.type === candidate.type &&
+      Number(other.slot.groupNumber) !== Number(candidate.slot.groupNumber)
+    ) {
+      return `${candidate.type} ${other.slot.groupNumber} is already in this template, so ${candidate.type.toLowerCase()} ${candidate.slot.groupNumber} cannot be added. A template cannot mix two ${candidate.type.toLowerCase()} numbers.`;
+    }
+
+    // A course's lecture, tutorial and lab come from one lecture group
+    if (String(other.offeringId) !== String(candidate.offeringId)) continue;
+
+    const a = lectureGroupOfSlot(candidate.slot);
+    const b = lectureGroupOfSlot(other.slot);
+
+    if (a != null && b != null && a !== b) {
+      return `This course already uses lecture group ${b}, so lecture group ${a} cannot be mixed in.`;
+    }
+  }
+
+  return "";
+}
+
+const PERIOD_NAMES =["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"];
+const TYPE_LABEL = { Lecture: "Lecture", Tutorial: "Tut", Lab: "Lab" };
+const TYPE_CODE = { Lecture: "L", Tutorial: "T", Lab: "P" };
+
+/**
+ * A saved template shown like the GUC student timetable: one row per day, one
+ * column per period, every slot of the group in its cell, free periods marked
+ * "Free" and days without any slot shown as a day off.
+ */
+function TemplateTimetable({ template }) {
+  const slots = template.slots || [];
+
+  const periods = new Map(OFFICIAL_PERIODS.map(([a, b]) => [`${a}-${b}`, [a, b]]));
+  for (const s of slots) periods.set(`${s.startTime}-${s.endTime}`, [s.startTime, s.endTime]);
+  const columns = [...periods.values()].sort((x, y) => x[0].localeCompare(y[0]));
+
+  const at = (day, start, end) =>
+    slots.filter((s) => s.day === day && s.startTime === start && s.endTime === end);
+
+  const code = (s) =>
+    `${template.semester}${template.major} ${TYPE_CODE[s.type] || "?"}${String(s.groupNumber).padStart(3, "0")}`;
+
+  return (
+    <div className="tt-wrap">
+      <div className="tt-title">
+        SCHEDULING: {template.major} SEMESTER {template.semester} · GROUP {template.groupNumber}
+      </div>
+      <div className="wk-scroll">
+        <table className="tt-table">
+          <thead>
+            <tr>
+              <th />
+              {columns.map(([start, end], i) => (
+                <th key={start + end}>
+                  {PERIOD_NAMES[i] || `Period ${i + 1}`} Period
+                  <br />
+                  <span className="template-muted">{start}–{end}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {DAYS.map((day) => {
+              const dayOff = !slots.some((s) => s.day === day);
+
+              return (
+                <tr key={day}>
+                  <th>{day}</th>
+                  {dayOff ? (
+                    <td colSpan={columns.length} className="tt-off">Free</td>
+                  ) : (
+                    columns.map(([start, end]) => {
+                      const here = at(day, start, end);
+
+                      return (
+                        <td key={start + end}>
+                          {here.length === 0 ? (
+                            <div className="tt-free">Free</div>
+                          ) : (
+                            here.map((s) => (
+                              <div key={s._id} className="tt-entry">
+                                <span>{code(s)}</span>
+                                <span>{s.room}</span>
+                                <span>
+                                  {s.course?.code || ""}
+                                  <br />
+                                  {TYPE_LABEL[s.type] || s.type}
+                                </span>
+                              </div>
+                            ))
+                          )}
+                        </td>
+                      );
+                    })
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The template builder as a weekly timetable: days across, periods down.
+ * Every cell lists all slots of the published offerings that meet at that day
+ * and time (for example both tutorials of one lecture group). Click one to add
+ * it to the template, click it again to remove it.
+ */
+function WeeklyGrid({ requirements, picks, onPick }) {
+  const infoById = new Map();
+
+  for (const r of requirements) {
+    for (const type of SLOT_TYPES) {
+      for (const slot of r.slots[type]) {
+        infoById.set(String(slot._id), { slot, type, course: r.course, offeringId: r.offering._id });
+      }
+    }
+  }
+
+  const chosen = new Set(Object.values(picks).flat().filter(Boolean).map(String));
+  const chosenInfos = [...infoById.values()].filter((i) => chosen.has(String(i.slot._id)));
+
+  // The five official periods, plus any other time a slot actually uses
+  const periods = new Map(OFFICIAL_PERIODS.map(([a, b]) => [`${a}-${b}`, [a, b]]));
+  for (const { slot } of infoById.values()) {
+    periods.set(`${slot.startTime}-${slot.endTime}`, [slot.startTime, slot.endTime]);
+  }
+  const rows = [...periods.values()].sort((x, y) => x[0].localeCompare(y[0]));
+
+  const optionsFor = (day, start, end) =>
+    [...infoById.values()].filter(
+      (i) => i.slot.day === day && i.slot.startTime === start && i.slot.endTime === end
+    );
+
+  return (
+    <div>
+      <div className="wk-checklist">
+        {requirements.map((r) =>
+          SLOT_TYPES.filter((t) => r.required[t] > 0).map((t) => {
+            const have = (picks[`${r.offering._id}|${t}`] || []).filter(Boolean).length;
+            const done = have >= r.required[t];
+
+            return (
+              <span key={`${r.offering._id}-${t}`} className={`wk-chip${done ? " done" : ""}`}>
+                {r.course.code} {t.toLowerCase()} {have}/{r.required[t]}
+              </span>
+            );
+          })
+        )}
+      </div>
+
+      <div className="wk-scroll">
+        <table className="wk-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              {DAYS.map((d) => (
+                <th key={d}>{d}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([start, end]) => (
+              <tr key={start + end}>
+                <th>
+                  {start}
+                  <br />
+                  {end}
+                </th>
+                {DAYS.map((day) => {
+                  const options = optionsFor(day, start, end);
+                  const current = options.find((o) => chosen.has(String(o.slot._id)));
+
+                  return (
+                    <td key={day} className={current ? "wk-filled" : ""}>
+                      {options.length === 0 ? (
+                        <span className="template-muted">—</span>
+                      ) : (
+                        <div className="wk-options">
+                          {options.map((info) => {
+                            const { slot, type, course } = info;
+                            const id = String(slot._id);
+                            const full = Number(slot.remainingCapacity) <= 0;
+                            const isChosen = chosen.has(id);
+                            const blocked = isChosen ? "" : mixReason(info, chosenInfos);
+
+                            return (
+                              <button
+                                key={id}
+                                type="button"
+                                className={`wk-option${isChosen ? " chosen" : ""}`}
+                                disabled={(full || Boolean(blocked)) && !isChosen}
+                                title={
+                                  blocked ||
+                                  (isChosen ? "Click to remove from the template" : "Click to add to the template")
+                                }
+                                onClick={() => (isChosen ? onPick(id, "") : onPick("", id))}
+                              >
+                                <b>{course.code}</b> · {type} {slot.groupNumber}
+                                <br />
+                                {slot.room} · {full ? "FULL" : `${slot.remainingCapacity}/${slot.maxCapacity} left`}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export default function ScheduleTemplate() {
   const [terms, setTerms] = useState([]);
   const [offerings, setOfferings] = useState([]);
@@ -42,6 +311,12 @@ export default function ScheduleTemplate() {
 
   // "offeringId|Type:index" of the dropdown currently creating an overflow group
   const [creatingKey, setCreatingKey] = useState("");
+
+  // "grid" = weekly timetable with a dropdown per cell, "course" = one dropdown per required slot
+  const [viewMode, setViewMode] = useState("grid");
+
+  // Template whose weekly timetable is open under the "Existing Templates" table
+  const [viewingTemplateId, setViewingTemplateId] = useState("");
 
   // =====================================================
   // Load academic terms
@@ -147,13 +422,23 @@ export default function ScheduleTemplate() {
           Lab: Math.ceil(Number(course.labHours || 0) / 2),
         };
         const slots = Object.fromEntries(
-          SLOT_TYPES.map((t) => [t, (offering.slots || []).filter((s) => s.type === t)])
+          SLOT_TYPES.map((t) => [
+            t,
+            (offering.slots || []).filter(
+              (s) =>
+                s.type === t &&
+                // Tutorials and labs belong to a lecture group. Every one of
+                // them is offered here; picking one locks the course to its
+                // lecture group and tutorial (see mixReason)
+                (t === "Lecture" || true)
+            ),
+          ])
         );
         return { offering, course, required, slots };
       })
       .filter((r) => SLOT_TYPES.some((t) => r.required[t] > 0))
       .sort((a, b) => String(a.course.code).localeCompare(String(b.course.code)));
-  }, [offerings, selectedMajor, selectedSemester]);
+  }, [offerings, selectedMajor, selectedSemester, selectedGroup]);
 
   const totalRequired = requirements.reduce(
     (n, r) => n + SLOT_TYPES.reduce((m, t) => m + r.required[t], 0),
@@ -183,6 +468,64 @@ export default function ScheduleTemplate() {
     setPicks((cur) => ({ ...cur, [key]: cur[key].map((v, i) => (i === index ? slotId : v)) }));
   }
 
+  // A cell of the weekly grid changed: clear the slot it held, then place the new one
+  // in the first empty dropdown of the same course and type.
+  function handleGridPick(currentId, newId) {
+    const infoOf = (id) => {
+      for (const r of requirements) {
+        for (const type of SLOT_TYPES) {
+          const slot = r.slots[type].find((s) => String(s._id) === String(id));
+          if (slot) {
+            return { key: `${r.offering._id}|${type}`, type, course: r.course, need: r.required[type], slot, offeringId: r.offering._id };
+          }
+        }
+      }
+      return null;
+    };
+
+    const next = { ...picks };
+
+    if (currentId) {
+      const info = infoOf(currentId);
+      if (info) {
+        next[info.key] = (next[info.key] || []).map((v) => (String(v) === String(currentId) ? "" : v));
+      }
+    }
+
+    if (newId) {
+      const info = infoOf(newId);
+
+      // A template is never a mix of two tutorials (or labs, or lecture groups)
+      const stillChosen = Object.values(next)
+        .flat()
+        .filter(Boolean)
+        .map(infoOf)
+        .filter(Boolean);
+      const mixed = info ? mixReason(info, stillChosen) : "";
+
+      if (mixed) {
+        setError(mixed);
+        return;
+      }
+
+      const list = [...(info ? next[info.key] || [] : [])];
+      const free = list.findIndex((v) => !v);
+
+      if (!info || free === -1) {
+        setError(
+          `${info?.course?.code || "This course"} already has all ${info?.need ?? ""} ${info?.type?.toLowerCase() ?? ""} slot(s) chosen. Set one of its cells to "free" first.`
+        );
+        return;
+      }
+
+      list[free] = newId;
+      next[info.key] = list;
+    }
+
+    setError("");
+    setPicks(next);
+  }
+
   // A real slot was chosen in one of the per-course dropdowns.
   // The special "__create__" value means: this type is completely full for
   // this offering, so create a brand-new group instead of picking one.
@@ -190,6 +533,28 @@ export default function ScheduleTemplate() {
     if (rawValue === "__create__") {
       handleCreateGroup(offering, type, key, index);
       return;
+    }
+
+    // Same rule as the weekly grid: no mixing two tutorials / labs / lecture groups
+    if (rawValue) {
+      const r = requirements.find((x) => `${x.offering._id}` === String(offering._id));
+      const slot = r?.slots[type].find((s) => String(s._id) === String(rawValue));
+      const others = Object.entries(picks)
+        .flatMap(([k, ids]) => ids.map((id) => ({ k, id })))
+        .filter((x) => x.id && !(x.k === key && picks[key].indexOf(x.id) === index))
+        .map((x) => {
+          const [offId, t] = x.k.split("|");
+          const rr = requirements.find((q) => `${q.offering._id}` === offId);
+          const s = rr?.slots[t].find((z) => String(z._id) === String(x.id));
+          return s ? { slot: s, type: t, offeringId: offId } : null;
+        })
+        .filter(Boolean);
+      const mixed = slot ? mixReason({ slot, type, offeringId: offering._id }, others) : "";
+
+      if (mixed) {
+        setError(mixed);
+        return;
+      }
     }
 
     setPick(key, index, rawValue);
@@ -231,6 +596,8 @@ export default function ScheduleTemplate() {
         endTime: base.endTime,
         room: `${baseRoom} (group ${nextGroupNumber})`,
         maxCapacity: DEFAULT_CAPACITY[type],
+        // A new tutorial/lab belongs to the lecture group of this template
+        ...(type === "Lecture" ? {} : { lectureGroup: Number(base.lectureGroup ?? selectedGroup) }),
       };
 
       const result = await addCourseOfferingSlot(offering._id, payload);
@@ -687,6 +1054,29 @@ export default function ScheduleTemplate() {
               are available for this selection.
             </div>
           ) : (
+            <>
+            <div className="wk-toggle">
+              <button
+                type="button"
+                className={viewMode === "grid" ? "primary-button" : "secondary-button"}
+                onClick={() => setViewMode("grid")}
+              >
+                Weekly timetable
+              </button>
+              <button
+                type="button"
+                className={viewMode === "course" ? "primary-button" : "secondary-button"}
+                onClick={() => setViewMode("course")}
+              >
+                By course
+              </button>
+            </div>
+
+            {viewMode === "grid" && (
+              <WeeklyGrid requirements={requirements} picks={picks} onPick={handleGridPick} />
+            )}
+
+            {viewMode === "course" && (
             <div className="template-slot-list">
   {requirements.map(({ offering, course, required, slots }) => (
     <div key={offering._id} className="template-course">
@@ -725,7 +1115,7 @@ export default function ScheduleTemplate() {
                       const full = Number(s.remainingCapacity) <= 0;
                       return (
                         <option key={s._id} value={s._id} disabled={full && s._id !== value}>
-                          {`Group ${s.groupNumber} · ${s.day.slice(0, 3)} ${s.startTime}-${s.endTime} · ${s.room} · ${full ? "FULL" : `${s.remainingCapacity}/${s.maxCapacity} seats left`}`}
+                          {`${type === "Lecture" ? "Group" : type} ${s.groupNumber} · ${s.day.slice(0, 3)} ${s.startTime}-${s.endTime} · ${s.room} · ${full ? "FULL" : `${s.remainingCapacity}/${s.maxCapacity} seats left`}`}
                         </option>
                       );
                     })}
@@ -739,7 +1129,9 @@ export default function ScheduleTemplate() {
                 </select>
                 {open < need && i === 0 && (
                   <span className="template-warn">
-                    Only {open} {type.toLowerCase()} group(s) have free seats; {need} needed.
+                    {slots[type].length === 0
+                      ? `No ${type.toLowerCase()} exists for this course yet. Add one in Course Offerings.`
+                      : `Only ${open} ${type.toLowerCase()} group(s) have free seats; ${need} needed.`}
                   </span>
                 )}
               </div>
@@ -750,6 +1142,8 @@ export default function ScheduleTemplate() {
     </div>
   ))}
 </div>
+            )}
+            </>
           )}
 
         </div>
@@ -848,9 +1242,9 @@ export default function ScheduleTemplate() {
                       <td>
                         {term.name ||
                           term.termName ||
-                          `${term.academicYear || ""} ${
-                            term.term || ""
-                          }`}
+                          `${term.season || term.term || ""} ${
+                            term.academicYear || ""
+                          }`.trim()}
                       </td>
 
                       <td>
@@ -870,8 +1264,32 @@ export default function ScheduleTemplate() {
                       </td>
 
                       <td>
-                        {template.slots?.length || 0}{" "}
-                        groups
+                        {(() => {
+                          const courses = summarizeTemplate(template);
+
+                          if (courses.length === 0) {
+                            return <span className="template-muted">No slots yet</span>;
+                          }
+
+                          return (
+                            <div>
+                              <div className="template-muted">
+                                {courses.length} course(s) · {template.slots.length} slot(s)
+                              </div>
+                              {courses.map((c) => (
+                                <div key={c.code} style={{ marginTop: 4 }}>
+                                  <strong>{c.code}</strong>{" "}
+                                  {c.slots
+                                    .map(
+                                      (s) =>
+                                        `${TYPE_SHORT[s.type] || s.type} ${s.groupNumber} (${String(s.day).slice(0, 3)} ${s.startTime})`
+                                    )
+                                    .join(", ")}
+                                </div>
+                              ))}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       <td>
@@ -897,6 +1315,15 @@ export default function ScheduleTemplate() {
                           }
                         >
                           Edit
+                        </button>{" "}
+                        <button
+                          type="button"
+                          className="edit-button"
+                          onClick={() =>
+                            setViewingTemplateId((cur) => (cur === template._id ? "" : template._id))
+                          }
+                        >
+                          {viewingTemplateId === template._id ? "Hide" : "View"}
                         </button>
                       </td>
 
@@ -907,6 +1334,12 @@ export default function ScheduleTemplate() {
               </tbody>
 
             </table>
+
+            {templates
+              .filter((t) => t._id === viewingTemplateId)
+              .map((t) => (
+                <TemplateTimetable key={t._id} template={t} />
+              ))}
 
           </div>
         )}
@@ -1197,6 +1630,49 @@ export default function ScheduleTemplate() {
         .edit-button {
           background: var(--primary-soft, #eff6ff);
           color: var(--primary, #2563eb);
+        }
+
+        .wk-toggle { display: flex; gap: 8px; margin-bottom: 14px; }
+        .wk-checklist { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+        .wk-chip {
+          font-size: 12px; padding: 3px 10px; border-radius: 999px;
+          background: #fef3c7; color: #92400e;
+        }
+        .wk-chip.done { background: #dcfce7; color: #166534; }
+        .wk-scroll { overflow-x: auto; }
+        .wk-table { width: 100%; border-collapse: collapse; min-width: 900px; }
+        .wk-table th, .wk-table td {
+          border: 1px solid #e5e7eb; padding: 6px; font-size: 12px;
+          text-align: center; vertical-align: middle;
+        }
+        .wk-table thead th { background: #f8fafc; }
+        .wk-table tbody th { background: #f8fafc; white-space: nowrap; width: 70px; }
+        .wk-table td.wk-filled { background: #eff6ff; }
+        .wk-options { display: flex; flex-direction: column; gap: 4px; }
+        .wk-option {
+          width: 100%; text-align: left; font-size: 12px; line-height: 1.35;
+          padding: 5px 7px; border: 1px solid #d1d5db; border-radius: 6px;
+          background: #fff; color: inherit; cursor: pointer;
+        }
+        .wk-option:hover:not(:disabled) { border-color: #2563eb; }
+        .wk-option.chosen { background: #2563eb; border-color: #2563eb; color: #fff; }
+        .wk-option:disabled { opacity: .5; cursor: not-allowed; }
+
+        .tt-wrap { margin-top: 18px; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden; background: #fff; }
+        .tt-title { padding: 12px 16px; font-weight: 600; font-size: 14px; color: #475569; border-bottom: 1px solid #e5e7eb; }
+        .tt-table { width: 100%; border-collapse: collapse; min-width: 900px; }
+        .tt-table th, .tt-table td { border: 1px solid #e5e7eb; padding: 6px; font-size: 12px; text-align: center; vertical-align: middle; }
+        .tt-table thead th { font-weight: 400; color: #475569; }
+        .tt-table tbody th { width: 90px; font-weight: 600; }
+        .tt-off { background: #99ffff; font-weight: 600; font-size: 14px !important; }
+        .tt-free { border: 1px solid #e5e7eb; border-radius: 4px; padding: 10px 4px; font-weight: 600; color: #475569; }
+        .tt-entry { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid #e5e7eb; border-radius: 4px; margin-bottom: 4px; }
+        .tt-entry span { padding: 6px 4px; border-right: 1px solid #e5e7eb; font-size: 11px; }
+        .tt-entry span:last-child { border-right: 0; }
+
+        .template-muted {
+          color: var(--text-secondary, #6b7280);
+          font-size: 12px;
         }
 
         .template-table-wrapper {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import ScheduleState from "../components/ScheduleState";
+import WeeklyTimetable from "../components/WeeklyTimetable";
 import {
   assignStandardGroup,
   getStandardGroup,
@@ -38,7 +39,15 @@ function selectedGroupId(data) {
   return data.groups[0]?.templateId ?? "";
 }
 
+// "Tutorial 2" for a template built around tutorial 2, else its group number
+function tutorialLabel(group) {
+  return group.tutorialNumbers?.length
+    ? `Tutorial ${group.tutorialNumbers.join(" + ")}`
+    : `Group ${group.groupNumber}`;
+}
+
 function AssignStandardGroup() {
+  const [selectedLectureGroup, setSelectedLectureGroup] = useState("");
   const [studentId, setStudentId] = useState("");
   const [fieldError, setFieldError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -65,7 +74,11 @@ function AssignStandardGroup() {
     try {
       const data = await getStandardGroup(id);
       setAssignment(data);
-      setSelectedTemplateId(selectedGroupId(data));
+      const firstId = selectedGroupId(data);
+      setSelectedTemplateId(firstId);
+      setSelectedLectureGroup(
+        String(data.groups.find((group) => group.templateId === firstId)?.lectureGroup ?? "")
+      );
     } catch (error) {
       setLoadError(error);
     } finally {
@@ -107,6 +120,19 @@ function AssignStandardGroup() {
   }
 
   const selected = assignment?.groups.find((group) => group.templateId === selectedTemplateId);
+
+  // Study groups = lecture groups. Each holds several tutorials (templates).
+  const lectureGroups = assignment
+    ? [...new Set(assignment.groups.map((group) => group.lectureGroup))].sort((a, b) => a - b)
+    : [];
+  const groupsInLecture = assignment
+    ? assignment.groups.filter((group) => String(group.lectureGroup) === selectedLectureGroup)
+    : [];
+
+  // The general schedule: every slot every tutorial option of this lecture group offers
+  const generalSlots = [
+    ...new Map(groupsInLecture.flatMap((group) => group.slots).map((slot) => [slot.id, slot])).values(),
+  ];
   const reassigning =
     Boolean(assignment?.currentGroup) &&
     selectedTemplateId !== assignment.currentGroup.templateId;
@@ -212,8 +238,52 @@ function AssignStandardGroup() {
           ) : (
             <form onSubmit={saveGroup}>
               <fieldset className="group-choices">
-                <legend>Destination group</legend>
-                {assignment.groups.map((group) => {
+                <legend>1. Study group (lecture group)</legend>
+                {lectureGroups.map((lectureGroup) => (
+                  <label
+                    key={lectureGroup}
+                    className={`group-choice ${
+                      String(lectureGroup) === selectedLectureGroup ? "is-selected" : ""
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="lecture-group"
+                      value={lectureGroup}
+                      checked={String(lectureGroup) === selectedLectureGroup}
+                      onChange={() => {
+                        setSelectedLectureGroup(String(lectureGroup));
+                        // The tutorial must belong to the chosen study group
+                        const first = assignment.groups.find(
+                          (group) => group.lectureGroup === lectureGroup
+                        );
+                        setSelectedTemplateId(first?.templateId ?? "");
+                        setFeedback(null);
+                      }}
+                    />
+                    <span className="group-choice-text">
+                      <strong>Study group {lectureGroup}</strong>
+                      <span>
+                        {assignment.groups.filter((group) => group.lectureGroup === lectureGroup).length}{" "}
+                        tutorial option(s)
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+
+              {selectedLectureGroup && (
+                <WeeklyTimetable
+                  title={`General schedule · study group ${selectedLectureGroup} · every tutorial and lab option`}
+                  slots={generalSlots}
+                  codePrefix={`${assignment.student.currentSemester}${assignment.student.major}`}
+                  showSeats
+                />
+              )}
+
+              <fieldset className="group-choices">
+                <legend>2. Tutorial (destination group)</legend>
+                {groupsInLecture.map((group) => {
                   const checked = group.templateId === selectedTemplateId;
 
                   return (
@@ -232,7 +302,9 @@ function AssignStandardGroup() {
                         }}
                       />
                       <span className="group-choice-text">
-                        <strong>Group {group.groupNumber}</strong>
+                        <strong>
+                          {tutorialLabel(group)} · Group {group.groupNumber}
+                        </strong>
                         <span>
                           {group.major} · Semester {group.semester} ·{" "}
                           {group.courseCodes.length > 0
@@ -245,6 +317,14 @@ function AssignStandardGroup() {
                   );
                 })}
               </fieldset>
+
+              {selected && String(selected.lectureGroup) === selectedLectureGroup && (
+                <WeeklyTimetable
+                  title={`Template · ${tutorialLabel(selected)} · group ${selected.groupNumber} · what this student will attend`}
+                  slots={selected.slots}
+                  codePrefix={`${assignment.student.currentSemester}${assignment.student.major}`}
+                />
+              )}
 
               <button
                 type="submit"

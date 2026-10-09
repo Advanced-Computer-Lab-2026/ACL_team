@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import Course from "../models/Course.js";
 import AcademicTerm from "../models/AcademicTerm.js";
 import CourseOffering from "../models/CourseOffering.js";
-import Slot from "../models/Slot.js";
+import Slot, { DEFAULT_CAPACITY } from "../models/Slot.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 
 // If your instructors live in their own model file and nothing else imports
@@ -34,12 +34,25 @@ const VALID_DAYS = [
   "Thursday",
 ];
  
+// Every schedule that still holds the offering's slots. Only schedules that
+// have not started (Not Started, Draft, Reopened) are left out.
 const ACTIVE_SCHEDULE_STATUSES = [
   "Schedule Assigned",
   "Swap Request Open",
   "Swap Completed",
+  "Swap Withdrawn",
+  "Swap Expired",
+  "Ready for Student Review",
+  "Change Request Pending",
+  "Pending Approval",
+  "Awaiting Payment Choice",
+  "Deferred to Next Installment",
+  "Ready to Process",
   "Processed",
 ];
+
+// Winter runs the odd semesters and Spring the even ones. Summer is open.
+const SEASON_SEMESTER_PARITY = { Winter: 1, Spring: 0 };
  
 // Set to false if two slots may share a room at the same time
 const ENFORCE_ROOM_CLASH = true;
@@ -320,7 +333,15 @@ function checkSlot(slot) {
   ) {
     return "Group number must be a whole number of at least 1.";
   }
- 
+
+  // A tutorial or lab belongs to a lecture group
+  if (
+    slot.type !== "Lecture" &&
+    (!Number.isInteger(Number(slot.lectureGroup)) || Number(slot.lectureGroup) < 1)
+  ) {
+    return `A ${String(slot.type).toLowerCase()} needs the lecture group it belongs to (a whole number of at least 1).`;
+  }
+
   if (!slot.room || !String(slot.room).trim()) {
     return "Room is required.";
   }
@@ -338,13 +359,173 @@ function checkSlot(slot) {
 async function findRoomClash({ term, day, room, startTime, endTime, excludeSlotId }) {
   if (!ENFORCE_ROOM_CLASH) return null;
  
-  const query = { term, day, startTime, endTime, room: String(room).trim() };
+  // Overlapping times clash, not only identical ones
+  const query = {
+    term,
+    day,
+    startTime: { $lt: endTime },
+    endTime: { $gt: startTime },
+    room: String(room).trim(),
+  };
  
   if (excludeSlotId) query._id = { $ne: excludeSlotId };
  
   return Slot.findOne(query)
     .collation({ locale: "en", strength: 2 })
     .lean();
+}
+
+/* An instructor cannot teach two overlapping slots in the same term */
+async function findInstructorClash({ term, day, startTime, endTime, instructors, excludeSlotId, excludeOfferingId }) {
+  const names = (instructors || []).map((i) => String(i).trim().toLowerCase()).filter(Boolean);
+  if (names.length === 0) return null;
+
+  const query = {
+    term,
+    day,
+    startTime: { $lt: endTime },
+    endTime: { $gt: startTime },
+  };
+
+  if (excludeSlotId) query._id = { $ne: excludeSlotId };
+
+  const candidates = await Slot.find(query).populate("offering", "instructors").populate("course", "code").lean();
+
+  for (const other of candidates) {
+    if (excludeOfferingId && String(other.offering?._id) === String(excludeOfferingId)) continue;
+
+    const shared = (other.offering?.instructors || []).find((i) => names.includes(String(i).trim().toLowerCase()));
+    if (shared) return { slot: other, instructor: shared };
+  }
+
+  return null;
+}
+
+const instructorClashMessage = ({ slot, instructor }) =>
+  `Instructor ${instructor} already teaches ${slot.course?.code || "another course"} on ${slot.day} ${slot.startTime}-${slot.endTime}.`;
+
+/* Same type + group number cannot meet twice at overlapping times in one offering */
+async function findGroupDuplicate({ offering, type, groupNumber, day, startTime, endTime, excludeSlotId }) {
+  const query = {
+    offering,
+    type,
+    groupNumber: Number(groupNumber),
+    day,
+    startTime: { $lt: endTime },
+    endTime: { $gt: startTime },
+  };
+
+  if (excludeSlotId) query._id = { $ne: excludeSlotId };
+
+  return Slot.findOne(query).lean();
+}
+
+/* Offerings can only be created for a term that has not started */
+function checkTermNotStarted(termDoc, now = new Date()) {
+  if (new Date(termDoc.termStart) <= now) {
+    return `${termDoc.season} ${termDoc.academicYear} has already started, so offerings can no longer be created for it.`;
+  }
+  return null;
+}
+
+/* The course must be taught in this season, and in matching odd/even semesters */
+function checkCourseFitsTerm(courseDoc, termDoc, groups) {
+  const seasons = courseDoc?.offeringSeason || [];
+
+  if (seasons.length > 0 && !seasons.includes(termDoc.season)) {
+    return `${courseLabel(courseDoc)} is only taught in ${seasons.join(" / ")}, not in the ${termDoc.season} term.`;
+  }
+
+  const parity = SEASON_SEMESTER_PARITY[termDoc.season];
+
+  if (parity !== undefined) {
+    const wrong = (groups || []).find((g) => Number(g.semester) % 2 !== parity);
+
+    if (wrong) {
+      return `${termDoc.season} term runs ${parity ? "odd" : "even"} semesters, so ${wrong.major} semester ${wrong.semester} cannot be eligible.`;
+    }
+  }
+
+  return null;
+}
+
+/* A missing capacity falls back to the default for the slot type */
+function withDefaultCapacity(slot) {
+  const missing = slot.maxCapacity === undefined || slot.maxCapacity === null || slot.maxCapacity === "";
+  return missing ? { ...slot, maxCapacity: DEFAULT_CAPACITY[slot.type] } : slot;
+}
+
+/* Only tutorials and labs carry a lecture group */
+const lectureGroupOf = (slot) =>
+  slot.type === "Lecture" ? undefined : Number(slot.lectureGroup);
+
+/*
+ * Any number of tutorial (or lab) numbers may be created for a lecture group,
+ * as long as their seats together do not exceed that lecture group's
+ * maximum capacity. Takes every slot of the offering after the change.
+ * Slots without a lecture group (older data) are not checked.
+ */
+function checkSectionCapacity(allSlots) {
+  const lectureCapacity = new Map();
+
+  for (const s of allSlots) {
+    if (s.type !== "Lecture") continue;
+    const g = Number(s.groupNumber);
+    lectureCapacity.set(g, Math.max(lectureCapacity.get(g) || 0, Number(s.maxCapacity)));
+  }
+
+  for (const type of ["Tutorial", "Lab"]) {
+    const sections = new Map(); // `${lectureGroup}|${number}` -> capacity
+    const parentOf = new Map(); // number -> lecture group
+
+    for (const s of allSlots) {
+      if (s.type !== type || !s.lectureGroup) continue;
+      const number = Number(s.groupNumber);
+      const parent = Number(s.lectureGroup);
+
+      if (parentOf.has(number) && parentOf.get(number) !== parent) {
+        return `${type} ${number} cannot belong to lecture groups ${parentOf.get(number)} and ${parent} at once.`;
+      }
+
+      parentOf.set(number, parent);
+      const key = `${parent}|${number}`;
+      sections.set(key, Math.max(sections.get(key) || 0, Number(s.maxCapacity)));
+    }
+
+    const totals = new Map();
+
+    for (const [key, capacity] of sections) {
+      const parent = Number(key.split("|")[0]);
+      totals.set(parent, (totals.get(parent) || 0) + capacity);
+    }
+
+    for (const [parent, total] of totals) {
+      if (!lectureCapacity.has(parent)) {
+        return `Lecture group ${parent} does not exist yet. Create it before adding ${type.toLowerCase()}s to it.`;
+      }
+
+      if (total > lectureCapacity.get(parent)) {
+        return `${type}s of lecture group ${parent} would total ${total} seats, more than the lecture group's maximum capacity (${lectureCapacity.get(parent)}).`;
+      }
+    }
+  }
+
+  return null;
+}
+
+/* Another group of the same type may not exceed the slots the course hours allow */
+async function checkGroupSlotLimit({ offering, courseDoc, merged, excludeSlotId }) {
+  const limit = requiredComponents(courseDoc)[merged.type];
+  if (!(limit > 0)) return null;
+
+  const query = { offering, type: merged.type, groupNumber: Number(merged.groupNumber) };
+  if (excludeSlotId) query._id = { $ne: excludeSlotId };
+
+  const currentCount = await Slot.countDocuments(query);
+
+  return currentCount >= limit
+    ? `Group ${merged.groupNumber} already has the maximum allowed ${merged.type} slots (${limit}) for this course.`
+    : null;
 }
  
 const roomClashMessage = (slot) =>
@@ -489,8 +670,11 @@ export async function createCourseOffering(req, res) {
       term,
       instructors = [],
       eligibleGroups = [],
-      slots = [],
+      slots: rawSlots = [],
     } = req.body;
+
+    // A missing capacity falls back to the default for the slot type
+    const slots = Array.isArray(rawSlots) ? rawSlots.map(withDefaultCapacity) : rawSlots;
  
     if (!course) {
       return res.status(400).json({ message: "Course is required." });
@@ -518,6 +702,11 @@ export async function createCourseOffering(req, res) {
     if (!termDoc) {
       return res.status(404).json({ message: "Academic term not found." });
     }
+
+    const termStarted = checkTermNotStarted(termDoc);
+    if (termStarted) {
+      return res.status(400).json({ message: termStarted });
+    }
  
     const existing = await CourseOffering.findOne({ course, term });
     if (existing) {
@@ -532,6 +721,11 @@ export async function createCourseOffering(req, res) {
       return res.status(400).json({ message: groupResult.error });
     }
  
+    const wrongSeason = checkCourseFitsTerm(courseDoc, termDoc, groupResult.groups);
+    if (wrongSeason) {
+      return res.status(400).json({ message: wrongSeason });
+    }
+
     const instructorResult = await resolveInstructors(instructors);
     if (instructorResult.error) {
       return res.status(400).json({ message: instructorResult.error });
@@ -558,6 +752,53 @@ export async function createCourseOffering(req, res) {
         });
       }
       typeGroupKeys.add(typeKey);
+
+      // Earlier slots of this same request: same group may not overlap itself,
+      // and one room cannot hold two overlapping slots
+      for (let k = 0; k < i; k++) {
+        const prev = slots[k];
+        const overlaps =
+          prev.day === slot.day &&
+          prev.startTime < slot.endTime &&
+          slot.startTime < prev.endTime;
+
+        if (!overlaps) continue;
+
+        if (prev.type === slot.type && Number(prev.groupNumber) === Number(slot.groupNumber)) {
+          return res.status(400).json({
+            message: `Slot ${i + 1}: ${slot.type} group ${slot.groupNumber} is already scheduled at ${slot.day} ${prev.startTime}-${prev.endTime} in this offering.`,
+          });
+        }
+
+        if (ENFORCE_ROOM_CLASH && String(prev.room).trim().toLowerCase() === String(slot.room).trim().toLowerCase()) {
+          return res.status(409).json({
+            message: `Slot ${i + 1}: room ${slot.room} is used twice on ${slot.day} ${slot.startTime}-${slot.endTime} in this offering.`,
+          });
+        }
+      }
+
+      const sameGroupCount = slots.filter(
+        (x) => x.type === slot.type && Number(x.groupNumber) === Number(slot.groupNumber)
+      ).length;
+      const groupLimit = requiredComponents(courseDoc)[slot.type];
+
+      if (groupLimit > 0 && sameGroupCount > groupLimit) {
+        return res.status(400).json({
+          message: `Slot ${i + 1}: group ${slot.groupNumber} has more than the ${groupLimit} ${slot.type} slot(s) this course allows.`,
+        });
+      }
+
+      const instructorClash = await findInstructorClash({
+        term,
+        day: slot.day,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        instructors: instructorResult.ids,
+      });
+
+      if (instructorClash) {
+        return res.status(409).json({ message: `Slot ${i + 1}: ${instructorClashMessage(instructorClash)}` });
+      }
  
       if (ENFORCE_ROOM_CLASH) {
         const roomKey = `${slot.day}|${slot.startTime}|${String(slot.room)
@@ -587,6 +828,11 @@ export async function createCourseOffering(req, res) {
       }
     }
  
+    const sectionProblem = checkSectionCapacity(slots);
+    if (sectionProblem) {
+      return res.status(400).json({ message: sectionProblem });
+    }
+
     const offering = await CourseOffering.create({
       course,
       term,
@@ -603,6 +849,7 @@ export async function createCourseOffering(req, res) {
           term: offering.term,
           type: slot.type,
           groupNumber: Number(slot.groupNumber),
+          lectureGroup: lectureGroupOf(slot),
           day: slot.day,
           startTime: slot.startTime,
           endTime: slot.endTime,
@@ -757,6 +1004,24 @@ export async function updateCourseOffering(req, res) {
         });
       }
  
+      // New instructors must be free during every slot of this offering
+      const ownSlots = await Slot.find({ offering: offering._id }).lean();
+
+      for (const ownSlot of ownSlots) {
+        const instructorClash = await findInstructorClash({
+          term: offering.term,
+          day: ownSlot.day,
+          startTime: ownSlot.startTime,
+          endTime: ownSlot.endTime,
+          instructors: result.ids,
+          excludeOfferingId: offering._id,
+        });
+
+        if (instructorClash) {
+          return res.status(409).json({ message: instructorClashMessage(instructorClash) });
+        }
+      }
+
       offering.instructors = result.ids;
     }
  
@@ -766,6 +1031,13 @@ export async function updateCourseOffering(req, res) {
  
       if (groupResult.error) {
         return res.status(400).json({ message: groupResult.error });
+      }
+
+      const termDoc = await AcademicTerm.findById(offering.term);
+      const wrongSeason = checkCourseFitsTerm(courseDoc, termDoc, groupResult.groups);
+
+      if (wrongSeason) {
+        return res.status(400).json({ message: wrongSeason });
       }
  
       offering.eligibleGroups = groupResult.groups;
@@ -799,7 +1071,9 @@ export async function addCourseOfferingSlot(req, res) {
       return res.status(404).json({ message: "Course offering not found." });
     }
  
-    const data = req.body;
+    const data = withDefaultCapacity(req.body);
+    // "merged" was never defined in this handler; a new slot is just the request data
+    const merged = data;
     const problem = checkSlot(data);
  
     if (problem) {
@@ -810,20 +1084,42 @@ export async function addCourseOfferingSlot(req, res) {
     if (notAllowed) return res.status(400).json({ message: notAllowed });
 
     // VALIDATE SLOT LIMIT PER GROUP
-    const required = requiredComponents(courseDoc);
-    const limit = required[merged.type];
-    if (limit > 0) {
-      const currentCount = await Slot.countDocuments({
-        offering: offering._id,
-        type: merged.type,
-        groupNumber: Number(merged.groupNumber),
+    const overLimit = await checkGroupSlotLimit({ offering: offering._id, courseDoc, merged });
+    if (overLimit) return res.status(400).json({ message: overLimit });
+
+    const duplicate = await findGroupDuplicate({
+      offering: offering._id,
+      type: data.type,
+      groupNumber: data.groupNumber,
+      day: data.day,
+      startTime: data.startTime,
+      endTime: data.endTime,
+    });
+
+    if (duplicate) {
+      return res.status(409).json({
+        message: `${data.type} group ${data.groupNumber} already meets on ${duplicate.day} ${duplicate.startTime}-${duplicate.endTime}.`,
       });
-      if (currentCount >= limit) {
-        return res.status(400).json({
-          message: `Group ${merged.groupNumber} already has the maximum allowed ${merged.type} slots (${limit}) for this course.`,
-        });
-      }
     }
+
+    // Tutorial / lab seats of a lecture group cannot exceed its lecture capacity
+    const existingSlots = await Slot.find({ offering: offering._id }).lean();
+    const sectionProblem = checkSectionCapacity([...existingSlots, data]);
+    if (sectionProblem) return res.status(400).json({ message: sectionProblem });
+
+    const instructorClash = await findInstructorClash({
+      term: offering.term,
+      day: data.day,
+      startTime: data.startTime,
+      endTime: data.endTime,
+      instructors: offering.instructors,
+      excludeOfferingId: offering._id,
+    });
+
+    if (instructorClash) {
+      return res.status(409).json({ message: instructorClashMessage(instructorClash) });
+    }
+
     const clash = await findRoomClash({
       term: offering.term,
       day: data.day,
@@ -831,17 +1127,18 @@ export async function addCourseOfferingSlot(req, res) {
       startTime: data.startTime,
       endTime: data.endTime,
     });
- 
+
     if (clash) {
       return res.status(409).json({ message: roomClashMessage(clash) });
     }
- 
+
     const slot = await Slot.create({
       offering: offering._id,
       course: offering.course,
       term: offering.term,
       type: data.type,
       groupNumber: Number(data.groupNumber),
+      lectureGroup: lectureGroupOf(data),
       day: data.day,
       startTime: data.startTime,
       endTime: data.endTime,
@@ -878,13 +1175,14 @@ export async function updateCourseOfferingSlot(req, res) {
     const merged = {
       type: body.type ?? slot.type,
       groupNumber: body.groupNumber ?? slot.groupNumber,
+      lectureGroup: body.lectureGroup ?? slot.lectureGroup,
       day: body.day ?? slot.day,
       startTime: body.startTime ?? slot.startTime,
       endTime: body.endTime ?? slot.endTime,
       room: body.room ?? slot.room,
       maxCapacity: body.maxCapacity ?? slot.maxCapacity,
     };
- 
+
     const problem = checkSlot(merged);
     if (problem) {
       return res.status(400).json({ message: problem });
@@ -893,21 +1191,50 @@ export async function updateCourseOfferingSlot(req, res) {
     const notAllowed = checkSlotAllowedForCourse(courseDoc, merged);
     if (notAllowed) return res.status(400).json({ message: notAllowed });
 
-    // VALIDATE SLOT LIMIT PER GROUP
-    const required = requiredComponents(courseDoc);
-    const limit = required[merged.type];
-    if (limit > 0) {
-      const currentCount = await Slot.countDocuments({
-        offering: offering._id,
-        type: merged.type,
-        groupNumber: Number(merged.groupNumber),
+    // VALIDATE SLOT LIMIT PER GROUP (the slot being edited is not counted)
+    const overLimit = await checkGroupSlotLimit({
+      offering: offering._id,
+      courseDoc,
+      merged,
+      excludeSlotId: slot._id,
+    });
+    if (overLimit) return res.status(400).json({ message: overLimit });
+
+    const duplicate = await findGroupDuplicate({
+      offering: offering._id,
+      type: merged.type,
+      groupNumber: merged.groupNumber,
+      day: merged.day,
+      startTime: merged.startTime,
+      endTime: merged.endTime,
+      excludeSlotId: slot._id,
+    });
+
+    if (duplicate) {
+      return res.status(409).json({
+        message: `${merged.type} group ${merged.groupNumber} already meets on ${duplicate.day} ${duplicate.startTime}-${duplicate.endTime}.`,
       });
-      if (currentCount >= limit) {
-        return res.status(400).json({
-          message: `Group ${merged.groupNumber} already has the maximum allowed ${merged.type} slots (${limit}) for this course.`,
-        });
-      }
     }
+
+    // Tutorial / lab seats of a lecture group cannot exceed its lecture capacity
+    const otherSlots = await Slot.find({ offering: offering._id, _id: { $ne: slot._id } }).lean();
+    const sectionProblem = checkSectionCapacity([...otherSlots, merged]);
+    if (sectionProblem) return res.status(400).json({ message: sectionProblem });
+
+    const instructorClash = await findInstructorClash({
+      term: slot.term,
+      day: merged.day,
+      startTime: merged.startTime,
+      endTime: merged.endTime,
+      instructors: offering.instructors,
+      excludeSlotId: slot._id,
+      excludeOfferingId: offering._id,
+    });
+
+    if (instructorClash) {
+      return res.status(409).json({ message: instructorClashMessage(instructorClash) });
+    }
+
     const assignedCount = Number(slot.assignedCount || 0);
  
     if (Number(merged.maxCapacity) < assignedCount) {
@@ -920,6 +1247,7 @@ export async function updateCourseOfferingSlot(req, res) {
       const moved =
         merged.type !== slot.type ||
         Number(merged.groupNumber) !== Number(slot.groupNumber) ||
+        (merged.type !== "Lecture" && Number(merged.lectureGroup) !== Number(slot.lectureGroup)) ||
         merged.day !== slot.day ||
         merged.startTime !== slot.startTime ||
         merged.endTime !== slot.endTime;
@@ -946,6 +1274,7 @@ export async function updateCourseOfferingSlot(req, res) {
  
     slot.type = merged.type;
     slot.groupNumber = Number(merged.groupNumber);
+    slot.lectureGroup = lectureGroupOf(merged);
     slot.day = merged.day;
     slot.startTime = merged.startTime;
     slot.endTime = merged.endTime;
