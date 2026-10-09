@@ -4,6 +4,71 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import CourseOffering from "../models/CourseOffering.js";
 
 // =====================================================
+// Shared slot checks for create and update
+// =====================================================
+
+// Full slots cannot be newly added, and one course component (lecture,
+// tutorial or lab) must come from a single group number.
+function checkTemplateSlots(foundSlots, alreadyInTemplate = [], groupNumber) {
+  const existing = new Set(alreadyInTemplate.map(String));
+
+  // A tutorial or lab belongs to a lecture group. Within one course the
+  // lecture, tutorial and lab of a template must all come from the same
+  // lecture group (older slots with no lecture group are allowed).
+  const lectureGroupByCourse = new Map();
+
+  for (const slot of foundSlots) {
+    const group =
+      slot.type === "Lecture"
+        ? Number(slot.groupNumber)
+        : slot.lectureGroup == null
+        ? null
+        : Number(slot.lectureGroup);
+
+    if (group == null) continue;
+
+    const course = String(slot.course);
+
+    if (lectureGroupByCourse.has(course) && lectureGroupByCourse.get(course) !== group) {
+      return `A template cannot mix lecture groups of the same course (found lecture groups ${lectureGroupByCourse.get(course)} and ${group}).`;
+    }
+
+    lectureGroupByCourse.set(course, group);
+  }
+
+  const full = foundSlots.find(
+    (slot) =>
+      !existing.has(String(slot._id)) &&
+      Number(slot.assignedCount || 0) >= Number(slot.maxCapacity)
+  );
+
+  if (full) {
+    return `${full.type} group ${full.groupNumber} has reached its maximum capacity. Choose another group.`;
+  }
+
+  const groupByComponent = new Map();
+
+  for (const slot of foundSlots) {
+    // Tutorials (and labs) share one number across every course of the
+    // template; a course's lectures only have to agree with each other.
+    const key = slot.type === "Lecture" ? `${slot.course}|Lecture` : slot.type;
+
+    if (
+      groupByComponent.has(key) &&
+      groupByComponent.get(key) !== Number(slot.groupNumber)
+    ) {
+      return slot.type === "Lecture"
+        ? `Only one lecture group per course can be in a template (found groups ${groupByComponent.get(key)} and ${slot.groupNumber}).`
+        : `Only one ${slot.type.toLowerCase()} number can be in a template (found ${slot.type.toLowerCase()} ${groupByComponent.get(key)} and ${slot.groupNumber}).`;
+    }
+
+    groupByComponent.set(key, Number(slot.groupNumber));
+  }
+
+  return null;
+}
+
+// =====================================================
 // Req 28: Create standard schedule template
 // =====================================================
 
@@ -224,6 +289,12 @@ export const createScheduleTemplate = async (req, res) => {
           });
         }
       }
+    }
+
+    const slotProblem = checkTemplateSlots(foundSlots, [], groupNumber);
+
+    if (slotProblem) {
+      return res.status(400).json({ message: slotProblem });
     }
 
     // -------------------------------------------------
@@ -475,6 +546,12 @@ export const updateScheduleTemplate = async (req, res) => {
       }
 
       // Save new slots
+      const slotProblem = checkTemplateSlots(foundSlots, template.slots, groupNumber);
+
+      if (slotProblem) {
+        return res.status(400).json({ message: slotProblem });
+      }
+
       template.slots = uniqueSlotIds;
     }
 

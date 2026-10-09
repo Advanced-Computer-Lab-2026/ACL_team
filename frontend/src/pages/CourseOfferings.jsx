@@ -66,7 +66,72 @@ const TIME_SLOTS = [
 const SLOT_TYPES = ["Lecture", "Tutorial", "Lab"];
 
 // Must match backend/models/Slot.js's DEFAULT_CAPACITY
-const DEFAULT_CAPACITY = { Lecture: 4, Tutorial: 2, Lab: 2 };
+const DEFAULT_CAPACITY = { Lecture: 120, Tutorial: 25, Lab: 25 };
+
+// Winter runs the odd semesters, Spring the even ones (Summer is open)
+const SEASON_PARITY = { Winter: 1, Spring: 0 };
+
+const termHasStarted = (term) =>
+  Boolean(term?.termStart) && new Date(term.termStart) <= new Date();
+
+const groupFitsSeason = (group, season) =>
+  SEASON_PARITY[season] === undefined ||
+  Number(group.semester) % 2 === SEASON_PARITY[season];
+
+// 2 hours = 1 lecture / tutorial / lab per week (see the curriculum sheet)
+const HOUR_FIELD = { Lecture: "lectureHours", Tutorial: "tutorialHours", Lab: "labHours" };
+
+/** Weekly meetings each group of a course may have, from its credit hours. */
+function allowanceFor(course) {
+  const out = {};
+
+  for (const type of ["Lecture", "Tutorial", "Lab"]) {
+    const hours = Number(course?.[HOUR_FIELD[type]] || 0);
+    out[type] = { hours, meetings: Math.ceil(hours / 2) };
+  }
+
+  return out;
+}
+
+// When no hours are stored for a course, every type stays allowed
+const hoursKnown = (allowance) =>
+  Object.values(allowance).some((a) => a.meetings > 0);
+
+function allowedTypesFor(course) {
+  const allowance = allowanceFor(course);
+  if (!hoursKnown(allowance)) return ["Lecture", "Tutorial", "Lab"];
+  return ["Lecture", "Tutorial", "Lab"].filter((t) => allowance[t].meetings > 0);
+}
+
+/** Returns an error message when a list of slots breaks the course's hours. */
+function validateAllowance(course, slots) {
+  const allowance = allowanceFor(course);
+  if (!hoursKnown(allowance)) return "";
+
+  const counts = {};
+
+  for (const slot of slots) {
+    const a = allowance[slot.type];
+
+    if (!a || a.meetings === 0) {
+      return `${course.code} has no ${slot.type.toLowerCase()} hours, so it cannot have a ${slot.type.toLowerCase()} slot.`;
+    }
+
+    const key = `${slot.type}-${Number(slot.groupNumber)}`;
+    counts[key] = (counts[key] || 0) + 1;
+
+    if (counts[key] > a.meetings) {
+      return `${slot.type} group ${slot.groupNumber} can only meet ${a.meetings} time(s) a week (${a.hours} ${slot.type.toLowerCase()} hours).`;
+    }
+  }
+
+  return "";
+}
+
+const courseFitsSeason = (course, season) =>
+  !Array.isArray(course?.offeringSeason) ||
+  course.offeringSeason.length === 0 ||
+  course.offeringSeason.includes(season);
 
 const WIZARD_STEPS = ["Course", "People", "Slots"];
 
@@ -77,11 +142,19 @@ const WIZARD_STEPS = ["Course", "People", "Slots"];
 const emptySlot = () => ({
   type: "Lecture",
   groupNumber: 1,
+  // Tutorials and labs: the lecture group they belong to
+  lectureGroup: 1,
   day: "Saturday",
   timeSlotId: "",
   room: "",
   maxCapacity: DEFAULT_CAPACITY.Lecture,
 });
+
+// A blank slot of the first type the course has hours for
+const emptySlotFor = (course) => {
+  const type = allowedTypesFor(course)[0];
+  return { ...emptySlot(), type, maxCapacity: DEFAULT_CAPACITY[type] };
+};
 
 const emptyForm = (term = "") => ({
   course: "",
@@ -320,6 +393,11 @@ function toggleGroup(list, group) {
 function validateSlot(slot) {
   if (!Number.isInteger(Number(slot.groupNumber)) || Number(slot.groupNumber) < 1)
     return "group number must be a whole number of at least 1.";
+  if (
+    slot.type !== "Lecture" &&
+    (!Number.isInteger(Number(slot.lectureGroup)) || Number(slot.lectureGroup) < 1)
+  )
+    return "enter the lecture group this slot belongs to.";
   if (!TIME_SLOTS.some((t) => String(t.id) === String(slot.timeSlotId)))
     return "choose an official time slot.";
   if (!slot.room?.trim()) return "room is required.";
@@ -334,6 +412,7 @@ function slotPayload(slot) {
   return {
     type: slot.type,
     groupNumber: Number(slot.groupNumber),
+    ...(slot.type === "Lecture" ? {} : { lectureGroup: Number(slot.lectureGroup) }),
     day: slot.day,
     startTime: t?.startTime,
     endTime: t?.endTime,
@@ -350,6 +429,7 @@ function slotToForm(slot) {
   return {
     type: slot.type,
     groupNumber: slot.groupNumber,
+    lectureGroup: slot.lectureGroup ?? "",
     day: slot.day,
     timeSlotId: t?.id || "",
     room: slot.room || "",
@@ -370,7 +450,33 @@ function groupSlots(slots) {
  * SMALL COMPONENTS
  * ------------------------------------------------------------------ */
 
-function SlotFields({ value, onChange }) {
+function AllowanceBanner({ course }) {
+  if (!course) return null;
+
+  const allowance = allowanceFor(course);
+
+  if (!hoursKnown(allowance)) {
+    return <p className="co-hint">No weekly hours are stored for this course, so any slot type is accepted.</p>;
+  }
+
+  return (
+    <div className="co-hint" style={{ margin: "0 0 12px" }}>
+      <b>Allowed slots per group (2 hours = 1 slot):</b>{" "}
+      {["Lecture", "Tutorial", "Lab"].map((type, i) => {
+        const a = allowance[type];
+
+        return (
+          <span key={type}>
+            {i > 0 ? " · " : ""}
+            {type}: {a.meetings > 0 ? `${a.meetings} (${a.hours} h)` : "none"}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function SlotFields({ value, onChange, allowedTypes = SLOT_TYPES }) {
   const set = (name, v) => onChange({ ...value, [name]: v });
 
   return (
@@ -387,7 +493,7 @@ function SlotFields({ value, onChange }) {
             onChange({ ...value, type, maxCapacity: DEFAULT_CAPACITY[type] });
           }}
         >
-          {SLOT_TYPES.map((t) => (
+          {allowedTypes.map((t) => (
             <option key={t} value={t}>
               {t}
             </option>
@@ -396,7 +502,9 @@ function SlotFields({ value, onChange }) {
       </div>
 
       <div className="co-field">
-        <label> Slot Number</label>
+        <label>
+          {value.type === "Lecture" ? "Lecture group number" : `${value.type} number`}
+        </label>
         <input
           className="co-input"
           type="number"
@@ -405,6 +513,23 @@ function SlotFields({ value, onChange }) {
           onChange={(e) => set("groupNumber", e.target.value)}
         />
       </div>
+
+      {value.type !== "Lecture" && (
+        <div className="co-field">
+          <label>Belongs to lecture group</label>
+          <input
+            className="co-input"
+            type="number"
+            min="1"
+            value={value.lectureGroup ?? ""}
+            onChange={(e) => set("lectureGroup", e.target.value)}
+          />
+          <p className="co-hint">
+            Group {value.lectureGroup || "…"}'s template will list this {value.type.toLowerCase()}.
+            Total {value.type.toLowerCase()} seats of a lecture group cannot exceed its lecture capacity.
+          </p>
+        </div>
+      )}
 
       <div className="co-field">
         <label>Day</label>
@@ -617,9 +742,32 @@ function CourseOfferings() {
     [courses, form.course]
   );
 
+  const formTerm = useMemo(
+    () => terms.find((t) => String(t._id) === String(form.term)),
+    [terms, form.term]
+  );
+
+  // Only courses taught in the chosen term's season can be offered
+  const offerableCourses = useMemo(
+    () =>
+      courses.filter((c) => {
+        if (!formTerm) return true;
+        if (!courseFitsSeason(c, formTerm.season)) return false;
+
+        // Winter lists courses of odd semesters, Spring those of even semesters
+        const groups = normalizeCurriculum(c);
+        return groups.length === 0 || groups.some((g) => groupFitsSeason(g, formTerm.season));
+      }),
+    [courses, formTerm]
+  );
+
+  // Only the semesters that run in the chosen term's season (odd/even)
   const curriculumGroups = useMemo(
-    () => normalizeCurriculum(selectedCourse),
-    [selectedCourse]
+    () =>
+      normalizeCurriculum(selectedCourse).filter(
+        (g) => !formTerm || groupFitsSeason(g, formTerm.season)
+      ),
+    [selectedCourse, formTerm]
   );
 
   // Dropdown options for the wizard's instructor picker: only the
@@ -769,7 +917,9 @@ function CourseOfferings() {
   /* ---------------------------- CREATE WIZARD ---------------------------- */
 
   function openWizard() {
-    setForm(emptyForm(selectedTermId));
+    // A term that has already started cannot get new offerings
+    const current = terms.find((t) => String(t._id) === String(selectedTermId));
+    setForm(emptyForm(termHasStarted(current) ? "" : selectedTermId));
     setWizardStep(0);
   }
 
@@ -783,6 +933,9 @@ function CourseOfferings() {
     if (wizardStep === 0) {
       if (!form.course) return push("error", "Select a course.");
       if (!form.term) return push("error", "Select an academic term.");
+      if (termHasStarted(formTerm)) {
+        return push("error", "That term has already started, so offerings can no longer be created for it.");
+      }
     }
 
     if (wizardStep === 1 && form.eligibleGroups.length === 0) {
@@ -801,14 +954,17 @@ function CourseOfferings() {
 
       if (problem) return push("error", `Slot ${i + 1}: ${problem}`);
 
-      const key = `${slot.type}-${Number(slot.groupNumber)}`;
+      const key = `${slot.type}-${Number(slot.groupNumber)}-${slot.day}-${slot.timeSlotId}`;
 
       if (keys.has(key)) {
-        return push("error", `Duplicate ${slot.type} group ${slot.groupNumber}.`);
+        return push("error", `Duplicate ${slot.type} group ${slot.groupNumber} at the same day and time.`);
       }
 
       keys.add(key);
     }
+
+    const hoursProblem = validateAllowance(selectedCourse, form.slots);
+    if (hoursProblem) return push("error", hoursProblem);
 
     const ok = await run(
       "create",
@@ -926,11 +1082,17 @@ function CourseOfferings() {
   }
 
   function startAddSlot(offering) {
-    const used = (offering.slots || [])
-      .filter((s) => s.type === "Lecture")
-      .map((s) => Number(s.groupNumber));
+    const base = emptySlotFor(offering.course);
+    const allowance = allowanceFor(offering.course)[base.type];
+    const ofType = (offering.slots || []).filter((s) => s.type === base.type);
 
-    setNewSlot({ ...emptySlot(), groupNumber: Math.max(0, ...used) + 1 });
+    // Fill a group that still has room for another weekly meeting first
+    const open = [...new Set(ofType.map((s) => Number(s.groupNumber)))]
+      .sort((a, b) => a - b)
+      .find((g) => ofType.filter((s) => Number(s.groupNumber) === g).length < allowance.meetings);
+    const next = Math.max(0, ...ofType.map((s) => Number(s.groupNumber))) + 1;
+
+    setNewSlot({ ...base, groupNumber: open ?? next });
     setAddingSlot(true);
     setEditingSlotId(null);
   }
@@ -1240,17 +1402,21 @@ function CourseOfferings() {
                     course: e.target.value,
                     eligibleGroups: [],
                     instructors: [],
+                    slots: [
+                      emptySlotFor(courses.find((x) => String(x._id) === e.target.value)),
+                    ],
                   }))
                 }
               >
                 <option value="">Select a course</option>
-                {courses.map((course) => (
+                {offerableCourses.map((course) => (
                   <option key={course._id} value={course._id}>
                     {getCourseCode(course)}
                     {getCourseName(course) ? ` — ${getCourseName(course)}` : ""}
                   </option>
                 ))}
               </select>
+              <AllowanceBanner course={selectedCourse} />
             </div>
 
             <div className="co-field full">
@@ -1258,18 +1424,29 @@ function CourseOfferings() {
               <select
                 className="co-select"
                 value={form.term}
-                onChange={(e) => setForm((c) => ({ ...c, term: e.target.value }))}
+                onChange={(e) =>
+                  setForm((c) => ({
+                    ...c,
+                    term: e.target.value,
+                    course: "",
+                    eligibleGroups: [],
+                    instructors: [],
+                  }))
+                }
               >
                 <option value="">Select an academic term</option>
                 {terms.map((term) => (
-                  <option key={term._id} value={term._id}>
+                  <option key={term._id} value={term._id} disabled={termHasStarted(term)}>
                     {getTermLabel(term)}
+                    {termHasStarted(term) ? " (already started)" : ""}
                   </option>
                 ))}
               </select>
               <p className="co-hint">
                 New offerings start unpublished, so you can finish setting them
-                up before students can see them.
+                up before students can see them. Terms that have already started
+                cannot get new offerings, and only courses taught in the term's
+                season are listed.
               </p>
             </div>
           </div>
@@ -1321,13 +1498,14 @@ function CourseOfferings() {
               <div>
                 <h3>Teaching slots</h3>
                 <p>Add every lecture, tutorial and lab group for this offering.</p>
+                <AllowanceBanner course={selectedCourse} />
               </div>
 
               <button
                 type="button"
                 className="co-btn sm"
                 onClick={() =>
-                  setForm((c) => ({ ...c, slots: [...c.slots, emptySlot()] }))
+                  setForm((c) => ({ ...c, slots: [...c.slots, emptySlotFor(selectedCourse)] }))
                 }
               >
                 <Plus size={14} /> Add slot
@@ -1356,7 +1534,11 @@ function CourseOfferings() {
                   )}
                 </div>
 
-                <SlotFields value={slot} onChange={(v) => updateSlotAt(index, v)} />
+                <SlotFields
+                  value={slot}
+                  onChange={(v) => updateSlotAt(index, v)}
+                  allowedTypes={allowedTypesFor(selectedCourse)}
+                />
               </div>
             ))}
           </div>
@@ -1552,7 +1734,8 @@ function CourseOfferings() {
             {addingSlot && (
               <div className="co-slotcard" style={{ marginBottom: "18px" }}>
                 <div className="co-slotcard-head">New slot</div>
-                <SlotFields value={newSlot} onChange={setNewSlot} />
+                <AllowanceBanner course={managed.course} />
+                <SlotFields value={newSlot} onChange={setNewSlot} allowedTypes={allowedTypesFor(managed.course)} />
                 <div className="co-slot-edit" style={{ padding: "14px 0 0", background: "none" }}>
                   <div className="actions">
                     <button
@@ -1573,7 +1756,14 @@ function CourseOfferings() {
             ) : (
               groupSlots(managed.slots).map((group) => (
                 <div key={group.type} className="co-slotgroup">
-                  <h4>{group.type}s</h4>
+                  <h4>
+                    {group.type}s
+                    {hoursKnown(allowanceFor(managed.course)) && (
+                      <span className="co-hint" style={{ fontWeight: 400 }}>
+                        {" "}— each group meets {allowanceFor(managed.course)[group.type].meetings} time(s) a week
+                      </span>
+                    )}
+                  </h4>
 
                   {group.slots.map((slot) => {
                     const assigned = Number(slot.assignedCount || 0);
@@ -1585,6 +1775,9 @@ function CourseOfferings() {
                           <div>
                             <div className="co-slot-title">
                               {slot.type} {slot.groupNumber}
+                              {slot.type !== "Lecture" && slot.lectureGroup
+                                ? ` · lecture group ${slot.lectureGroup}`
+                                : ""}
                             </div>
 
                             <div className="co-slot-meta">
@@ -1638,7 +1831,7 @@ function CourseOfferings() {
                               </p>
                             )}
 
-                            <SlotFields value={slotDraft} onChange={setSlotDraft} />
+                            <SlotFields value={slotDraft} onChange={setSlotDraft} allowedTypes={allowedTypesFor(managed.course)} />
 
                             <div className="actions">
                               <button

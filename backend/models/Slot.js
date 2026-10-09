@@ -28,7 +28,12 @@ const slotSchema = new mongoose.Schema(
       required: true,
       enum: ["Lecture", "Tutorial", "Lab"],
     },
+    // For a lecture this is the lecture group number. For a tutorial or lab it
+    // is the tutorial / lab number (unique per offering and type).
     groupNumber: { type: Number, required: true, min: 1 },
+    // Tutorials and labs only: the lecture group they belong to. A template
+    // for group N lists the tutorials and labs of lecture group N.
+    lectureGroup: { type: Number, min: 1 },
     // The GUC week runs Saturday to Thursday
     day: {
       type: String,
@@ -92,6 +97,7 @@ slotSchema.statics.createOverflowGroup = async function (fullSlot) {
         term: fullSlot.term,
         type: fullSlot.type,
         groupNumber,
+        lectureGroup: fullSlot.lectureGroup,
         day: fullSlot.day,
         startTime: fullSlot.startTime,
         endTime: fullSlot.endTime,

@@ -143,7 +143,21 @@ async function startServer() {
     console.log("MongoDB connected");
     console.log("Database:", mongoose.connection.name);
 
-    
+    // Older databases still have a unique index on (offering, type, groupNumber).
+    // A group can meet more than once a week (2 hours = 1 slot), so only the
+    // index that also includes day and startTime may stay.
+    try {
+      await mongoose.connection
+        .collection("slots")
+        .dropIndex("offering_1_type_1_groupNumber_1");
+      console.log("Dropped outdated slots index offering_1_type_1_groupNumber_1");
+    } catch (error) {
+      // Index (or collection) not there: nothing to do
+      if (error?.codeName !== "IndexNotFound" && error?.codeName !== "NamespaceNotFound") {
+        console.warn("Could not check the slots index:", error.message);
+      }
+    }
+
 
     app.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);

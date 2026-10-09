@@ -247,7 +247,24 @@ function assertCapacity(slots, toClaim) {
   }
 }
 
+// The lecture group a template belongs to: its lectures' group number, else
+// the lecture group stored on its tutorials and labs, else its own number.
+function templateLectureGroup(template, slots) {
+  const lecture = slots.find((slot) => slot?.type === "Lecture");
+
+  if (lecture) {
+    return lecture.groupNumber;
+  }
+
+  const child = slots.find((slot) => slot?.lectureGroup != null);
+  return child ? child.lectureGroup : template.groupNumber;
+}
+
 function groupSummary(template, slots = template.slots ?? []) {
+  const tutorialNumbers = [
+    ...new Set(slots.filter((slot) => slot?.type === "Tutorial").map((slot) => slot.groupNumber)),
+  ].sort((left, right) => left - right);
+
   return {
     templateId: String(template._id),
     groupNumber: template.groupNumber,
@@ -255,6 +272,23 @@ function groupSummary(template, slots = template.slots ?? []) {
     semester: template.semester,
     courseCodes: courseCodesFromSlots(slots),
     slotCount: slots.length,
+    lectureGroup: templateLectureGroup(template, slots),
+    tutorialNumbers,
+    // The template's real timetable, so the page can draw it
+    slots: slots.map((slot) => ({
+      id: String(slot._id),
+      courseCode: slot.course?.code ?? "",
+      courseName: slot.course?.name ?? "",
+      type: slot.type,
+      groupNumber: slot.groupNumber,
+      lectureGroup: slot.lectureGroup ?? null,
+      day: slot.day,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+      room: slot.room,
+      maxCapacity: slot.maxCapacity,
+      assignedCount: slot.assignedCount ?? 0,
+    })),
   };
 }
 
@@ -430,8 +464,9 @@ export async function getStandardGroupAssignment(studentId, now = new Date()) {
   })
     .populate({
       path: "slots",
-      select: "course offering",
-      populate: { path: "course", select: "code" },
+      select:
+        "course offering type groupNumber lectureGroup day startTime endTime room maxCapacity assignedCount",
+      populate: { path: "course", select: "code name" },
     })
     .lean();
 
