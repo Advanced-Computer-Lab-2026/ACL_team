@@ -26,6 +26,18 @@ async function createTerm(req, res) {
       swapDeadline,
     } = req.body;
 
+    // Requirement: an academic term cannot be created to start in the past.
+    // Compared against the start of today (not the exact current time), so
+    // creating a term that starts today is still allowed.
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    if (new Date(termStart) < startOfToday) {
+      return res.status(400).json({
+        message: "Term start cannot be in the past.",
+      });
+    }
+
     const term = new AcademicTerm({
       academicYear,
       season,
@@ -56,6 +68,7 @@ async function createTerm(req, res) {
     return res.status(400).json({ message: err.message });
   }
 }
+
 
 //update
 
