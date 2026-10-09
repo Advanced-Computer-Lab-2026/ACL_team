@@ -17,6 +17,7 @@ const courseSchema = new mongoose.Schema(
       },
     ],
     offeringSeason: [{ type: String, enum: ["Winter", "Spring", "Summer"] }],
+    possibleInstructors: [{ type: String, trim: true }],
     prerequisites: [{ type: String }],
     // Weekly hours per component from the curriculum sheet (2 hours = one
     // session). Used to know which components a course has, e.g. whether it

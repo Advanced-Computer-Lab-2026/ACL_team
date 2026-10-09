@@ -24,7 +24,6 @@ import api from "../services/api.js";
 
 import {
   getCourseOfferingsByTerm,
-  getInstructors,
   createCourseOffering,
   updateCourseOffering,
   addCourseOfferingSlot,
@@ -549,8 +548,7 @@ function InstructorPicker({ options, value, onChange }) {
 
       {options.length === 0 && (
         <p className="co-hint">
-          No instructors were returned by the server. Check the instructor
-          model settings at the top of courseOfferingController.js.
+          No instructors are listed for this course in the catalogue yet.
         </p>
       )}
     </div>
@@ -576,7 +574,6 @@ function CourseOfferings() {
 
   const [terms, setTerms] = useState([]);
   const [courses, setCourses] = useState([]);
-  const [instructors, setInstructors] = useState([]);
   const [offerings, setOfferings] = useState([]);
   const [selectedTermId, setSelectedTermId] = useState("");
 
@@ -614,6 +611,20 @@ function CourseOfferings() {
 
   const curriculumGroups = useMemo(
     () => normalizeCurriculum(selectedCourse),
+    [selectedCourse]
+  );
+
+  // Dropdown options for the wizard's instructor picker: only the
+  // instructors tied to the selected course (Course.possibleInstructors,
+  // seeded from seed.js's INSTRUCTORS_BY_COURSE), not a global list.
+  const courseInstructorOptions = useMemo(
+    () =>
+      (selectedCourse?.possibleInstructors || []).map((name) => ({
+        _id: name,
+        name,
+        instructorId: "",
+        email: "",
+      })),
     [selectedCourse]
   );
 
@@ -683,14 +694,6 @@ function CourseOfferings() {
         setCourses(Array.isArray(data) ? data : data?.courses || []);
       } catch (err) {
         push("error", getErrorMessage(err, "Failed to load courses."));
-      }
-    })();
-
-    (async () => {
-      try {
-        setInstructors(await getInstructors());
-      } catch (err) {
-        push("error", getErrorMessage(err, "Failed to load instructors."));
       }
     })();
   }, [push]);
@@ -966,12 +969,22 @@ function CourseOfferings() {
 
   const managedCurriculum = managed ? normalizeCurriculum(managed.course) : [];
 
-  // Offering instructors may not appear in the picker list (e.g. old data)
+  // Dropdown options for the Manage drawer's "Edit instructors": the
+  // managed offering's course's possibleInstructors, plus any instructor
+  // already assigned to the offering (kept visible/removable even if it's
+  // since fallen off the course's catalogue list).
   const draftInstructorOptions = useMemo(() => {
-    const merged = new Map(instructors.map((i) => [i._id, i]));
+    const courseOptions = (managed?.course?.possibleInstructors || []).map((name) => ({
+      _id: name,
+      name,
+      instructorId: "",
+      email: "",
+    }));
+
+    const merged = new Map(courseOptions.map((o) => [o._id, o]));
     (managed?.instructors || []).forEach((i) => merged.set(i._id, i));
     return [...merged.values()];
-  }, [instructors, managed]);
+  }, [managed]);
 
   return (
     <div>
@@ -1214,7 +1227,12 @@ function CourseOfferings() {
                 className="co-select"
                 value={form.course}
                 onChange={(e) =>
-                  setForm((c) => ({ ...c, course: e.target.value, eligibleGroups: [] }))
+                  setForm((c) => ({
+                    ...c,
+                    course: e.target.value,
+                    eligibleGroups: [],
+                    instructors: [],
+                  }))
                 }
               >
                 <option value="">Select a course</option>
@@ -1260,7 +1278,7 @@ function CourseOfferings() {
               </div>
 
               <InstructorPicker
-                options={instructors}
+                options={courseInstructorOptions}
                 value={form.instructors}
                 onChange={(ids) => setForm((c) => ({ ...c, instructors: ids }))}
               />
