@@ -143,13 +143,7 @@ async function startServer() {
     console.log("MongoDB connected");
     console.log("Database:", mongoose.connection.name);
 
-    const testOfferings = await mongoose.connection.db
-      .collection("courseofferings")
-      .find({})
-      .toArray();
-
-    console.log("Course offerings found:", testOfferings.length);
-    console.log("Course offerings:", testOfferings);
+    
 
     app.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);

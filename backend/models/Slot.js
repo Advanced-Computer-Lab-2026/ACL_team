@@ -61,8 +61,8 @@ slotSchema.virtual("remainingCapacity").get(function () {
   return this.maxCapacity - this.assignedCount;
 });
 
-// e.g. only one "Tutorial 3" per offering
-slotSchema.index({ offering: 1, type: 1, groupNumber: 1 }, { unique: true });
+// e.g. only one "Tutorial 3" per offering at a specific time
+slotSchema.index({ offering: 1, type: 1, groupNumber: 1, day: 1, startTime: 1 }, { unique: true });
 // Room and timetable clash checks within a term
 slotSchema.index({ term: 1, day: 1, room: 1 });
 
