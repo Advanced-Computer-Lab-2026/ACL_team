@@ -754,10 +754,7 @@ function toCourseDocument(course) {
     curriculum,
     offeringSeason: ["Winter", "Spring"],
     prerequisites: course.prerequisites,
-    lectureHours,
-    tutorialHours,
-    labHours,
-    totalHours,
+    possibleInstructors: INSTRUCTORS_BY_COURSE[course.code] || [],
     active: true
   };
 }
