@@ -934,25 +934,37 @@ export default function ScheduleTemplate() {
             <label>Academic Term</label>
 
             <select
-              value={selectedTerm}
-              onChange={(e) => {
-                setSelectedTerm(e.target.value);
-                setPicks({});
-              }}
-            >
-              <option value="">
-                Select academic term
-              </option>
+  value={selectedTerm}
+  onChange={(e) => {
+    setSelectedTerm(e.target.value);
+    setPicks({});
+  }}
+>
+  <option value="">
+    Select academic term
+  </option>
 
-              {terms.map((term) => (
-                <option
-                  key={term._id}
-                  value={term._id}
-                >
-                  {academicTermLabel(term)}
-                </option>
-              ))}
-            </select>
+  {terms.map((term) => {
+    // A term whose teaching period is already over can never be
+    // used: assignStandardGroupService only ever assigns
+    // students to the current term, so a new template for an
+    // ended term would be dead data. Existing templates for an
+    // ended term (opened via "Edit") still display and can
+    // still be updated or unpublished; this only blocks picking
+    // one from the dropdown going forward.
+    const ended = term.termEnd && new Date(term.termEnd) < new Date();
+
+    return (
+      <option
+        key={term._id}
+        value={term._id}
+        disabled={ended}
+      >
+        {academicTermLabel(term)}{ended ? " (ended)" : ""}
+      </option>
+    );
+  })}
+</select>
           </div>
 
           {/* MAJOR */}
