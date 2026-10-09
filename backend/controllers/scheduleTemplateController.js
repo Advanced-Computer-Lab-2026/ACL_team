@@ -2,6 +2,8 @@ import ScheduleTemplate from "../models/ScheduleTemplate.js";
 import Slot from "../models/Slot.js";
 import AcademicTerm from "../models/AcademicTerm.js";
 import CourseOffering from "../models/CourseOffering.js";
+import mongoose from "mongoose";
+import StudentSchedule from "../models/StudentSchedule.js";
 
 // =====================================================
 // Shared slot checks for create and update
@@ -699,6 +701,76 @@ export const getScheduleTemplates = async (req, res) => {
 
     return res.status(500).json({
       message: "Failed to fetch schedule templates",
+      error: error.message,
+    });
+  }
+};
+// =====================================================
+// Delete a standard schedule template (Coordinator)
+// Only the template is removed: its slots belong to the course
+// offerings and stay. A template that students are assigned to
+// cannot be deleted until they are moved to another group.
+// =====================================================
+
+export const deleteScheduleTemplate = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // -------------------------------------------------
+    // 1. Validate the template ID
+    // -------------------------------------------------
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        message: "Invalid schedule template ID",
+      });
+    }
+
+    // -------------------------------------------------
+    // 2. Find template
+    // -------------------------------------------------
+
+    const template = await ScheduleTemplate.findById(id);
+
+    if (!template) {
+      return res.status(404).json({
+        message: "Standard schedule template not found",
+      });
+    }
+
+    // -------------------------------------------------
+    // 3. Block deletion while students are assigned to it
+    // -------------------------------------------------
+
+    const assignedStudents = await StudentSchedule.countDocuments({
+      template: template._id,
+    });
+
+    if (assignedStudents > 0) {
+      return res.status(409).json({
+        message:
+          `${assignedStudents} student(s) are assigned to ${template.major} semester ` +
+          `${template.semester} group ${template.groupNumber}. ` +
+          "Move them to another group before deleting this template.",
+        assignedStudents,
+      });
+    }
+
+    // -------------------------------------------------
+    // 4. Delete the template only (slots and offerings stay)
+    // -------------------------------------------------
+
+    await template.deleteOne();
+
+    return res.status(200).json({
+      message: "Standard schedule template deleted successfully",
+      deletedId: String(template._id),
+    });
+  } catch (error) {
+    console.error("Delete schedule template error:", error);
+
+    return res.status(500).json({
+      message: "Failed to delete schedule template",
       error: error.message,
     });
   }

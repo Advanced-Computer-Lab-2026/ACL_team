@@ -4,6 +4,7 @@ import {
   createScheduleTemplate,
   updateScheduleTemplate,
   getScheduleTemplates,
+  deleteScheduleTemplate,
 } from "../controllers/scheduleTemplateController.js";
 import requireRole from "../middleware/requireRole.js";
 
@@ -20,5 +21,8 @@ router.get("/", getScheduleTemplates);
 
 // Req 29 - Update standard schedule template
 router.patch("/", updateScheduleTemplate);
+
+// Delete a standard schedule template (blocked while students are assigned to it)
+router.delete("/:id", deleteScheduleTemplate);
 
 export default router;

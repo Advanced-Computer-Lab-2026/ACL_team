@@ -22,3 +22,10 @@ export async function updateScheduleTemplate(data) {
 
   return response.data;
 }
+
+// Delete a standard schedule template (blocked while students are assigned to it)
+export async function deleteScheduleTemplate(id) {
+  const response = await api.delete(`/schedule-templates/${id}`);
+
+  return response.data;
+}

@@ -4,6 +4,7 @@ import {
   getScheduleTemplates,
   createScheduleTemplate,
   updateScheduleTemplate,
+  deleteScheduleTemplate,
 } from "../services/scheduleTemplateService.js";
 
 import { academicTermLabel, getAcademicTerms } from "../services/academicTermService.js";
@@ -317,6 +318,9 @@ export default function ScheduleTemplate() {
 
   // Template whose weekly timetable is open under the "Existing Templates" table
   const [viewingTemplateId, setViewingTemplateId] = useState("");
+
+  // Template currently being deleted (disables its Delete button)
+  const [deletingId, setDeletingId] = useState("");
 
   // =====================================================
   // Load academic terms
@@ -802,6 +806,46 @@ export default function ScheduleTemplate() {
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  // =====================================================
+  // Delete template
+  // =====================================================
+
+  async function handleDelete(template) {
+    const label = `${template.major} semester ${template.semester}, group ${template.groupNumber}`;
+
+    if (!window.confirm(`Delete the schedule template for ${label}? This cannot be undone.`)) {
+      return;
+    }
+
+    try {
+      setError("");
+      setSuccess("");
+      setDeletingId(template._id);
+
+      await deleteScheduleTemplate(template._id);
+
+      // If this template was open in the form or the timetable view, close it
+      if (editingTemplate?._id === template._id) resetForm();
+      if (viewingTemplateId === template._id) setViewingTemplateId("");
+
+      setSuccess(`Schedule template for ${label} deleted successfully.`);
+
+      await loadTemplates();
+    } catch (err) {
+      console.error(err);
+
+      setError(
+        err.response?.data?.message ||
+          "Failed to delete schedule template"
+      );
+    } finally {
+      setDeletingId("");
+
+      // The success / error message is at the top of the page
+      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
 
@@ -1325,6 +1369,15 @@ export default function ScheduleTemplate() {
                         >
                           {viewingTemplateId === template._id ? "Hide" : "View"}
                         </button>
+                        {" "}
+                        <button
+                          type="button"
+                          className="delete-button"
+                          disabled={deletingId === template._id}
+                          onClick={() => handleDelete(template)}
+                        >
+                          {deletingId === template._id ? "Deleting..." : "Delete"}
+                        </button>
                       </td>
 
                     </tr>
@@ -1630,6 +1683,21 @@ export default function ScheduleTemplate() {
         .edit-button {
           background: var(--primary-soft, #eff6ff);
           color: var(--primary, #2563eb);
+        }
+
+        .delete-button {
+          border: none;
+          border-radius: 10px;
+          padding: 10px 16px;
+          font-weight: 700;
+          cursor: pointer;
+          background: #fef2f2;
+          color: #b91c1c;
+        }
+
+        .delete-button:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
         }
 
         .wk-toggle { display: flex; gap: 8px; margin-bottom: 14px; }
