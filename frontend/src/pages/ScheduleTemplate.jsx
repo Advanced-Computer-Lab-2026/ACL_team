@@ -7,8 +7,16 @@ import {
 } from "../services/scheduleTemplateService.js";
 
 import { academicTermLabel, getAcademicTerms } from "../services/academicTermService.js";
-import { getCourseOfferingsByTerm } from "../services/courseOfferingService.js";
+import {
+  getCourseOfferingsByTerm,
+  addCourseOfferingSlot,
+} from "../services/courseOfferingService.js";
+
 const SLOT_TYPES = ["Lecture", "Tutorial", "Lab"];
+
+// Must match backend/models/Slot.js's DEFAULT_CAPACITY
+const DEFAULT_CAPACITY = { Lecture: 120, Tutorial: 25, Lab: 25 };
+
 export default function ScheduleTemplate() {
   const [terms, setTerms] = useState([]);
   const [offerings, setOfferings] = useState([]);
@@ -31,6 +39,9 @@ export default function ScheduleTemplate() {
   const selectedSlots = useMemo(() => Object.values(picks).flat().filter(Boolean), [picks]);
   const [editingTemplate, setEditingTemplate] = useState(null);
   const [published, setPublished] = useState(false);
+
+  // "offeringId|Type:index" of the dropdown currently creating an overflow group
+  const [creatingKey, setCreatingKey] = useState("");
 
   // =====================================================
   // Load academic terms
@@ -170,6 +181,77 @@ export default function ScheduleTemplate() {
 
   function setPick(key, index, slotId) {
     setPicks((cur) => ({ ...cur, [key]: cur[key].map((v, i) => (i === index ? slotId : v)) }));
+  }
+
+  // A real slot was chosen in one of the per-course dropdowns.
+  // The special "__create__" value means: this type is completely full for
+  // this offering, so create a brand-new group instead of picking one.
+  function handleSelectChange(key, index, rawValue, offering, type) {
+    if (rawValue === "__create__") {
+      handleCreateGroup(offering, type, key, index);
+      return;
+    }
+
+    setPick(key, index, rawValue);
+  }
+
+  // Creates a new Lecture/Tutorial/Lab group for this offering once every
+  // existing group of that type has 0 remaining seats, then selects it.
+  // The new group copies day/time/room from an existing group of the same
+  // type (giving the room a "(group N)" suffix so it never clashes) and
+  // uses the standard default capacity (Lecture 120, Tutorial/Lab 25).
+  async function handleCreateGroup(offering, type, key, index) {
+    const creatingId = `${key}:${index}`;
+
+    try {
+      setError("");
+      setCreatingKey(creatingId);
+
+      const existingOfType = (offering.slots || []).filter((s) => s.type === type);
+      const base = existingOfType[0];
+
+      if (!base) {
+        setError(
+          `No existing ${type.toLowerCase()} group exists yet for ${
+            offering.course?.code || "this course"
+          } to copy the day, time and room from. Add one first in Course Offerings.`
+        );
+        return;
+      }
+
+      const nextGroupNumber =
+        Math.max(0, ...existingOfType.map((s) => Number(s.groupNumber) || 0)) + 1;
+      const baseRoom = String(base.room || "").split(" (group")[0];
+
+      const payload = {
+        type,
+        groupNumber: nextGroupNumber,
+        day: base.day,
+        startTime: base.startTime,
+        endTime: base.endTime,
+        room: `${baseRoom} (group ${nextGroupNumber})`,
+        maxCapacity: DEFAULT_CAPACITY[type],
+      };
+
+      const result = await addCourseOfferingSlot(offering._id, payload);
+      const newSlotId = result?.slot?._id;
+
+      // Keep every slot already chosen elsewhere selected, and add the new one
+      setPendingSlotIds([...selectedSlots, newSlotId].filter(Boolean));
+
+      await loadOfferings(selectedTerm);
+
+      setSuccess(`New ${type.toLowerCase()} group ${nextGroupNumber} created and selected.`);
+    } catch (err) {
+      console.error(err);
+
+      setError(
+        err.response?.data?.message ||
+          `Failed to create a new ${type.toLowerCase()} group.`
+      );
+    } finally {
+      setCreatingKey("");
+    }
   }
 
   // Returns a message, or "" when the selection can be saved
@@ -360,7 +442,7 @@ export default function ScheduleTemplate() {
   // Group slots by course
   // =====================================================
 
-  
+
 
   return (
     <div className="schedule-template-page">
@@ -622,13 +704,20 @@ export default function ScheduleTemplate() {
           const key = `${offering._id}|${type}`;
           const values = picks[key] || [];
           const open = slots[type].filter((s) => Number(s.remainingCapacity) > 0).length;
+          const hasOpenSlot = open > 0;
 
           return values.map((value, i) => {
             const others = values.filter((_, n) => n !== i);
+            const creatingThis = creatingKey === `${key}:${i}`;
+
             return (
               <div key={`${key}-${i}`} className="template-field">
                 <label>{type} {i + 1} of {need}</label>
-                <select value={value} onChange={(e) => setPick(key, i, e.target.value)}>
+                <select
+                  value={value}
+                  disabled={creatingThis}
+                  onChange={(e) => handleSelectChange(key, i, e.target.value, offering, type)}
+                >
                   <option value="">Choose a {type.toLowerCase()}…</option>
                   {slots[type]
                     .filter((s) => !others.includes(s._id))
@@ -640,6 +729,13 @@ export default function ScheduleTemplate() {
                         </option>
                       );
                     })}
+                  {!hasOpenSlot && (
+                    <option value="__create__">
+                      {creatingThis
+                        ? "Creating new group..."
+                        : `+ Create new ${type.toLowerCase()} group (all full)`}
+                    </option>
+                  )}
                 </select>
                 {open < need && i === 0 && (
                   <span className="template-warn">

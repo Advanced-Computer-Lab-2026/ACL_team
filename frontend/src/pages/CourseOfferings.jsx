@@ -65,33 +65,22 @@ const TIME_SLOTS = [
 
 const SLOT_TYPES = ["Lecture", "Tutorial", "Lab"];
 
+// Must match backend/models/Slot.js's DEFAULT_CAPACITY
+const DEFAULT_CAPACITY = { Lecture: 4, Tutorial: 2, Lab: 2 };
+
 const WIZARD_STEPS = ["Course", "People", "Slots"];
 
 /* ------------------------------------------------------------------ *
  * HELPERS
  * ------------------------------------------------------------------ */
 
-const DEFAULT_CAPACITY = { Lecture: 120, Tutorial: 25, Lab: 25 };
-
-const requiredMeetings = (hours) => Math.ceil(Number(hours || 0) / 2);
-const requiredComponents = (course) => ({
-  Lecture: requiredMeetings(course?.lectureHours),
-  Tutorial: requiredMeetings(course?.tutorialHours),
-  Lab: requiredMeetings(course?.labHours),
-});
-function allowedTypes(course) {
-  const need = requiredComponents(course);
-  const types = SLOT_TYPES.filter((t) => need[t] > 0);
-  return types.length ? types : SLOT_TYPES;
-}
-
-const emptySlot = (type = "Lecture", groupNumber = 1) => ({
-  type,
-  groupNumber,
+const emptySlot = () => ({
+  type: "Lecture",
+  groupNumber: 1,
   day: "Saturday",
   timeSlotId: "",
   room: "",
-  maxCapacity: DEFAULT_CAPACITY[type],
+  maxCapacity: DEFAULT_CAPACITY.Lecture,
 });
 
 const emptyForm = (term = "") => ({
@@ -381,7 +370,7 @@ function groupSlots(slots) {
  * SMALL COMPONENTS
  * ------------------------------------------------------------------ */
 
-function SlotFields({ value, onChange, allowedTypes = SLOT_TYPES }) {
+function SlotFields({ value, onChange }) {
   const set = (name, v) => onChange({ ...value, [name]: v });
 
   return (
@@ -391,15 +380,14 @@ function SlotFields({ value, onChange, allowedTypes = SLOT_TYPES }) {
         <select
           className="co-select"
           value={value.type}
-          onChange={(e) =>
-            onChange({
-              ...value,
-              type: e.target.value,
-              maxCapacity: DEFAULT_CAPACITY[e.target.value],
-            })
-          }
+          onChange={(e) => {
+            const type = e.target.value;
+            // Reset capacity to the standard default for the newly chosen
+            // type (Lecture 120, Tutorial 25, Lab 25); still editable below.
+            onChange({ ...value, type, maxCapacity: DEFAULT_CAPACITY[type] });
+          }}
         >
-          {allowedTypes.map((t) => (
+          {SLOT_TYPES.map((t) => (
             <option key={t} value={t}>
               {t}
             </option>
@@ -408,7 +396,7 @@ function SlotFields({ value, onChange, allowedTypes = SLOT_TYPES }) {
       </div>
 
       <div className="co-field">
-        <label>Group number</label>
+        <label> Slot Number</label>
         <input
           className="co-input"
           type="number"
@@ -800,27 +788,11 @@ function CourseOfferings() {
     if (wizardStep === 1 && form.eligibleGroups.length === 0) {
       return push("error", "Select at least one eligible major and semester.");
     }
-        if (wizardStep === 1 && form.slots.every((s) => !s.room && !s.timeSlotId)) {
-      const need = requiredComponents(selectedCourse);
-      const rows = SLOT_TYPES.flatMap((type) =>
-        Array.from({ length: need[type] }, (_, i) => emptySlot(type, i + 1))
-      );
-      setForm((c) => ({
-        ...c,
-        slots: rows.length ? rows : [emptySlot(allowedTypes(selectedCourse)[0])],
-      }));
-    }
+
     setWizardStep((s) => s + 1);
   }
 
   async function submitWizard() {
-        const need = requiredComponents(selectedCourse);
-    for (const type of SLOT_TYPES) {
-      const have = form.slots.filter((s) => s.type === type).length;
-      if (have < need[type]) {
-        return push("error", `Add at least ${need[type]} ${type.toLowerCase()} slot(s); you have ${have}.`);
-      }
-    }
     const keys = new Set();
 
     for (let i = 0; i < form.slots.length; i++) {
@@ -954,11 +926,11 @@ function CourseOfferings() {
   }
 
   function startAddSlot(offering) {
-        const type = allowedTypes(offering.course)[0];
     const used = (offering.slots || [])
-      .filter((s) => s.type === type)
+      .filter((s) => s.type === "Lecture")
       .map((s) => Number(s.groupNumber));
-    setNewSlot(emptySlot(type, Math.max(0, ...used) + 1));
+
+    setNewSlot({ ...emptySlot(), groupNumber: Math.max(0, ...used) + 1 });
     setAddingSlot(true);
     setEditingSlotId(null);
   }

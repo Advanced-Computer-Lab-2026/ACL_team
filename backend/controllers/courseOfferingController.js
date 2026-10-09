@@ -79,9 +79,10 @@ function sendError(res, error, label, fallback) {
   console.error(`${label}:`, error);
  
   if (error?.code === 11000) {
+    const duplicateKey = Object.keys(error.keyValue || {});
+    const conflictFields = duplicateKey.join(", ");
     return res.status(409).json({
-      message:
-        "That record already exists (same slot type and group number in this offering, or a duplicate offering).",
+      message: `Database conflict: The combination of ${conflictFields} already exists. If you are adding a second slot for the same group, ensure the day or time is different.`,
     });
   }
  
@@ -550,7 +551,7 @@ export async function createCourseOffering(req, res) {
       if (notAllowed) {
         return res.status(400).json({ message: `Slot ${i + 1}: ${notAllowed}` });
       }
-      const typeKey = `${slot.type}-${Number(slot.groupNumber)}`;
+     const typeKey = `${slot.type}-${Number(slot.groupNumber)}-${slot.day}-${slot.startTime}`;
       if (typeGroupKeys.has(typeKey)) {
         return res.status(400).json({
           message: `Duplicate ${slot.type} group ${slot.groupNumber} in this offering.`,
@@ -804,9 +805,25 @@ export async function addCourseOfferingSlot(req, res) {
     if (problem) {
       return res.status(400).json({ message: problem });
     }
-        const courseDoc = await Course.findById(offering.course);
-    const notAllowed = checkSlotAllowedForCourse(courseDoc, data);   // use `merged` instead of `data` in updateCourseOfferingSlot
+    const courseDoc = await Course.findById(offering.course);
+    const notAllowed = checkSlotAllowedForCourse(courseDoc, merged);
     if (notAllowed) return res.status(400).json({ message: notAllowed });
+
+    // VALIDATE SLOT LIMIT PER GROUP
+    const required = requiredComponents(courseDoc);
+    const limit = required[merged.type];
+    if (limit > 0) {
+      const currentCount = await Slot.countDocuments({
+        offering: offering._id,
+        type: merged.type,
+        groupNumber: Number(merged.groupNumber),
+      });
+      if (currentCount >= limit) {
+        return res.status(400).json({
+          message: `Group ${merged.groupNumber} already has the maximum allowed ${merged.type} slots (${limit}) for this course.`,
+        });
+      }
+    }
     const clash = await findRoomClash({
       term: offering.term,
       day: data.day,
@@ -872,9 +889,25 @@ export async function updateCourseOfferingSlot(req, res) {
     if (problem) {
       return res.status(400).json({ message: problem });
     }
-        const courseDoc = await Course.findById(offering.course);
-    const notAllowed = checkSlotAllowedForCourse(courseDoc, data);   // use `merged` instead of `data` in updateCourseOfferingSlot
+    const courseDoc = await Course.findById(offering.course);
+    const notAllowed = checkSlotAllowedForCourse(courseDoc, merged);
     if (notAllowed) return res.status(400).json({ message: notAllowed });
+
+    // VALIDATE SLOT LIMIT PER GROUP
+    const required = requiredComponents(courseDoc);
+    const limit = required[merged.type];
+    if (limit > 0) {
+      const currentCount = await Slot.countDocuments({
+        offering: offering._id,
+        type: merged.type,
+        groupNumber: Number(merged.groupNumber),
+      });
+      if (currentCount >= limit) {
+        return res.status(400).json({
+          message: `Group ${merged.groupNumber} already has the maximum allowed ${merged.type} slots (${limit}) for this course.`,
+        });
+      }
+    }
     const assignedCount = Number(slot.assignedCount || 0);
  
     if (Number(merged.maxCapacity) < assignedCount) {

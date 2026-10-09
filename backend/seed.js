@@ -213,7 +213,7 @@ const normalStudents = [
     fullName: "Hana Khaled",
     gpa: 1.85,
     major: "CS",
-    
+
     studyGroup: "5th semester",
     enrollmentStatus: "active",
     failed: [],
@@ -224,12 +224,62 @@ const normalStudents = [
     fullName: "Ziad Fathy",
     gpa: 2.30,
     major: "CS",
-    
+
     studyGroup: "5th semester",
     enrollmentStatus: "active",
     failed: [],
     unattended: []
-  }
+  },
+  {
+    studentId: "64-12357",
+    fullName: "Omar Farouk",
+    gpa: 3.10,
+    major: "CS",
+    studyGroup: "5th semester",
+    enrollmentStatus: "active",
+    failed: [],
+    unattended: []
+  },
+  {
+    studentId: "64-12358",
+    fullName: "Laila Hassan",
+    gpa: 3.40,
+    major: "CS",
+    studyGroup: "5th semester",
+    enrollmentStatus: "active",
+    failed: [],
+    unattended: []
+  },
+  {
+    studentId: "64-12359",
+    fullName: "Yassin Ali",
+    gpa: 2.90,
+    major: "CS",
+    studyGroup: "5th semester",
+    enrollmentStatus: "active",
+    failed: [],
+    unattended: []
+  },
+  {
+    studentId: "64-12360",
+    fullName: "Mariam Nour",
+    gpa: 3.60,
+    major: "CS",
+    studyGroup: "5th semester",
+    enrollmentStatus: "active",
+    failed: [],
+    unattended: []
+  },
+  {
+    studentId: "64-12361",
+    fullName: "Kareem Zaki",
+    gpa: 2.70,
+    major: "CS",
+    studyGroup: "5th semester",
+    enrollmentStatus: "active",
+    failed: [],
+    unattended: []
+  },
 ];
 
 /*
@@ -461,7 +511,7 @@ const SEMESTER_5_CS_COURSES = [
   "CSEN 502"
 ];
 
-const SLOT_CAPACITY = { Lecture: 120, Tutorial: 25, Lab: 20 };
+const SLOT_CAPACITY = { Lecture: 4, Tutorial: 2, Lab: 2 };
 
 // Group 1's week: [course, type, day, start, end]
 const GROUP_1_WEEK = [
@@ -1336,9 +1386,11 @@ async function seedDatabase() {
     for (const student of allStudents) {
       const doc = studentDocs.find((d) => d.studentId === student.studentId);
       const studentRecords = records.filter((r) => r.student.equals(doc._id));
+      const calcGpa = calculateGpa(studentRecords);
+      const gpaString = calcGpa !== null ? calcGpa.toFixed(2) : "N/A";
 
       console.log(
-        `  ${student.studentId} ${student.fullName.padEnd(15)} ${student.gpa.toFixed(2)} vs ${calculateGpa(studentRecords).toFixed(2)}`
+        `  ${student.studentId} ${student.fullName.padEnd(15)} ${student.gpa.toFixed(2)} vs ${gpaString}`
       );
     }
 
