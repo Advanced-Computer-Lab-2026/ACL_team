@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
 
+// Default maximum capacity for each kind of group
+export const DEFAULT_CAPACITY = { Lecture: 120, Tutorial: 25, Lab: 25 };
+
 // One lecture, tutorial or lab group of a course offering
 const slotSchema = new mongoose.Schema(
   {
@@ -62,6 +65,108 @@ slotSchema.virtual("remainingCapacity").get(function () {
 slotSchema.index({ offering: 1, type: 1, groupNumber: 1 }, { unique: true });
 // Room and timetable clash checks within a term
 slotSchema.index({ term: 1, day: 1, room: 1 });
+
+/*
+| SEATS AND OVERFLOW GROUPS
+| Call these from the code that assigns / removes a student's schedule.
+*/
+
+const HAS_ROOM = { $expr: { $lt: ["$assignedCount", "$maxCapacity"] } };
+
+// A full slot gets a twin: same type, day, time and capacity, next group number.
+// The room gets a suffix so two groups never share a room name; the admin can
+// change it afterwards with "update slot". The twin shows up in the template
+// dropdown on the next load because it is a normal slot.
+slotSchema.statics.createOverflowGroup = async function (fullSlot) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const last = await this.findOne({ offering: fullSlot.offering, type: fullSlot.type })
+      .sort({ groupNumber: -1 })
+      .select("groupNumber")
+      .lean();
+    const groupNumber = (last?.groupNumber || 0) + 1;
+
+    try {
+      return await this.create({
+        offering: fullSlot.offering,
+        course: fullSlot.course,
+        term: fullSlot.term,
+        type: fullSlot.type,
+        groupNumber,
+        day: fullSlot.day,
+        startTime: fullSlot.startTime,
+        endTime: fullSlot.endTime,
+        room: `${String(fullSlot.room).split(" (group")[0]} (group ${groupNumber})`,
+        maxCapacity: fullSlot.maxCapacity,
+        assignedCount: 0,
+      });
+    } catch (error) {
+      if (error?.code !== 11000) throw error; // group number taken: try the next one
+    }
+  }
+
+  throw new Error("Could not create a new group for the full slot.");
+};
+
+// Take one seat atomically: two students at once can never exceed maxCapacity.
+// If that seat fills the slot and no twin with free seats exists, create one.
+slotSchema.statics.reserveSeat = async function (slotId) {
+  const slot = await this.findOneAndUpdate(
+    { _id: slotId, ...HAS_ROOM },
+    { $inc: { assignedCount: 1 } },
+    { returnDocument: "after" }
+  );
+
+  if (!slot) return { ok: false };
+
+  let overflowGroup = null;
+
+  if (slot.assignedCount >= slot.maxCapacity) {
+    const spare = await this.exists({
+      offering: slot.offering,
+      type: slot.type,
+      day: slot.day,
+      startTime: slot.startTime,
+      _id: { $ne: slot._id },
+      ...HAS_ROOM,
+    });
+
+    if (!spare) overflowGroup = await this.createOverflowGroup(slot);
+  }
+
+  return { ok: true, slot, overflowGroup };
+};
+
+slotSchema.statics.releaseSeat = async function (slotId) {
+  await this.updateOne(
+    { _id: slotId, assignedCount: { $gt: 0 } },
+    { $inc: { assignedCount: -1 } }
+  );
+};
+
+slotSchema.statics.releaseSeats = async function (slotIds) {
+  for (const id of slotIds) await this.releaseSeat(id);
+};
+
+// All or nothing for a whole schedule: if any slot is full, the seats
+// already taken are given back and { ok: false, fullSlotId } is returned.
+slotSchema.statics.reserveSeats = async function (slotIds) {
+  const reserved = [];
+  const overflowGroups = [];
+
+  for (const id of slotIds) {
+    const result = await this.reserveSeat(id);
+
+    if (!result.ok) {
+      await this.releaseSeats(reserved);
+      return { ok: false, fullSlotId: id };
+    }
+
+    reserved.push(id);
+    if (result.overflowGroup) overflowGroups.push(result.overflowGroup);
+  }
+
+  return { ok: true, overflowGroups };
+};
 
 const Slot = mongoose.model("Slot", slotSchema);
 

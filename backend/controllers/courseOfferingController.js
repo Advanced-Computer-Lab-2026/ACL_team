@@ -105,6 +105,26 @@ function courseLabel(course) {
   );
 }
  
+/* 2 hours = 1 lecture, tutorial or lab: required slots per week = ceil(hours / 2) */
+const requiredMeetings = (hours) => Math.ceil(Number(hours || 0) / 2);
+
+function requiredComponents(course) {
+  return {
+    Lecture: requiredMeetings(course?.lectureHours),
+    Tutorial: requiredMeetings(course?.tutorialHours),
+    Lab: requiredMeetings(course?.labHours),
+  };
+}
+
+// A course can only have the kinds of slot it has hours for
+function checkSlotAllowedForCourse(course, slot) {
+  const required = requiredComponents(course);
+  if (Object.values(required).every((n) => n === 0)) return null; // hours unknown
+  if (required[slot.type] === 0) {
+    return `${courseLabel(course)} has no ${String(slot.type).toLowerCase()} hours in the curriculum.`;
+  }
+  return null;
+}
 /* ------------------------------------------------------------------ *
  * INSTRUCTOR HELPERS (names instead of raw IDs)
  * ------------------------------------------------------------------ */
@@ -397,17 +417,30 @@ async function usedByActiveSchedule(offeringId) {
  
 async function publishBlockers(offering) {
   const issues = [];
- 
-  const slotCount = await Slot.countDocuments({ offering: offering._id });
- 
-  if (slotCount === 0) issues.push("it has no slots");
+
+  const slots = await Slot.find({ offering: offering._id }).select("type").lean();
+
+  if (slots.length === 0) issues.push("it has no slots");
   if (!offering.instructors || offering.instructors.length === 0) {
     issues.push("it has no instructors");
   }
   if (!offering.eligibleGroups || offering.eligibleGroups.length === 0) {
     issues.push("it has no eligible major/semester groups");
   }
- 
+
+  const course =
+    offering.course?.lectureHours !== undefined
+      ? offering.course
+      : await Course.findById(offering.course).lean();
+  const required = requiredComponents(course);
+
+  for (const type of VALID_SLOT_TYPES) {
+    const have = slots.filter((s) => s.type === type).length;
+    if (have < required[type]) {
+      issues.push(`it needs at least ${required[type]} ${type.toLowerCase()} slot(s) but has ${have}`);
+    }
+  }
+
   return issues;
 }
  
@@ -513,7 +546,10 @@ export async function createCourseOffering(req, res) {
       if (problem) {
         return res.status(400).json({ message: `Slot ${i + 1}: ${problem}` });
       }
- 
+            const notAllowed = checkSlotAllowedForCourse(courseDoc, slot);
+      if (notAllowed) {
+        return res.status(400).json({ message: `Slot ${i + 1}: ${notAllowed}` });
+      }
       const typeKey = `${slot.type}-${Number(slot.groupNumber)}`;
       if (typeGroupKeys.has(typeKey)) {
         return res.status(400).json({
@@ -768,7 +804,9 @@ export async function addCourseOfferingSlot(req, res) {
     if (problem) {
       return res.status(400).json({ message: problem });
     }
- 
+        const courseDoc = await Course.findById(offering.course);
+    const notAllowed = checkSlotAllowedForCourse(courseDoc, data);   // use `merged` instead of `data` in updateCourseOfferingSlot
+    if (notAllowed) return res.status(400).json({ message: notAllowed });
     const clash = await findRoomClash({
       term: offering.term,
       day: data.day,
@@ -834,7 +872,9 @@ export async function updateCourseOfferingSlot(req, res) {
     if (problem) {
       return res.status(400).json({ message: problem });
     }
- 
+        const courseDoc = await Course.findById(offering.course);
+    const notAllowed = checkSlotAllowedForCourse(courseDoc, data);   // use `merged` instead of `data` in updateCourseOfferingSlot
+    if (notAllowed) return res.status(400).json({ message: notAllowed });
     const assignedCount = Number(slot.assignedCount || 0);
  
     if (Number(merged.maxCapacity) < assignedCount) {

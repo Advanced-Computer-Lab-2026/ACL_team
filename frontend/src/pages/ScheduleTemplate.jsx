@@ -8,7 +8,7 @@ import {
 
 import { academicTermLabel, getAcademicTerms } from "../services/academicTermService.js";
 import { getCourseOfferingsByTerm } from "../services/courseOfferingService.js";
-
+const SLOT_TYPES = ["Lecture", "Tutorial", "Lab"];
 export default function ScheduleTemplate() {
   const [terms, setTerms] = useState([]);
   const [offerings, setOfferings] = useState([]);
@@ -25,8 +25,10 @@ export default function ScheduleTemplate() {
   const [selectedSemester, setSelectedSemester] = useState("");
   const [selectedGroup, setSelectedGroup] = useState("");
 
-  const [selectedSlots, setSelectedSlots] = useState([]);
-
+  // One dropdown per weekly slot a course needs: "offeringId|Type" -> [slotId or ""]
+  const [picks, setPicks] = useState({});
+  const [pendingSlotIds, setPendingSlotIds] = useState(null); // preselect when editing
+  const selectedSlots = useMemo(() => Object.values(picks).flat().filter(Boolean), [picks]);
   const [editingTemplate, setEditingTemplate] = useState(null);
   const [published, setPublished] = useState(false);
 
@@ -118,55 +120,83 @@ export default function ScheduleTemplate() {
   // Get slots from eligible offerings
   // =====================================================
 
-  const availableSlots = useMemo(() => {
-    if (!selectedMajor || !selectedSemester) {
-      return [];
-    }
-
+   const requirements = useMemo(() => {
+    if (!selectedMajor || !selectedSemester) return [];
     const semester = Number(selectedSemester);
 
-    const eligibleOfferings = offerings.filter((offering) =>
-      offering.eligibleGroups?.some(
-        (group) =>
-          group.major === selectedMajor &&
-          Number(group.semester) === semester
+    return offerings
+      .filter((o) =>
+        o.eligibleGroups?.some((g) => g.major === selectedMajor && Number(g.semester) === semester)
       )
+      .map((offering) => {
+        const course = offering.course || {};
+        const required = {
+          Lecture: Math.ceil(Number(course.lectureHours || 0) / 2),
+          Tutorial: Math.ceil(Number(course.tutorialHours || 0) / 2),
+          Lab: Math.ceil(Number(course.labHours || 0) / 2),
+        };
+        const slots = Object.fromEntries(
+          SLOT_TYPES.map((t) => [t, (offering.slots || []).filter((s) => s.type === t)])
+        );
+        return { offering, course, required, slots };
+      })
+      .filter((r) => SLOT_TYPES.some((t) => r.required[t] > 0))
+      .sort((a, b) => String(a.course.code).localeCompare(String(b.course.code)));
+  }, [offerings, selectedMajor, selectedSemester]);
+
+  const totalRequired = requirements.reduce(
+    (n, r) => n + SLOT_TYPES.reduce((m, t) => m + r.required[t], 0),
+    0
+  );
+
+  // Rebuild the dropdowns whenever the course list changes
+  useEffect(() => {
+    const chosen = new Set((pendingSlotIds || []).map(String));
+    const next = {};
+
+    for (const r of requirements) {
+      for (const type of SLOT_TYPES) {
+        const need = r.required[type];
+        if (!need) continue;
+        const preset = r.slots[type].filter((s) => chosen.has(String(s._id))).map((s) => s._id);
+        next[`${r.offering._id}|${type}`] = Array.from({ length: need }, (_, i) => preset[i] || "");
+      }
+    }
+
+    setPicks(next);
+    if (requirements.length > 0) setPendingSlotIds(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requirements]);
+
+  function setPick(key, index, slotId) {
+    setPicks((cur) => ({ ...cur, [key]: cur[key].map((v, i) => (i === index ? slotId : v)) }));
+  }
+
+  // Returns a message, or "" when the selection can be saved
+  function validateSelection() {
+    if (requirements.length === 0) return "No published course groups are available for this selection.";
+    if (selectedSlots.length !== totalRequired) {
+      return `Select all ${totalRequired} weekly slots (${selectedSlots.length} chosen).`;
+    }
+
+    const byId = new Map(
+      requirements.flatMap((r) => SLOT_TYPES.flatMap((t) => r.slots[t])).map((s) => [String(s._id), s])
     );
+    const chosen = selectedSlots.map((id) => byId.get(String(id))).filter(Boolean);
 
-    const slots = [];
+    const full = chosen.find((s) => Number(s.remainingCapacity) <= 0);
+    if (full) return `${full.type} group ${full.groupNumber} has reached its maximum capacity. Choose another group.`;
 
-    eligibleOfferings.forEach((offering) => {
-      if (!offering.slots) {
-        return;
+    for (let i = 0; i < chosen.length; i++) {
+      for (let j = i + 1; j < chosen.length; j++) {
+        const a = chosen[i];
+        const b = chosen[j];
+        if (a.day === b.day && a.startTime < b.endTime && b.startTime < a.endTime) {
+          return `Time clash on ${a.day}: ${a.startTime}-${a.endTime} overlaps ${b.startTime}-${b.endTime}.`;
+        }
       }
-
-      offering.slots.forEach((slot) => {
-        slots.push({
-          ...slot,
-          offeringData: offering,
-        });
-      });
-    });
-
-    return slots;
-  }, [
-    offerings,
-    selectedMajor,
-    selectedSemester,
-  ]);
-
-  // =====================================================
-  // Select / unselect slot
-  // =====================================================
-
-  function toggleSlot(slotId) {
-    setSelectedSlots((current) => {
-      if (current.includes(slotId)) {
-        return current.filter((id) => id !== slotId);
-      }
-
-      return [...current, slotId];
-    });
+    }
+    return "";
   }
 
   // =====================================================
@@ -178,9 +208,10 @@ export default function ScheduleTemplate() {
     setSelectedMajor("");
     setSelectedSemester("");
     setSelectedGroup("");
-    setSelectedSlots([]);
+    setPicks({});
     setPublished(false);
     setEditingTemplate(null);
+    setPendingSlotIds(null);
   }
 
   // =====================================================
@@ -212,8 +243,9 @@ export default function ScheduleTemplate() {
         return;
       }
 
-      if (selectedSlots.length === 0) {
-        setError("Please select at least one slot.");
+            const selectionProblem = validateSelection();
+      if (selectionProblem) {
+        setError(selectionProblem);
         return;
       }
 
@@ -262,9 +294,7 @@ export default function ScheduleTemplate() {
     setSelectedSemester(String(template.semester));
     setSelectedGroup(String(template.groupNumber));
 
-    setSelectedSlots(
-      (template.slots || []).map((slot) => slot._id)
-    );
+    setPendingSlotIds((template.slots || []).map((slot) => slot._id));
 
     setPublished(Boolean(template.published));
 
@@ -290,8 +320,9 @@ export default function ScheduleTemplate() {
         return;
       }
 
-      if (selectedSlots.length === 0) {
-        setError("Please select at least one slot.");
+      const selectionProblem = validateSelection();
+      if (selectionProblem) {
+        setError(selectionProblem);
         return;
       }
 
@@ -329,23 +360,7 @@ export default function ScheduleTemplate() {
   // Group slots by course
   // =====================================================
 
-  const groupedSlots = availableSlots.reduce(
-    (groups, slot) => {
-      const courseId =
-        slot.course?._id ||
-        slot.course ||
-        "unknown";
-
-      if (!groups[courseId]) {
-        groups[courseId] = [];
-      }
-
-      groups[courseId].push(slot);
-
-      return groups;
-    },
-    {}
-  );
+  
 
   return (
     <div className="schedule-template-page">
@@ -429,7 +444,7 @@ export default function ScheduleTemplate() {
               value={selectedTerm}
               onChange={(e) => {
                 setSelectedTerm(e.target.value);
-                setSelectedSlots([]);
+                setPicks({});
               }}
             >
               <option value="">
@@ -456,7 +471,7 @@ export default function ScheduleTemplate() {
               value={selectedMajor}
               onChange={(e) => {
                 setSelectedMajor(e.target.value);
-                setSelectedSlots([]);
+                setPicks({});
               }}
             >
               <option value="">
@@ -483,7 +498,7 @@ export default function ScheduleTemplate() {
               value={selectedSemester}
               onChange={(e) => {
                 setSelectedSemester(e.target.value);
-                setSelectedSlots([]);
+                setPicks({});
               }}
             >
               <option value="">
@@ -569,7 +584,7 @@ export default function ScheduleTemplate() {
             </div>
 
             <span className="slot-count">
-              {selectedSlots.length} selected
+              {selectedSlots.length} / {totalRequired} selected
             </span>
           </div>
 
@@ -584,114 +599,61 @@ export default function ScheduleTemplate() {
             <div className="template-empty">
               Loading course groups...
             </div>
-          ) : availableSlots.length === 0 ? (
+          ) : requirements.length === 0 ? (
             <div className="template-empty">
               No published eligible course groups
               are available for this selection.
             </div>
           ) : (
             <div className="template-slot-list">
+  {requirements.map(({ offering, course, required, slots }) => (
+    <div key={offering._id} className="template-course">
+      <div className="template-course-header">
+        <div>
+          <strong>{course.code || "Course"}</strong>
+          <span>{course.name || ""}</span>
+        </div>
+      </div>
 
-              {Object.entries(groupedSlots).map(
-                ([courseId, courseSlots]) => {
+      <div className="template-pick-grid">
+        {SLOT_TYPES.map((type) => {
+          const need = required[type];
+          if (!need) return null;
+          const key = `${offering._id}|${type}`;
+          const values = picks[key] || [];
+          const open = slots[type].filter((s) => Number(s.remainingCapacity) > 0).length;
 
-                  const firstSlot = courseSlots[0];
-
-                  const course =
-                    firstSlot.course || {};
-
-                  return (
-                    <div
-                      key={courseId}
-                      className="template-course"
-                    >
-
-                      <div className="template-course-header">
-                        <div>
-                          <strong>
-                            {course.code ||
-                              "Course"}
-                          </strong>
-
-                          <span>
-                            {course.name ||
-                              course.title ||
-                              ""}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="template-slot-grid">
-
-                        {courseSlots.map((slot) => {
-
-                          const selected =
-                            selectedSlots.includes(
-                              slot._id
-                            );
-
-                          return (
-                            <button
-                              type="button"
-                              key={slot._id}
-                              className={`template-slot ${
-                                selected
-                                  ? "selected"
-                                  : ""
-                              }`}
-                              onClick={() =>
-                                toggleSlot(slot._id)
-                              }
-                            >
-
-                              <div className="slot-top">
-
-                                <strong>
-                                  {slot.type}
-                                </strong>
-
-                                <span>
-                                  Group{" "}
-                                  {slot.groupNumber}
-                                </span>
-
-                              </div>
-
-                              <div className="slot-details">
-
-                                <span>
-                                  {slot.day}
-                                </span>
-
-                                <span>
-                                  {slot.startTime} –{" "}
-                                  {slot.endTime}
-                                </span>
-
-                                <span>
-                                  Room {slot.room}
-                                </span>
-
-                              </div>
-
-                              {selected && (
-                                <div className="slot-selected">
-                                  ✓ Selected
-                                </div>
-                              )}
-
-                            </button>
-                          );
-                        })}
-
-                      </div>
-
-                    </div>
-                  );
-                }
-              )}
-
-            </div>
+          return values.map((value, i) => {
+            const others = values.filter((_, n) => n !== i);
+            return (
+              <div key={`${key}-${i}`} className="template-field">
+                <label>{type} {i + 1} of {need}</label>
+                <select value={value} onChange={(e) => setPick(key, i, e.target.value)}>
+                  <option value="">Choose a {type.toLowerCase()}…</option>
+                  {slots[type]
+                    .filter((s) => !others.includes(s._id))
+                    .map((s) => {
+                      const full = Number(s.remainingCapacity) <= 0;
+                      return (
+                        <option key={s._id} value={s._id} disabled={full && s._id !== value}>
+                          {`Group ${s.groupNumber} · ${s.day.slice(0, 3)} ${s.startTime}-${s.endTime} · ${s.room} · ${full ? "FULL" : `${s.remainingCapacity}/${s.maxCapacity} seats left`}`}
+                        </option>
+                      );
+                    })}
+                </select>
+                {open < need && i === 0 && (
+                  <span className="template-warn">
+                    Only {open} {type.toLowerCase()} group(s) have free seats; {need} needed.
+                  </span>
+                )}
+              </div>
+            );
+          });
+        })}
+      </div>
+    </div>
+  ))}
+</div>
           )}
 
         </div>
@@ -876,7 +838,9 @@ export default function ScheduleTemplate() {
           font-size: 30px;
           font-weight: 800;
         }
-
+        .template-pick-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; padding: 14px; }
+.template-warn { font-size: 12px; color: #b45309; }
+@media (max-width: 650px) { .template-pick-grid { grid-template-columns: 1fr; } }
         .schedule-template-header p {
           margin: 0;
           color: var(--text-muted, #64748b);
