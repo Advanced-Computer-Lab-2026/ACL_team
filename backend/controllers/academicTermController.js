@@ -1,4 +1,16 @@
 import AcademicTerm from "../models/AcademicTerm.js";
+import { cairoDateString, parseCairoDate } from "../utils/cairoTime.js";
+
+// Term dates are calendar days in Cairo: a start means 00:00 Cairo of that day and
+// an end or deadline means the last moment of that day (see utils/cairoTime.js).
+const TERM_DATE_FIELDS = {
+  termStart: { endOfDay: false },
+  termEnd: { endOfDay: true },
+  teachingStart: { endOfDay: false },
+  teachingEnd: { endOfDay: true },
+  advisingDeadline: { endOfDay: true },
+  swapDeadline: { endOfDay: true },
+};
 
 /**
  * createTerm  (Requirement 16)
@@ -27,12 +39,11 @@ async function createTerm(req, res) {
     } = req.body;
 
     // Requirement: an academic term cannot be created to start in the past.
-    // Compared against the start of today (not the exact current time), so
-    // creating a term that starts today is still allowed.
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    // Compared against the start of today in Cairo (not the exact current time),
+    // so creating a term that starts today is still allowed.
+    const startOfToday = parseCairoDate(cairoDateString(new Date()));
 
-    if (new Date(termStart) < startOfToday) {
+    if (parseCairoDate(termStart) < startOfToday) {
       return res.status(400).json({
         message: "Term start cannot be in the past.",
       });
@@ -41,12 +52,12 @@ async function createTerm(req, res) {
     const term = new AcademicTerm({
       academicYear,
       season,
-      termStart: new Date(termStart),
-      termEnd: new Date(termEnd),
-      teachingStart: new Date(teachingStart),
-      teachingEnd: new Date(teachingEnd),
-      advisingDeadline: new Date(advisingDeadline),
-      swapDeadline: new Date(swapDeadline),
+      termStart: parseCairoDate(termStart, TERM_DATE_FIELDS.termStart),
+      termEnd: parseCairoDate(termEnd, TERM_DATE_FIELDS.termEnd),
+      teachingStart: parseCairoDate(teachingStart, TERM_DATE_FIELDS.teachingStart),
+      teachingEnd: parseCairoDate(teachingEnd, TERM_DATE_FIELDS.teachingEnd),
+      advisingDeadline: parseCairoDate(advisingDeadline, TERM_DATE_FIELDS.advisingDeadline),
+      swapDeadline: parseCairoDate(swapDeadline, TERM_DATE_FIELDS.swapDeadline),
       createdBy: req.user._id,
     });
 
@@ -108,7 +119,7 @@ async function updateTerm(req, res) {
 
     editableFields.forEach((field) => {
       if (req.body[field] !== undefined) {
-        term[field] = new Date(req.body[field]);
+        term[field] = parseCairoDate(req.body[field], TERM_DATE_FIELDS[field]);
       }
     });
 

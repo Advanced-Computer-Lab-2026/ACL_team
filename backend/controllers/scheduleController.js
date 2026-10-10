@@ -1,3 +1,5 @@
+import AcademicTerm from "../models/AcademicTerm.js";
+import StudentSchedule from "../models/StudentSchedule.js";
 import {
   findCurrentTerm,
   findStudentByStudentId,
@@ -53,6 +55,30 @@ async function sendWeeklySchedule(req, res, studentId) {
   const term = await findCurrentTerm();
 
   if (!term) {
+    // The student may already be assigned to a term that has not started yet
+    const upcoming = await StudentSchedule.find({ student: student._id }).select("term").lean();
+    const startsLater = await AcademicTerm.findOne({
+      _id: { $in: upcoming.map((row) => row.term) },
+      termStart: { $gt: new Date() },
+    })
+      .sort({ termStart: 1 })
+      .select("academicYear season termStart")
+      .lean();
+
+    if (startsLater) {
+      const own = viewer.role === "student";
+      return sendError(
+        res,
+        404,
+        "TERM_NOT_STARTED",
+        `${own ? "Your" : `${student.fullName}'s`} schedule for ${termLabel(startsLater)} is assigned. It appears when the term starts on ${new Date(startsLater.termStart).toLocaleString("en-GB", {
+          timeZone: "Africa/Cairo",
+          dateStyle: "medium",
+          timeStyle: "short",
+        })} (Cairo time).`
+      );
+    }
+
     return sendError(
       res,
       404,

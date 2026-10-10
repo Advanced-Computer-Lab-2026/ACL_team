@@ -307,4 +307,24 @@ describe("response contents", () => {
       await currentTerm.constructor.updateOne({ _id: currentTerm._id }, { $set: original });
     }
   });
+
+  test("a schedule assigned for a term that has not started yet says when it opens", async () => {
+    const { currentTerm } = fixtures;
+    const original = { termStart: currentTerm.termStart, termEnd: currentTerm.termEnd };
+    const future = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+    await currentTerm.constructor.updateOne(
+      { _id: currentTerm._id },
+      { $set: { termStart: future, termEnd: new Date(future.getTime() + 100 * 24 * 60 * 60 * 1000) } }
+    );
+
+    try {
+      // Hana has a schedule in this term, which now starts in the future
+      const { status, body } = await get("/api/schedules/me", HANA);
+      assert.equal(status, 404);
+      assert.equal(body.code, "TERM_NOT_STARTED");
+      assert.match(body.message, /appears when the term starts/);
+    } finally {
+      await currentTerm.constructor.updateOne({ _id: currentTerm._id }, { $set: original });
+    }
+  });
 });

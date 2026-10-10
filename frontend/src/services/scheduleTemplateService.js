@@ -23,6 +23,15 @@ export async function updateScheduleTemplate(data) {
   return response.data;
 }
 
+// Which courses of a major and semester still need a published offering or slots
+export async function getTemplateReadiness({ term, major, semester, slots = [] }) {
+  const response = await api.get("/schedule-templates/readiness", {
+    params: { term, major, semester, slots: slots.join(",") },
+  });
+
+  return response.data;
+}
+
 // Delete a standard schedule template (blocked while students are assigned to it)
 export async function deleteScheduleTemplate(id) {
   const response = await api.delete(`/schedule-templates/${id}`);

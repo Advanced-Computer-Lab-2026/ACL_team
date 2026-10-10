@@ -15,6 +15,8 @@ import {
   deleteCourseOffering,
   updateCourseOfferingPublication,
   updateTermPublication,
+  createOverflowGroupForOffering,
+  listTermConflicts,
 } from "../controllers/courseOfferingController.js";
  
 const router = express.Router();
@@ -23,6 +25,9 @@ router.use(protect);
  
 /* Instructor picker data (must stay above GET /:id) */
 router.get("/instructors", restrictTo("administrator"), listInstructors);
+
+/* Clashes already saved in a term's slots (must stay above GET /:id) */
+router.get("/conflicts", restrictTo("administrator"), listTermConflicts);
  
 /*
  * READ: any logged-in user (coordinators need published offerings).
@@ -31,6 +36,13 @@ router.get("/instructors", restrictTo("administrator"), listInstructors);
 router.get("/", getCourseOfferingsByTerm);
 router.get("/:id", getCourseOfferingById);
  
+/* A coordinator may copy a full slot into a new group (template page) */
+router.post(
+  "/:id/overflow-group",
+  restrictTo("administrator", "coordinator"),
+  createOverflowGroupForOffering
+);
+
 /* WRITE: administrators only */
 router.use(restrictTo("administrator"));
  

@@ -57,6 +57,8 @@ const studentScheduleSchema = new mongoose.Schema(
     version: { type: Number, default: 1, min: 1 },
     processedAt: { type: Date },
     processedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    // True when the system placed the student in a random template with free seats
+    autoAssigned: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

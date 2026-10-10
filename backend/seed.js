@@ -13,6 +13,7 @@ import ScheduleTemplate from "./models/ScheduleTemplate.js";
 import StudentSchedule from "./models/StudentSchedule.js";
 import WalletTransaction from "./models/WalletTransaction.js";
 import Notification from "./models/Notification.js";
+import { parseCairoDate } from "./utils/cairoTime.js";
 
 /*
 |--------------------------------------------------------------------------
@@ -373,11 +374,12 @@ const curriculumCourses = [
   { code: "DMET 1002", name: "Advanced Media Lab", in: [["DMET", 10]], hours: [0, 0, 4], prerequisites: [] },
   { code: "DMET 1003", name: "Audio and Acoustics", in: [["DMET", 10]], hours: [2, 2, 0], prerequisites: ["DMET 603", "COMM 401"] },
 
-  // English courses (2 hours each). The sheet says semesters 1-4 without
-  // specifics, so the semester follows the first digit of the code.
+  // English courses (2 hours each). The sheet only says "usually assigned from
+  // semesters 1-4", so these are an exception to the course codes: one English
+  // course per semester, AS in semester 1, SM in 2, CPS in 3 and RPW in 4.
   { code: "AS 102", name: "English for Academic Purposes", in: [["both", 1]], hours: [2, 0, 0], prerequisites: [] },
-  { code: "SM 101", name: "Scientific Methods", in: [["both", 1]], hours: [2, 0, 0], prerequisites: [] },
-  { code: "CPS 402", name: "Communication and Presentation Skills", in: [["both", 4]], hours: [2, 0, 0], prerequisites: [] },
+  { code: "SM 101", name: "Scientific Methods", in: [["both", 2]], hours: [2, 0, 0], prerequisites: [] },
+  { code: "CPS 402", name: "Communication and Presentation Skills", in: [["both", 3]], hours: [2, 0, 0], prerequisites: [] },
   { code: "RPW 401", name: "Research Paper Writing", in: [["both", 4]], hours: [2, 0, 0], prerequisites: [] },
 
   // German courses (4 hours each, humanities)
@@ -464,12 +466,13 @@ const academicTerms=[
 const SCHEDULE_TERM = {
   academicYear: "2026/2027",
   season: "Winter",
-  termStart: new Date("2026-09-20"),
-  termEnd: new Date("2027-01-31"),
-  teachingStart: new Date("2026-10-04"),
-  teachingEnd: new Date("2027-01-14"),
-  advisingDeadline: new Date("2026-10-15"),
-  swapDeadline: new Date("2026-10-20")
+  // Calendar days in Cairo: starts at 00:00 Cairo, ends and deadlines at the end of that day
+  termStart: parseCairoDate("2026-09-20"),
+  termEnd: parseCairoDate("2027-01-31", { endOfDay: true }),
+  teachingStart: parseCairoDate("2026-10-04"),
+  teachingEnd: parseCairoDate("2027-01-14", { endOfDay: true }),
+  advisingDeadline: parseCairoDate("2026-10-15", { endOfDay: true }),
+  swapDeadline: parseCairoDate("2026-10-20", { endOfDay: true })
 };
 
 /*
@@ -706,10 +709,10 @@ const INSTRUCTORS_BY_COURSE = {
   "PHYS 101": ["Dr. Tamer Fouad"],
   "EDPT 201": ["Dr. Ayman Zaki"],
   "AS 102": ["Ms. Nadine Farouk"],
-  "SM 101": ["Ms. Jessica Miller"],
   "DE 101": ["Ms. Anna Becker"],
 
   // 2nd semester
+  "SM 101": ["Ms. Jessica Miller"],
   "MATH 203": ["Dr. Hala Mansour"],
   "PHYS 202": ["Dr. Rania Said"],
   "CSEN 202": ["Dr. Salma Nabil"],
@@ -718,6 +721,7 @@ const INSTRUCTORS_BY_COURSE = {
   "DE 202": ["Mr. Lukas Weber"],
 
   // 3rd semester
+  "CPS 402": ["Ms. Nadine Farouk"],
   "MATH 301": ["Dr. Ahmed Hassan"],
   "PHYSp 301": ["Dr. Tamer Fouad"],
   "PHYSt 301": ["Dr. Rania Said"],
@@ -732,7 +736,6 @@ const INSTRUCTORS_BY_COURSE = {
   "CSEN 401": ["Dr. Youssef Hany"],
   "ELCT 401": ["Dr. Khaled Morsi"],
   "COMM 401": ["Dr. Ayman Zaki"],
-  "CPS 402": ["Ms. Nadine Farouk"],
   "RPW 401": ["Ms. Jessica Miller"],
   "DE 404": ["Mr. Lukas Weber"],
 

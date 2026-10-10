@@ -24,6 +24,7 @@ import api from "../services/api.js";
 
 import {
   getCourseOfferingsByTerm,
+  getTermConflicts,
   createCourseOffering,
   updateCourseOffering,
   addCourseOfferingSlot,
@@ -476,7 +477,7 @@ function AllowanceBanner({ course }) {
   );
 }
 
-function SlotFields({ value, onChange, allowedTypes = SLOT_TYPES }) {
+function SlotFields({ value, onChange, allowedTypes = SLOT_TYPES, lockedCapacity }) {
   const set = (name, v) => onChange({ ...value, [name]: v });
 
   return (
@@ -527,6 +528,9 @@ function SlotFields({ value, onChange, allowedTypes = SLOT_TYPES }) {
           <p className="co-hint">
             Group {value.lectureGroup || "…"}'s template will list this {value.type.toLowerCase()}.
             Total {value.type.toLowerCase()} seats of a lecture group cannot exceed its lecture capacity.
+            Create numbers in order (tutorial 2 only after tutorial 1). Lab N goes with tutorial N.
+            A course with no lectures needs no lecture first: this is simply the group it is assigned to,
+            and its seats are limited by the same lecture group in the other subjects of the semester.
           </p>
         </div>
       )}
@@ -578,12 +582,73 @@ function SlotFields({ value, onChange, allowedTypes = SLOT_TYPES }) {
           className="co-input"
           type="number"
           min="1"
-          value={value.maxCapacity}
+          value={lockedCapacity ?? value.maxCapacity}
+          readOnly={lockedCapacity != null}
           onChange={(e) => set("maxCapacity", e.target.value)}
         />
+        {lockedCapacity != null && (
+          <p className="co-hint">
+            {value.type === "Lab" ? "Lab" : "Tutorial"} {value.groupNumber} takes the capacity of{" "}
+            {value.type === "Lab" ? "tutorial" : "lab"} {value.groupNumber}. A tutorial and its lab share one
+            capacity.
+          </p>
+        )}
       </div>
     </div>
   );
+}
+
+const PARTNER = { Tutorial: "Lab", Lab: "Tutorial" };
+
+/**
+ * Tutorial N and lab N hold the same seats. `others` are the other slots of the
+ * offering (or of the form). Switching a slot to Tutorial/Lab takes the number
+ * and capacity of a partner still waiting for its match; typing a number that
+ * already has a partner adopts that partner's capacity and lecture group.
+ */
+function withPartnerDefaults(prev, next, others) {
+  if (!PARTNER[next.type]) return next;
+
+  const partnerType = PARTNER[next.type];
+
+  if (next.type !== prev.type) {
+    const mine = others.filter((o) => o.type === next.type).map((o) => Number(o.groupNumber));
+    const waiting = others
+      .filter((o) => o.type === partnerType && !mine.includes(Number(o.groupNumber)))
+      .sort((a, b) => Number(a.groupNumber) - Number(b.groupNumber))[0];
+
+    return waiting
+      ? {
+          ...next,
+          groupNumber: waiting.groupNumber,
+          lectureGroup: waiting.lectureGroup ?? next.lectureGroup,
+          maxCapacity: waiting.maxCapacity,
+        }
+      : next;
+  }
+
+  if (Number(next.groupNumber) !== Number(prev.groupNumber)) {
+    const partner = others.find((o) => o.type === partnerType && Number(o.groupNumber) === Number(next.groupNumber));
+
+    if (partner) {
+      return {
+        ...next,
+        maxCapacity: partner.maxCapacity,
+        lectureGroup: partner.lectureGroup ?? next.lectureGroup,
+      };
+    }
+  }
+
+  return next;
+}
+
+/** Capacity a new tutorial/lab must take because its partner already exists, or undefined. */
+function partnerCapacityFor(slot, others) {
+  const partnerType = PARTNER[slot.type];
+  if (!partnerType) return undefined;
+
+  const partner = others.find((o) => o.type === partnerType && Number(o.groupNumber) === Number(slot.groupNumber));
+  return partner ? Number(partner.maxCapacity) : undefined;
 }
 
 function GroupPicker({ groups, selected, onToggle, emptyText }) {
@@ -804,9 +869,13 @@ function CourseOfferings() {
 
   /* ---------------------------- LOADING ---------------------------- */
 
+  // Existing clashes in the selected term (see GET /course-offerings/conflicts)
+  const [conflicts, setConflicts] = useState([]);
+
   async function loadOfferings(termId) {
     if (!termId) {
       setOfferings([]);
+      setConflicts([]);
       return;
     }
 
@@ -815,6 +884,11 @@ function CourseOfferings() {
 
       const result = await getCourseOfferingsByTerm(termId);
       setOfferings(Array.isArray(result) ? result : result?.offerings || []);
+
+      // Clashes that were saved before the conflict rules (or by another route)
+      getTermConflicts(termId)
+        .then((data) => setConflicts(data?.conflicts || []))
+        .catch(() => setConflicts([]));
     } catch (err) {
       push("error", getErrorMessage(err, "Failed to load course offerings."));
       setOfferings([]);
@@ -924,10 +998,26 @@ function CourseOfferings() {
   }
 
   const updateSlotAt = (index, value) =>
-    setForm((c) => ({
-      ...c,
-      slots: c.slots.map((s, i) => (i === index ? value : s)),
-    }));
+    setForm((c) => {
+      const prev = c.slots[index];
+      const others = c.slots.filter((_, i) => i !== index);
+      const next = withPartnerDefaults(prev, value, others);
+
+      return {
+        ...c,
+        slots: c.slots.map((s, i) => {
+          if (i === index) return next;
+
+          // Changing one capacity of a tutorial/lab pair changes the other
+          const isPartner =
+            PARTNER[next.type] === s.type && Number(s.groupNumber) === Number(next.groupNumber);
+
+          return isPartner && String(next.maxCapacity) !== String(prev.maxCapacity)
+            ? { ...s, maxCapacity: next.maxCapacity }
+            : s;
+        }),
+      };
+    });
 
   function wizardNext() {
     if (wizardStep === 0) {
@@ -1260,6 +1350,23 @@ function CourseOfferings() {
           <b>{offerings.length - publishedCount}</b> unpublished
         </span>
       </div>
+
+      {conflicts.length > 0 && (
+        <details className="co-conflicts" open>
+          <summary>
+            <b>{conflicts.length}</b> conflict(s) already saved in this term. Offerings with a conflict cannot be
+            published until the slots are fixed.
+          </summary>
+          <ul>
+            {conflicts.map((c, i) => (
+              <li key={`${c.a.slotId}-${c.b.slotId}-${c.kind}-${i}`}>
+                [{c.kind}] {c.a.course} {c.a.type} {c.a.groupNumber} ({c.a.room}) and {c.b.course} {c.b.type}{" "}
+                {c.b.groupNumber} ({c.b.room}), {c.a.day} {c.a.startTime}: {c.detail}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       {loadingOfferings ? (
         <div className="co-empty">Loading course offerings...</div>
@@ -1735,7 +1842,12 @@ function CourseOfferings() {
               <div className="co-slotcard" style={{ marginBottom: "18px" }}>
                 <div className="co-slotcard-head">New slot</div>
                 <AllowanceBanner course={managed.course} />
-                <SlotFields value={newSlot} onChange={setNewSlot} allowedTypes={allowedTypesFor(managed.course)} />
+                <SlotFields
+                  value={newSlot}
+                  onChange={(next) => setNewSlot((prev) => withPartnerDefaults(prev, next, managed.slots || []))}
+                  allowedTypes={allowedTypesFor(managed.course)}
+                  lockedCapacity={partnerCapacityFor(newSlot, managed.slots || [])}
+                />
                 <div className="co-slot-edit" style={{ padding: "14px 0 0", background: "none" }}>
                   <div className="actions">
                     <button
@@ -1831,7 +1943,18 @@ function CourseOfferings() {
                               </p>
                             )}
 
-                            <SlotFields value={slotDraft} onChange={setSlotDraft} allowedTypes={allowedTypesFor(managed.course)} />
+                            <SlotFields
+                              value={slotDraft}
+                              onChange={setSlotDraft}
+                              allowedTypes={allowedTypesFor(managed.course)}
+                            />
+                            {partnerCapacityFor(slotDraft, (managed.slots || []).filter((s) => s._id !== slot._id)) !=
+                              null && (
+                              <p className="co-hint">
+                                Changing this capacity also changes the matching{" "}
+                                {slotDraft.type === "Lab" ? "tutorial" : "lab"} {slotDraft.groupNumber}.
+                              </p>
+                            )}
 
                             <div className="actions">
                               <button

@@ -62,6 +62,25 @@ export async function addCourseOfferingSlot(offeringId, data) {
   return response.data;
 }
  
+/** Clashes already saved in a term's slots (room, instructor, same students). */
+export async function getTermConflicts(termId) {
+  requireValue(termId, "Academic term is required.");
+
+  const response = await api.get("/course-offerings/conflicts", { params: { term: termId } });
+  return response.data;
+}
+
+/** Copies a full slot into the next group number (allowed for coordinators too). */
+export async function createOverflowGroup(offeringId, slotId) {
+  requireValue(offeringId, "Course offering ID is required.");
+  requireValue(slotId, "Slot ID is required.");
+
+  const response = await api.post(`/course-offerings/${offeringId}/overflow-group`, {
+    slotId,
+  });
+  return response.data;
+}
+
 export async function updateCourseOfferingSlot(offeringId, slotId, data) {
   requireValue(offeringId, "Course offering ID is required.");
   requireValue(slotId, "Slot ID is required.");

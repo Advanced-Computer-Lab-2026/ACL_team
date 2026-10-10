@@ -97,7 +97,7 @@ export default function WeeklyTimetable({ title, slots = [], codePrefix = "", sh
                                 </span>
                                 {showSeats && s.maxCapacity != null && (
                                   <span className="wt-seats">
-                                    {Math.max(0, s.maxCapacity - (s.assignedCount || 0))}/{s.maxCapacity} seats left
+                                    {Math.max(0, s.maxCapacity - (s.assignedCount || 0))} of {s.maxCapacity} seats free
                                   </span>
                                 )}
                               </div>
