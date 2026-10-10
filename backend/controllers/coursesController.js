@@ -7,6 +7,9 @@ function sendError(res, status, message) {
 // Reads creditHours and the optional lecture/tutorial/lab hours from a
 // request body. Missing component hours default to 0.
 // Returns { values } or { error }.
+// Reads creditHours and the optional lecture/tutorial/lab hours from a
+// request body. Missing component hours default to 0.
+// Returns { values } or { error }.
 function readHours(body) {
   const creditHours = Number(body.creditHours);
 
@@ -33,8 +36,17 @@ function readHours(body) {
   }
 
   values.totalHours = values.lectureHours + values.tutorialHours + values.labHours;
+
+  // Lecture + tutorial + lab hours must add up to exactly the credit hours
+  if (values.totalHours !== creditHours) {
+    return {
+      error: `lectureHours + tutorialHours + labHours (${values.totalHours}) must equal creditHours (${creditHours})`,
+    };
+  }
+
   return { values };
 }
+
 
 // GET /api/courses
 async function getCourses(req, res) {

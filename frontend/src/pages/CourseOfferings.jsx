@@ -361,6 +361,12 @@ function ConfirmDialog({
 const getCourseCode = (c) =>
   c ? c.code || c.courseCode || c.courseId || "Unknown course" : "Unknown course";
 
+const isSpecialCourse = (course) => {
+  const code = getCourseCode(course);
+  const specialPrefixes = ["DE", "AS", "SM", "CPS", "RPW"];
+  return specialPrefixes.some((prefix) => code.startsWith(prefix));
+};
+
 const getCourseName = (c) => (c ? c.name || c.title || c.courseName || "" : "");
 
 const getTermLabel = (t) =>
@@ -938,7 +944,11 @@ function CourseOfferings() {
       }
     }
 
-    if (wizardStep === 1 && form.eligibleGroups.length === 0) {
+    if (
+      wizardStep === 1 &&
+      !isSpecialCourse(selectedCourse) &&
+      form.eligibleGroups.length === 0
+    ) {
       return push("error", "Select at least one eligible major and semester.");
     }
 
@@ -1009,7 +1019,7 @@ function CourseOfferings() {
   }
 
   async function saveDetails(offering) {
-    if (draft.eligibleGroups.length === 0) {
+    if (!isSpecialCourse(offering.course) && draft.eligibleGroups.length === 0) {
       return push("error", "Select at least one eligible major and semester.");
     }
 
