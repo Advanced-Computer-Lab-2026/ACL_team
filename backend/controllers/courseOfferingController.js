@@ -365,13 +365,18 @@ function checkSlot(slot, courseDoc) {
 
   // A tutorial or lab belongs to a lecture group
   // Exception: Special courses do not require a lecture group for tutorials/labs
-  if (
-    !isSpecialCourse(courseDoc) &&
-    slot.type !== "Lecture" &&
-    (!Number.isInteger(Number(slot.lectureGroup)) || Number(slot.lectureGroup) < 1)
-  ) {
-    return `A ${String(slot.type).toLowerCase()} needs the lecture group it belongs to (a whole number of at least 1).`;
-  }
+  const hasNoLectureHours =
+  Number(courseDoc?.lectureHours ?? 0) === 0;
+
+if (
+  !isSpecialCourse(courseDoc) &&
+  !hasNoLectureHours &&
+  slot.type !== "Lecture" &&
+  (!Number.isInteger(Number(slot.lectureGroup)) ||
+    Number(slot.lectureGroup) < 1)
+) {
+  return `A ${String(slot.type).toLowerCase()} needs the lecture group it belongs to (a whole number of at least 1).`;
+}
 
   if (!slot.room || !String(slot.room).trim()) {
     return "Room is required.";
@@ -498,7 +503,12 @@ const lectureGroupOf = (slot) =>
  */
 function checkSectionCapacity(allSlots, courseDoc) {
   // Special courses: Bypass lecture capacity check since there might be no lecture
-  if (isSpecialCourse(courseDoc)) return null;
+  if (
+    isSpecialCourse(courseDoc) ||
+    Number(courseDoc?.lectureHours ?? 0) === 0
+  ) {
+    return null;
+  }
 
   const lectureCapacity = new Map();
 
