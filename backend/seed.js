@@ -254,6 +254,17 @@ const normalStudents = [
     unattended: []
   },
   {
+    studentId: "64-11111",
+    fullName: "Mariam Ahmed",
+    gpa: 1.85,
+    major: "CS",
+
+    studyGroup: "1st semester",
+    enrollmentStatus: "active",
+    failed: [],
+    unattended: []
+  },
+  {
     studentId: "64-12359",
     fullName: "Yassin Ali",
     gpa: 2.90,
