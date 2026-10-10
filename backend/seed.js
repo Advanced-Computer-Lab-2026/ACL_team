@@ -645,6 +645,53 @@ const NOTIFICATION_FIXTURES = [
     link: "/course-catalogue",
     read: false,
     createdAt: new Date("2026-10-01T09:00:00.000Z")
+  },
+  // Unread test notifications, one per role, to check Req 5 end to end: they show
+  // in the inbox as unread, and opening one marks it read.
+  {
+    studentId: "64-12355",
+    title: "Test notification (unread)",
+    message: "This is an unread test notification. Open it and it should be marked as read and stay in your list.",
+    type: "test",
+    link: "/notifications",
+    read: false,
+    createdAt: new Date("2026-10-10T09:00:00.000Z")
+  },
+  {
+    studentId: "64-12346",
+    title: "Test notification (unread)",
+    message: "This is an unread test notification. Open it and it should be marked as read and stay in your list.",
+    type: "test",
+    link: "/notifications",
+    read: false,
+    createdAt: new Date("2026-10-10T09:00:00.000Z")
+  },
+  {
+    email: "sara.ahmed@guc.edu.eg",
+    title: "Test notification (unread)",
+    message: "This is an unread test notification. Open it and it should be marked as read and stay in your list.",
+    type: "test",
+    link: "/notifications",
+    read: false,
+    createdAt: new Date("2026-10-10T09:00:00.000Z")
+  },
+  {
+    email: "coordinator@guc.edu.eg",
+    title: "Test notification (unread)",
+    message: "This is an unread test notification. Open it and it should be marked as read and stay in your list.",
+    type: "test",
+    link: "/notifications",
+    read: false,
+    createdAt: new Date("2026-10-10T09:00:00.000Z")
+  },
+  {
+    email: "admin@guc.edu.eg",
+    title: "Test notification (unread)",
+    message: "This is an unread test notification. Open it and it should be marked as read and stay in your list.",
+    type: "test",
+    link: "/notifications",
+    read: false,
+    createdAt: new Date("2026-10-10T09:00:00.000Z")
   }
 ];
 
@@ -809,8 +856,13 @@ function toCourseDocument(course) {
   };
 }
 
-function studentEmail(studentId) {
-  return `${studentId.replace("-", "")}@student.guc.edu.eg`;
+// Students log in with a GUC email built from their name (first.last), like
+// advisors do. The student ID stays a separate field and is not used to log in.
+function studentEmail(fullName) {
+  const [first, ...rest] = fullName.trim().toLowerCase().split(/\s+/);
+  const last = rest[rest.length - 1] ?? "";
+
+  return `${[first, last].filter(Boolean).join(".")}@student.guc.edu.eg`;
 }
 
 function shiftTime(time, minutes) {
@@ -1287,7 +1339,7 @@ async function seedDatabase() {
     for (const student of allStudents) {
       const fields = {
         fullName: student.fullName,
-        email: studentEmail(student.studentId),
+        email: studentEmail(student.fullName),
         password: hashedPassword,
         role: "student",
         studentType: student.studentType,
