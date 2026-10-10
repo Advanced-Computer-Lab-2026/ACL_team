@@ -124,6 +124,18 @@ async function loadNormalStudent(studentId) {
 }
 
 async function loadCurrentTerm(now) {
+//   const term={
+  
+//   academicYear: "2027/2028",
+//   season: "Winter",
+//   termStart: new Date('2027-09-20T00:00:00.000+00:00'),
+//   termEnd: new Date('2028-01-31T00:00:00.000+00:00'),
+//   teachingStart: new Date('2027-10-04T00:00:00.000+00:00'),
+//   teachingEnd: new Date('2028-01-14T00:00:00.000+00:00'),
+//   advisingDeadline: new Date('2027-10-15T00:00:00.000+00:00'),
+//   swappingDeadline: new Date('2027-10-20T00:00:00.000+00:00'),
+  
+// };
   const term = await findCurrentTerm(now);
 
   if (!term) {

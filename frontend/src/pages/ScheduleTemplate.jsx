@@ -14,6 +14,13 @@ import {
 } from "../services/courseOfferingService.js";
 import { getTemplateReadiness } from "../services/scheduleTemplateService.js";
 
+// Helper to identify special courses in the frontend
+function isSpecialCourse(course) {
+  if (!course || !course.code) return false;
+  const specialPrefixes = ["DE", "AS", "SM", "CPS", "RPW"];
+  return specialPrefixes.some((prefix) => course.code.startsWith(prefix));
+}
+
 const SLOT_TYPES = ["Lecture", "Tutorial", "Lab"];
 
 // Must match backend/models/Slot.js's DEFAULT_CAPACITY
@@ -456,15 +463,28 @@ export default function ScheduleTemplate() {
 
     return offerings
       .filter((o) =>
-        o.eligibleGroups?.some((g) => g.major === selectedMajor && Number(g.semester) === semester)
+        o.eligibleGroups?.some((g) => {
+          const majorMatch = g.major === selectedMajor || selectedMajor === "Both";
+          const semesterMatch = Number(g.semester) === semester;
+          return majorMatch && semesterMatch;
+        })
       )
       .map((offering) => {
         const course = offering.course || {};
+
+        // Calculate requirements based on actual hours
         const required = {
           Lecture: Math.ceil(Number(course.lectureHours || 0) / 2),
           Tutorial: Math.ceil(Number(course.tutorialHours || 0) / 2),
           Lab: Math.ceil(Number(course.labHours || 0) / 2),
         };
+
+        // Special courses (DE, AS, SM, CPS, RPW) only have tutorials
+        if (isSpecialCourse(course)) {
+          required.Lecture = 0;
+          required.Lab = 0;
+        }
+
         const slots = Object.fromEntries(
           SLOT_TYPES.map((t) => [
             t,
@@ -1036,6 +1056,10 @@ export default function ScheduleTemplate() {
               <option value="DMET">
                 Digital Media Engineering &
                 Technology (DMET)
+              </option>
+
+              <option value="Both">
+                Both (CS & DMET)
               </option>
             </select>
           </div>

@@ -749,6 +749,43 @@ describe("course offerings (Reqs 22, 23, 25, 26, 27)", { concurrency: false }, (
     assert.equal(asCoordinator.status, 403);
   });
 
+  test("English and German courses have tutorials with no lecture group, while a lab-only course still needs one", async () => {
+    const make = (code, extra) =>
+      Course.create({
+        code,
+        name: code,
+        creditHours: 2,
+        curriculum: [{ major: "CS", semester: 1 }],
+        offeringSeason: ["Winter"],
+        ...extra,
+      });
+    const as = await make("AS 102", { tutorialHours: 2 });
+    const labOnly = await make("ZZL 101", { labHours: 2 });
+    const slot = (type, extra = {}) => ({
+      type, groupNumber: 1, day: "Sunday", startTime: "10:00", endTime: "11:30", room: `SP-${type}`, maxCapacity: 25, ...extra,
+    });
+    const offer = (course, instructor, slots, eligibleGroups = [{ major: "CS", semester: 1 }]) =>
+      createOffering({ course: course._id, instructors: [instructor], eligibleGroups, slots });
+
+    // A special course: the tutorial needs no lecture group and the offering can be published
+    const special = await offer(as, "Ms. Special", [slot("Tutorial")]);
+    assert.equal(special.status, 201);
+    assert.equal(special.body.offering.slots[0].lectureGroup, undefined);
+    assert.equal(
+      (await request("PATCH", `/api/course-offerings/${special.body.offering._id}/publication`, { published: true })).status,
+      200
+    );
+
+    // A lab-only course is not special: its lab must say which lecture group it belongs to
+    const missing = await offer(labOnly, "Dr. Lab Only", [slot("Lab", { room: "SP-L2", day: "Monday" })]);
+    assert.equal(missing.status, 400);
+    assert.match(missing.body.message, /lecture group/);
+
+    const given = await offer(labOnly, "Dr. Lab Only", [slot("Lab", { room: "SP-L2", day: "Monday", lectureGroup: 1 })]);
+    assert.equal(given.status, 201);
+    assert.equal(given.body.offering.slots[0].lectureGroup, 1);
+  });
+
   test("an offering with assigned students cannot be deleted", async () => {
     const { status } = await request("DELETE", `/api/course-offerings/${f.offering._id}`);
     assert.equal(status, 409);

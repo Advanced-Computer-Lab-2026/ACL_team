@@ -5,6 +5,17 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import CourseOffering from "../models/CourseOffering.js";
 import mongoose from "mongoose";
 import StudentSchedule from "../models/StudentSchedule.js";
+import { courseLabel } from "./courseOfferingController.js";
+
+function isSpecialCourse(course) {
+  const code = courseLabel(course);
+  const specialPrefixes = ["DE", "AS", "SM", "CPS", "RPW"];
+  return specialPrefixes.some((prefix) => code.startsWith(prefix));
+}
+
+// =====================================================
+// Shared slot checks for create and update
+// =====================================================
 
 // =====================================================
 // Readiness: is every course of this major and semester covered?
@@ -149,9 +160,13 @@ function checkTemplateSlots(foundSlots, alreadyInTemplate = [], groupNumber) {
   // A tutorial or lab belongs to a lecture group. Within one course the
   // lecture, tutorial and lab of a template must all come from the same
   // lecture group (older slots with no lecture group are allowed).
+  // EXCEPTION: Special courses do not require a lecture group for tutorials/labs.
   const lectureGroupByCourse = new Map();
 
   for (const slot of foundSlots) {
+    const course = String(slot.course);
+    const isSpecial = isSpecialCourse(slot.course);
+
     const group =
       slot.type === "Lecture"
         ? Number(slot.groupNumber)
@@ -159,9 +174,7 @@ function checkTemplateSlots(foundSlots, alreadyInTemplate = [], groupNumber) {
         ? null
         : Number(slot.lectureGroup);
 
-    if (group == null) continue;
-
-    const course = String(slot.course);
+    if (group == null || isSpecial) continue;
 
     if (lectureGroupByCourse.has(course) && lectureGroupByCourse.get(course) !== group) {
       return `A template cannot mix lecture groups of the same course (found lecture groups ${lectureGroupByCourse.get(course)} and ${group}).`;
@@ -249,9 +262,9 @@ export const createScheduleTemplate = async (req, res) => {
     // 2. Validate major
     // -------------------------------------------------
 
-    if (!["CS", "DMET"].includes(major)) {
+    if (!["CS", "DMET", "Both"].includes(major)) {
       return res.status(400).json({
-        message: "major must be CS or DMET",
+        message: "major must be CS, DMET or Both",
       });
     }
 
@@ -385,12 +398,36 @@ export const createScheduleTemplate = async (req, res) => {
 
     const eligibleOfferings = await CourseOffering.find({
       _id: { $in: offeringIds },
-      eligibleGroups: {
-        $elemMatch: {
-          major,
-          semester: Number(semester),
+      $or: [
+        {
+          eligibleGroups: {
+            $elemMatch: {
+              major,
+              semester: Number(semester),
+            },
+          },
         },
-      },
+        {
+          $and: [
+            {
+              eligibleGroups: {
+                $elemMatch: {
+                  major: "CS",
+                  semester: Number(semester),
+                },
+              },
+            },
+            {
+              eligibleGroups: {
+                $elemMatch: {
+                  major: "DMET",
+                  semester: Number(semester),
+                },
+              },
+            },
+          ],
+        },
+      ],
     }).select("_id");
 
     if (eligibleOfferings.length !== offeringIds.length) {
@@ -561,9 +598,9 @@ export const updateScheduleTemplate = async (req, res) => {
     // 2. Validate major
     // -------------------------------------------------
 
-    if (!["CS", "DMET"].includes(major)) {
+    if (!["CS", "DMET", "Both"].includes(major)) {
       return res.status(400).json({
-        message: "major must be CS or DMET",
+        message: "major must be CS, DMET or Both",
       });
     }
 
@@ -691,12 +728,36 @@ export const updateScheduleTemplate = async (req, res) => {
       // Check eligibility
       const eligibleOfferings = await CourseOffering.find({
         _id: { $in: offeringIds },
-        eligibleGroups: {
-          $elemMatch: {
-            major,
-            semester: Number(semester),
+        $or: [
+          {
+            eligibleGroups: {
+              $elemMatch: {
+                major,
+                semester: Number(semester),
+              },
+            },
           },
-        },
+          {
+            $and: [
+              {
+                eligibleGroups: {
+                  $elemMatch: {
+                    major: "CS",
+                    semester: Number(semester),
+                  },
+                },
+              },
+              {
+                eligibleGroups: {
+                  $elemMatch: {
+                    major: "DMET",
+                    semester: Number(semester),
+                  },
+                },
+              },
+            ],
+          },
+        ],
       }).select("_id");
 
       if (eligibleOfferings.length !== offeringIds.length) {

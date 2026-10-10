@@ -44,7 +44,9 @@ const advisors = [
   { fullName: "Mohamed Hassan", email: "mohamed.hassan@guc.edu.eg" },
   { fullName: "Nadia Ali", email: "nadia.ali@guc.edu.eg" },
   { fullName: "Karim Adel", email: "karim.adel@guc.edu.eg" },
-  { fullName: "Dina Samir", email: "dina.samir@guc.edu.eg" }
+  { fullName: "Dina Samir", email: "dina.samir@guc.edu.eg" },
+  {fullName: "Mariam Bolbol", email:"mariam.bolbol@student.guc.edu.eg"
+  },
 ];
 
 const staff = [
@@ -220,6 +222,7 @@ const normalStudents = [
     failed: [],
     unattended: []
   },
+  
   {
     studentId: "64-12356",
     fullName: "Ziad Fathy",
@@ -247,6 +250,17 @@ const normalStudents = [
     gpa: 3.40,
     major: "CS",
     studyGroup: "5th semester",
+    enrollmentStatus: "active",
+    failed: [],
+    unattended: []
+  },
+  {
+    studentId: "64-11111",
+    fullName: "Mariam Ahmed",
+    gpa: 1.85,
+    major: "CS",
+
+    studyGroup: "1st semester",
     enrollmentStatus: "active",
     failed: [],
     unattended: []
@@ -374,19 +388,19 @@ const curriculumCourses = [
   { code: "DMET 1002", name: "Advanced Media Lab", in: [["DMET", 10]], hours: [0, 0, 4], prerequisites: [] },
   { code: "DMET 1003", name: "Audio and Acoustics", in: [["DMET", 10]], hours: [2, 2, 0], prerequisites: ["DMET 603", "COMM 401"] },
 
-  // English courses (2 hours each). The sheet only says "usually assigned from
-  // semesters 1-4", so these are an exception to the course codes: one English
-  // course per semester, AS in semester 1, SM in 2, CPS in 3 and RPW in 4.
-  { code: "AS 102", name: "English for Academic Purposes", in: [["both", 1]], hours: [2, 0, 0], prerequisites: [] },
-  { code: "SM 101", name: "Scientific Methods", in: [["both", 2]], hours: [2, 0, 0], prerequisites: [] },
-  { code: "CPS 402", name: "Communication and Presentation Skills", in: [["both", 3]], hours: [2, 0, 0], prerequisites: [] },
-  { code: "RPW 401", name: "Research Paper Writing", in: [["both", 4]], hours: [2, 0, 0], prerequisites: [] },
+  // English courses (2 hours each, tutorial only). The sheet only says "usually
+  // assigned from semesters 1-4", so these are an exception to the course codes:
+  // one English course per semester, AS in semester 1, SM in 2, CPS in 3 and RPW in 4.
+  { code: "AS 102", name: "English for Academic Purposes", in: [["both", 1]], hours: [0, 2, 0], prerequisites: [] },
+  { code: "SM 101", name: "Scientific Methods", in: [["both", 2]], hours: [0, 2, 0], prerequisites: [] },
+  { code: "CPS 402", name: "Communication and Presentation Skills", in: [["both", 3]], hours: [0, 2, 0], prerequisites: [] },
+  { code: "RPW 401", name: "Research Paper Writing", in: [["both", 4]], hours: [0, 2, 0], prerequisites: [] },
 
   // German courses (4 hours each, humanities)
-  { code: "DE 101", name: "German 1", in: [["both", 1]], hours: [2, 2, 0], prerequisites: [], courseType: "huma" },
-  { code: "DE 202", name: "German 2", in: [["both", 2]], hours: [2, 2, 0], prerequisites: [], courseType: "huma" },
-  { code: "DE 303", name: "German 3", in: [["both", 3]], hours: [2, 2, 0], prerequisites: [], courseType: "huma" },
-  { code: "DE 404", name: "German 4", in: [["both", 4]], hours: [2, 2, 0], prerequisites: [], courseType: "huma" }
+  { code: "DE 101", name: "German 1", in: [["both", 1]], hours: [0, 4, 0], prerequisites: [], courseType: "huma" },
+  { code: "DE 202", name: "German 2", in: [["both", 2]], hours: [0, 4, 0], prerequisites: [], courseType: "huma" },
+  { code: "DE 303", name: "German 3", in: [["both", 3]], hours: [0, 4, 0], prerequisites: [], courseType: "huma" },
+  { code: "DE 404", name: "German 4", in: [["both", 4]], hours: [0, 4, 0], prerequisites: [], courseType: "huma" }
 ];
 
 /*
@@ -847,6 +861,10 @@ function toCourseDocument(course) {
     code: course.code,
     name: course.name,
     creditHours: totalHours,
+    lectureHours,
+    tutorialHours,
+    labHours,
+    totalHours,
     courseType: course.courseType || "core",
     faculty: "MET",
     major: majors.size === 2 ? "both" : [...majors][0],

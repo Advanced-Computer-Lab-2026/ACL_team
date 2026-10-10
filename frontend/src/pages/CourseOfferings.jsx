@@ -362,6 +362,12 @@ function ConfirmDialog({
 const getCourseCode = (c) =>
   c ? c.code || c.courseCode || c.courseId || "Unknown course" : "Unknown course";
 
+const isSpecialCourse = (course) => {
+  const code = getCourseCode(course);
+  const specialPrefixes = ["DE", "AS", "SM", "CPS", "RPW"];
+  return specialPrefixes.some((prefix) => code.startsWith(prefix));
+};
+
 const getCourseName = (c) => (c ? c.name || c.title || c.courseName || "" : "");
 
 const getTermLabel = (t) =>
@@ -391,11 +397,13 @@ function toggleGroup(list, group) {
 }
 
 /** Returns an error message, or "" when the slot form is valid. */
-function validateSlot(slot) {
+function validateSlot(slot, course) {
   if (!Number.isInteger(Number(slot.groupNumber)) || Number(slot.groupNumber) < 1)
     return "group number must be a whole number of at least 1.";
+  // English and German courses are open to everyone: their tutorials have no lecture group
   if (
     slot.type !== "Lecture" &&
+    !isSpecialCourse(course) &&
     (!Number.isInteger(Number(slot.lectureGroup)) || Number(slot.lectureGroup) < 1)
   )
     return "enter the lecture group this slot belongs to.";
@@ -413,7 +421,9 @@ function slotPayload(slot) {
   return {
     type: slot.type,
     groupNumber: Number(slot.groupNumber),
-    ...(slot.type === "Lecture" ? {} : { lectureGroup: Number(slot.lectureGroup) }),
+    ...(slot.type === "Lecture" || !(Number(slot.lectureGroup) >= 1)
+      ? {}
+      : { lectureGroup: Number(slot.lectureGroup) }),
     day: slot.day,
     startTime: t?.startTime,
     endTime: t?.endTime,
@@ -477,7 +487,7 @@ function AllowanceBanner({ course }) {
   );
 }
 
-function SlotFields({ value, onChange, allowedTypes = SLOT_TYPES, lockedCapacity }) {
+function SlotFields({ value, onChange, allowedTypes = SLOT_TYPES, lockedCapacity, noLectureGroup = false }) {
   const set = (name, v) => onChange({ ...value, [name]: v });
 
   return (
@@ -515,7 +525,7 @@ function SlotFields({ value, onChange, allowedTypes = SLOT_TYPES, lockedCapacity
         />
       </div>
 
-      {value.type !== "Lecture" && (
+      {value.type !== "Lecture" && !noLectureGroup && (
         <div className="co-field">
           <label>Belongs to lecture group</label>
           <input
@@ -1028,7 +1038,11 @@ function CourseOfferings() {
       }
     }
 
-    if (wizardStep === 1 && form.eligibleGroups.length === 0) {
+    if (
+      wizardStep === 1 &&
+      !isSpecialCourse(selectedCourse) &&
+      form.eligibleGroups.length === 0
+    ) {
       return push("error", "Select at least one eligible major and semester.");
     }
 
@@ -1040,7 +1054,7 @@ function CourseOfferings() {
 
     for (let i = 0; i < form.slots.length; i++) {
       const slot = form.slots[i];
-      const problem = validateSlot(slot);
+      const problem = validateSlot(slot, selectedCourse);
 
       if (problem) return push("error", `Slot ${i + 1}: ${problem}`);
 
@@ -1099,7 +1113,7 @@ function CourseOfferings() {
   }
 
   async function saveDetails(offering) {
-    if (draft.eligibleGroups.length === 0) {
+    if (!isSpecialCourse(offering.course) && draft.eligibleGroups.length === 0) {
       return push("error", "Select at least one eligible major and semester.");
     }
 
@@ -1159,7 +1173,7 @@ function CourseOfferings() {
   }
 
   async function saveSlot(offering, slot) {
-    const problem = validateSlot(slotDraft);
+    const problem = validateSlot(slotDraft, managed?.course);
     if (problem) return push("error", `Slot: ${problem}`);
 
     const ok = await run(
@@ -1188,7 +1202,7 @@ function CourseOfferings() {
   }
 
   async function saveNewSlot(offering) {
-    const problem = validateSlot(newSlot);
+    const problem = validateSlot(newSlot, managed?.course);
     if (problem) return push("error", `New slot: ${problem}`);
 
     const ok = await run(
@@ -1645,6 +1659,7 @@ function CourseOfferings() {
                   value={slot}
                   onChange={(v) => updateSlotAt(index, v)}
                   allowedTypes={allowedTypesFor(selectedCourse)}
+                  noLectureGroup={isSpecialCourse(selectedCourse)}
                 />
               </div>
             ))}
@@ -1847,6 +1862,7 @@ function CourseOfferings() {
                   onChange={(next) => setNewSlot((prev) => withPartnerDefaults(prev, next, managed.slots || []))}
                   allowedTypes={allowedTypesFor(managed.course)}
                   lockedCapacity={partnerCapacityFor(newSlot, managed.slots || [])}
+                  noLectureGroup={isSpecialCourse(managed.course)}
                 />
                 <div className="co-slot-edit" style={{ padding: "14px 0 0", background: "none" }}>
                   <div className="actions">
@@ -1947,6 +1963,7 @@ function CourseOfferings() {
                               value={slotDraft}
                               onChange={setSlotDraft}
                               allowedTypes={allowedTypesFor(managed.course)}
+                              noLectureGroup={isSpecialCourse(managed.course)}
                             />
                             {partnerCapacityFor(slotDraft, (managed.slots || []).filter((s) => s._id !== slot._id)) !=
                               null && (
