@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import ScheduleState from "../components/ScheduleState";
+import { academicTermLabel, getAcademicTerms } from "../services/academicTermService";
 import WeeklyTimetable from "../components/WeeklyTimetable";
 import {
   assignStandardGroup,
+  autoAssignUnscheduled,
   getStandardGroup,
 } from "../services/assignStandardGroupService";
 
@@ -25,7 +27,7 @@ function currentGroupLabel(group) {
     return "Unassigned";
   }
 
-  return `Group ${group.groupNumber} · ${group.major} · Semester ${group.semester}`;
+  return `Lecture group ${group.groupNumber}`;
 }
 
 function selectedGroupId(data) {
@@ -39,14 +41,34 @@ function selectedGroupId(data) {
   return data.groups[0]?.templateId ?? "";
 }
 
-// "Tutorial 2" for a template built around tutorial 2, else its group number
+// "Tutorial 2" for a template built around tutorial 2
 function tutorialLabel(group) {
-  return group.tutorialNumbers?.length
-    ? `Tutorial ${group.tutorialNumbers.join(" + ")}`
-    : `Group ${group.groupNumber}`;
+  const number = group.tutorialNumber ?? group.tutorialNumbers?.[0];
+  return number ? `Tutorial ${number}` : `Template ${group.groupNumber}`;
+}
+
+// The fewest seats left across a template's slots: it can only take a student if this is above zero
+function seatsLeft(group) {
+  if (!group.slots?.length) return 0;
+
+  return Math.min(...group.slots.map((slot) => Number(slot.maxCapacity) - Number(slot.assignedCount || 0)));
+}
+
+// The slots of a template that have no seat left: they are why it cannot take a student
+function fullSlots(group) {
+  return (group.slots ?? []).filter((slot) => Number(slot.maxCapacity) - Number(slot.assignedCount || 0) <= 0);
 }
 
 function AssignStandardGroup() {
+  // Which term to work in. Empty = the next term that has not started yet.
+  const [terms, setTerms] = useState([]);
+  const [termId, setTermId] = useState("");
+
+  // Random assignment of students who still have no schedule (after the term starts)
+  const [autoRunning, setAutoRunning] = useState(false);
+  const [autoResult, setAutoResult] = useState(null);
+  const [autoError, setAutoError] = useState("");
+
   const [selectedLectureGroup, setSelectedLectureGroup] = useState("");
   const [studentId, setStudentId] = useState("");
   const [fieldError, setFieldError] = useState("");
@@ -56,6 +78,55 @@ function AssignStandardGroup() {
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState(null);
+
+  // The two defaults differ on purpose: manual assignment uses the next term that has not started,
+  // random assignment uses the term in progress. Show both names so it is never a guess.
+  const nowDate = new Date();
+  const currentTerm = terms
+    .filter((t) => new Date(t.termStart) <= nowDate && new Date(t.termEnd) >= nowDate)
+    .sort((a, b) => new Date(b.termStart) - new Date(a.termStart))[0];
+  const nextTerm = terms
+    .filter((t) => new Date(t.termStart) > nowDate)
+    .sort((a, b) => new Date(a.termStart) - new Date(b.termStart))[0];
+  const chosenTerm = terms.find((t) => t._id === termId);
+  const manualTermName = chosenTerm
+    ? academicTermLabel(chosenTerm)
+    : nextTerm
+    ? academicTermLabel(nextTerm)
+    : "no upcoming term";
+  const autoTermName = chosenTerm
+    ? academicTermLabel(chosenTerm)
+    : currentTerm
+    ? academicTermLabel(currentTerm)
+    : "no term in progress";
+
+  useEffect(() => {
+    getAcademicTerms()
+      .then((data) => setTerms(Array.isArray(data) ? data : data.terms || []))
+      .catch(() => setTerms([]));
+  }, []);
+
+  async function runAutoAssign() {
+    if (
+      !window.confirm(
+        "Every active normal student who still has no schedule will be placed in a random template with free seats. Continue?"
+      )
+    ) {
+      return;
+    }
+
+    setAutoRunning(true);
+    setAutoError("");
+    setAutoResult(null);
+
+    try {
+      setAutoResult(await autoAssignUnscheduled(termId));
+    } catch (error) {
+      setAutoError(error.message ?? "Students could not be assigned automatically.");
+    } finally {
+      setAutoRunning(false);
+    }
+  }
 
   async function lookup(event) {
     event.preventDefault();
@@ -72,12 +143,16 @@ function AssignStandardGroup() {
     setAssignment(null);
 
     try {
-      const data = await getStandardGroup(id);
+      const data = await getStandardGroup(id, termId);
       setAssignment(data);
       const firstId = selectedGroupId(data);
       setSelectedTemplateId(firstId);
       setSelectedLectureGroup(
-        String(data.groups.find((group) => group.templateId === firstId)?.lectureGroup ?? "")
+        String(
+          data.groups.find((group) => group.templateId === firstId)?.lectureGroup ??
+            data.lectureGroups?.[0]?.lectureGroup ??
+            ""
+        )
       );
     } catch (error) {
       setLoadError(error);
@@ -98,16 +173,16 @@ function AssignStandardGroup() {
     setFeedback(null);
 
     try {
-      const result = await assignStandardGroup(assignment.student.studentId, selectedTemplateId);
-      const refreshed = await getStandardGroup(assignment.student.studentId);
+      const result = await assignStandardGroup(assignment.student.studentId, selectedTemplateId, termId);
+      const refreshed = await getStandardGroup(assignment.student.studentId, termId);
       setAssignment(refreshed);
       setSelectedTemplateId(result.templateId);
       setFeedback({
         tone: "success",
         message:
           previousId === result.templateId
-            ? `${refreshed.student.fullName} is already in Group ${result.groupNumber}.`
-            : `${refreshed.student.fullName} is now in Group ${result.groupNumber}.`,
+            ? `${refreshed.student.fullName} is already in lecture group ${result.groupNumber}.`
+            : `${refreshed.student.fullName} is now in lecture group ${result.groupNumber}.`,
       });
     } catch (error) {
       setFeedback({
@@ -121,21 +196,29 @@ function AssignStandardGroup() {
 
   const selected = assignment?.groups.find((group) => group.templateId === selectedTemplateId);
 
-  // Study groups = lecture groups. Each holds several tutorials (templates).
-  const lectureGroups = assignment
-    ? [...new Set(assignment.groups.map((group) => group.lectureGroup))].sort((a, b) => a - b)
-    : [];
+  // Study group = lecture group. Each one holds every tutorial option; the templates are the choices.
+  const lectureGroups = assignment?.lectureGroups ?? [];
   const groupsInLecture = assignment
     ? assignment.groups.filter((group) => String(group.lectureGroup) === selectedLectureGroup)
     : [];
+  const generalSlots =
+    lectureGroups.find((entry) => String(entry.lectureGroup) === selectedLectureGroup)?.slots ?? [];
 
-  // The general schedule: every slot every tutorial option of this lecture group offers
-  const generalSlots = [
-    ...new Map(groupsInLecture.flatMap((group) => group.slots).map((slot) => [slot.id, slot])).values(),
-  ];
+  // Tutorial numbers whose slots exist in this lecture group but that no template was built from yet
+  const templateNumbers = new Set(
+    groupsInLecture.flatMap((group) => (group.tutorialNumber ? [group.tutorialNumber] : group.tutorialNumbers ?? []))
+  );
+  const tutorialsWithoutTemplate = [
+    ...new Set(generalSlots.filter((slot) => slot.type !== "Lecture").map((slot) => Number(slot.groupNumber))),
+  ]
+    .filter((number) => !templateNumbers.has(number))
+    .sort((a, b) => a - b);
+
   const reassigning =
-    Boolean(assignment?.currentGroup) &&
-    selectedTemplateId !== assignment.currentGroup.templateId;
+    Boolean(assignment?.currentGroup) && selectedTemplateId !== assignment.currentGroup.templateId;
+  const closed = assignment?.assignmentWindow?.open === false;
+  const codePrefix = assignment ? `${assignment.student.currentSemester}${assignment.student.major}` : "";
+
   let lookupBody = null;
 
   if (loading) {
@@ -157,7 +240,44 @@ function AssignStandardGroup() {
   }
 
   return (
-    <div>
+    <div className="ag-page">
+      <style>{`
+        .ag-page { max-width: 1100px; }
+        .ag-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; }
+        .ag-card h2 { margin: 0 0 4px; font-size: 16px; }
+        .ag-step { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-right: 8px;
+          border-radius: 50%; background: #2563eb; color: #fff; font-size: 13px; font-weight: 600; }
+        .ag-hint { margin: 0 0 12px; color: #6b7280; font-size: 13px; }
+        .ag-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .ag-row select, .ag-row input { padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; min-width: 220px; }
+        .ag-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+        .ag-chip { padding: 8px 14px; border-radius: 999px; border: 1px solid #d1d5db; background: #fff; cursor: pointer; font-size: 14px; }
+        .ag-chip small { color: #6b7280; margin-left: 6px; }
+        .ag-chip.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+        .ag-chip.on small { color: #dbeafe; }
+        .ag-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+        .ag-option { text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid #d1d5db; background: #fff; cursor: pointer; }
+        .ag-option b { display: block; font-size: 15px; }
+        .ag-option span { display: block; color: #6b7280; font-size: 12px; margin-top: 2px; }
+        .ag-option.on { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 1px #2563eb inset; }
+        .ag-option.full { opacity: .55; }
+        .ag-option.missing { border-style: dashed; background: #f8fafc; cursor: default; }
+        .ag-option.missing a { display: inline-block; margin-top: 8px; font-size: 12px; }
+        .ag-badge { display: inline-block; margin-top: 8px; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #dcfce7; color: #166534; }
+        .ag-badge.full { background: #fee2e2; color: #991b1b; }
+        .ag-badge.current { background: #dbeafe; color: #1e40af; margin-left: 6px; }
+        .ag-summary { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid #f1f5f9; }
+        .ag-summary div span { display: block; color: #6b7280; font-size: 12px; }
+        .ag-summary div b { font-size: 14px; }
+        .ag-msg { padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 14px; }
+        .ag-msg.success { background: #dcfce7; color: #166534; }
+        .ag-msg.error { background: #fee2e2; color: #991b1b; }
+        .ag-msg.info { background: #eff6ff; color: #1e40af; }
+        .ag-card details > summary { cursor: pointer; font-weight: 600; font-size: 16px; }
+        .ag-actions { display: flex; align-items: center; gap: 12px; margin: 4px 0 20px; }
+        .ag-list { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: #374151; }
+      `}</style>
+
       <div className="page-heading">
         <div>
           <p className="eyebrow">
@@ -165,16 +285,47 @@ function AssignStandardGroup() {
           </p>
           <h1>Assign a standard group</h1>
           <p className="page-description">
-            Assign or reassign a normal student to a published standard schedule group for
-            their major and semester.
+            Pick a normal student, their lecture group and a tutorial. The student gets that template's weekly
+            schedule.
           </p>
         </div>
       </div>
 
-      <section className="schedule-section lookup-card assign-lookup">
-        <form className="lookup-form" onSubmit={lookup} noValidate>
-          <label htmlFor="assign-student-id">Student ID</label>
-          <div className="lookup-row">
+      <section className="ag-card">
+        <div className="ag-row">
+          <label htmlFor="assign-term">
+            <b>Academic term</b>
+          </label>
+          <select
+            id="assign-term"
+            value={termId}
+            onChange={(event) => {
+              setTermId(event.target.value);
+              setAssignment(null);
+              setAutoResult(null);
+            }}
+          >
+            <option value="">Default (next upcoming term)</option>
+            {terms.map((term) => (
+              <option key={term._id} value={term._id}>
+                {academicTermLabel(term)} · starts {new Date(term.termStart).toLocaleDateString()}
+              </option>
+            ))}
+          </select>
+        </div>
+        <p className="ag-hint" style={{ marginTop: 8, marginBottom: 0 }}>
+          Assigning by hand uses <b>{manualTermName}</b> and works until that term starts. Look the student up again
+          after changing the term.
+        </p>
+      </section>
+
+      <section className="ag-card">
+        <h2>
+          <span className="ag-step">1</span>Find the student
+        </h2>
+        <p className="ag-hint">Normal students only. Student IDs look like 64-12345.</p>
+        <form onSubmit={lookup} noValidate>
+          <div className="ag-row">
             <input
               id="assign-student-id"
               type="text"
@@ -185,6 +336,7 @@ function AssignStandardGroup() {
                 setStudentId(event.target.value);
                 setFieldError("");
               }}
+              aria-label="Student ID"
               aria-invalid={Boolean(fieldError)}
               aria-describedby={fieldError ? "assign-student-id-error" : undefined}
             />
@@ -198,145 +350,254 @@ function AssignStandardGroup() {
             </p>
           )}
         </form>
+
+        {assignment && !loadError && (
+          <div className="ag-summary">
+            <div>
+              <span>Student</span>
+              <b>
+                {assignment.student.fullName} · {assignment.student.studentId}
+              </b>
+            </div>
+            <div>
+              <span>Program</span>
+              <b>
+                {assignment.student.major} · Semester {assignment.student.currentSemester}
+              </b>
+            </div>
+            <div>
+              <span>Current group</span>
+              <b>{currentGroupLabel(assignment.currentGroup)}</b>
+            </div>
+          </div>
+        )}
       </section>
 
       <div className="assign-result">{lookupBody}</div>
 
       {assignment && !loadError && (
-        <section className="schedule-section assign-panel">
-          <dl className="schedule-summary">
-            <div>
-              <dt>Student</dt>
-              <dd>
-                {assignment.student.fullName} · {assignment.student.studentId}
-              </dd>
-            </div>
-            <div>
-              <dt>Program</dt>
-              <dd>
-                {assignment.student.major} · Semester {assignment.student.currentSemester}
-              </dd>
-            </div>
-            <div>
-              <dt>Current group</dt>
-              <dd>{currentGroupLabel(assignment.currentGroup)}</dd>
-            </div>
-          </dl>
-
+        <>
           {feedback && (
-            <p className={`assign-feedback ${feedback.tone}`} role="status">
+            <p className={`ag-msg ${feedback.tone}`} role="status">
               {feedback.message}
             </p>
           )}
 
-          {assignment.groups.length === 0 ? (
+          {assignment.assignmentWindow &&
+            (assignment.assignmentWindow.open ? (
+              <p className="ag-msg info">
+                Manual assignment for {assignment.term.label} closes when the term starts on{" "}
+                {new Date(assignment.assignmentWindow.deadline).toLocaleDateString()}. After that, students without a
+                schedule are assigned randomly.
+              </p>
+            ) : (
+              <p className="ag-msg error" role="status">
+                The assignment deadline (the start of {assignment.term.label}) has passed, so assigning by hand is
+                closed. Use "Auto-assign" at the bottom of the page.
+              </p>
+            ))}
+
+          {lectureGroups.length === 0 ? (
             <ScheduleState
               tone="empty"
-              title="No standard groups"
-              message="There is no published standard group for this student's major and semester."
+              title="No lecture groups yet"
+              message="There are no published slots for this student's major and semester in this term."
             />
           ) : (
             <form onSubmit={saveGroup}>
-              <fieldset className="group-choices">
-                <legend>1. Study group (lecture group)</legend>
-                {lectureGroups.map((lectureGroup) => (
-                  <label
-                    key={lectureGroup}
-                    className={`group-choice ${
-                      String(lectureGroup) === selectedLectureGroup ? "is-selected" : ""
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="lecture-group"
-                      value={lectureGroup}
-                      checked={String(lectureGroup) === selectedLectureGroup}
-                      onChange={() => {
-                        setSelectedLectureGroup(String(lectureGroup));
-                        // The tutorial must belong to the chosen study group
-                        const first = assignment.groups.find(
-                          (group) => group.lectureGroup === lectureGroup
-                        );
-                        setSelectedTemplateId(first?.templateId ?? "");
-                        setFeedback(null);
-                      }}
-                    />
-                    <span className="group-choice-text">
-                      <strong>Study group {lectureGroup}</strong>
-                      <span>
-                        {assignment.groups.filter((group) => group.lectureGroup === lectureGroup).length}{" "}
-                        tutorial option(s)
-                      </span>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
+              <section className="ag-card">
+                <h2>
+                  <span className="ag-step">2</span>Choose the lecture group (study group)
+                </h2>
+                <p className="ag-hint">The group's lecture, and every tutorial and lab option that belongs to it.</p>
+                <div className="ag-chips">
+                  {lectureGroups.map((entry) => {
+                    const on = String(entry.lectureGroup) === selectedLectureGroup;
+                    const options = assignment.groups.filter((group) => group.lectureGroup === entry.lectureGroup);
 
-              {selectedLectureGroup && (
-                <WeeklyTimetable
-                  title={`General schedule · study group ${selectedLectureGroup} · every tutorial and lab option`}
-                  slots={generalSlots}
-                  codePrefix={`${assignment.student.currentSemester}${assignment.student.major}`}
-                  showSeats
-                />
-              )}
-
-              <fieldset className="group-choices">
-                <legend>2. Tutorial (destination group)</legend>
-                {groupsInLecture.map((group) => {
-                  const checked = group.templateId === selectedTemplateId;
-
-                  return (
-                    <label
-                      key={group.templateId}
-                      className={`group-choice ${checked ? "is-selected" : ""}`}
-                    >
-                      <input
-                        type="radio"
-                        name="standard-group"
-                        value={group.templateId}
-                        checked={checked}
-                        onChange={() => {
-                          setSelectedTemplateId(group.templateId);
+                    return (
+                      <button
+                        type="button"
+                        key={entry.lectureGroup}
+                        className={`ag-chip${on ? " on" : ""}`}
+                        onClick={() => {
+                          setSelectedLectureGroup(String(entry.lectureGroup));
+                          // The tutorial template must belong to the chosen lecture group
+                          setSelectedTemplateId(options[0]?.templateId ?? "");
                           setFeedback(null);
                         }}
-                      />
-                      <span className="group-choice-text">
-                        <strong>
-                          {tutorialLabel(group)} · Group {group.groupNumber}
-                        </strong>
-                        <span>
-                          {group.major} · Semester {group.semester} ·{" "}
-                          {group.courseCodes.length > 0
-                            ? group.courseCodes.join(", ")
-                            : "No courses"}{" "}
-                          · {group.slotCount} {group.slotCount === 1 ? "slot" : "slots"}
-                        </span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </fieldset>
+                      >
+                        Lecture group {entry.lectureGroup}
+                        <small>
+                          {options.length} template{options.length === 1 ? "" : "s"}
+                        </small>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
 
-              {selected && String(selected.lectureGroup) === selectedLectureGroup && (
-                <WeeklyTimetable
-                  title={`Template · ${tutorialLabel(selected)} · group ${selected.groupNumber} · what this student will attend`}
-                  slots={selected.slots}
-                  codePrefix={`${assignment.student.currentSemester}${assignment.student.major}`}
-                />
+              {selectedLectureGroup && (
+                <section className="ag-card">
+                  <details open>
+                    <summary>
+                      <span className="ag-step">3</span>General schedule of lecture group {selectedLectureGroup}
+                    </summary>
+                    <p className="ag-hint" style={{ marginTop: 6 }}>
+                      Every slot of the group, including all tutorial and lab options. "Seats left" is the slot's
+                      maximum capacity (set in Course Offerings) minus the schedules that already hold that slot:
+                      students assigned from any template, and advising students too.
+                    </p>
+                    <WeeklyTimetable slots={generalSlots} codePrefix={codePrefix} showSeats />
+                  </details>
+                </section>
               )}
 
-              <button
-                type="submit"
-                className="button primary"
-                disabled={saving || !selected}
-              >
-                {saving ? "Saving…" : reassigning ? "Reassign group" : "Assign group"}
-              </button>
+              <section className="ag-card">
+                <h2>
+                  <span className="ag-step">4</span>Choose the tutorial template
+                </h2>
+                <p className="ag-hint">
+                  Each card is a template built for one tutorial number. The student is assigned to the one you pick.
+                </p>
+
+                {groupsInLecture.length === 0 && (
+                  <p className="ag-msg info">
+                    No published template exists for lecture group {selectedLectureGroup} yet. Create one in Schedule
+                    Templates.
+                  </p>
+                )}
+
+                {(groupsInLecture.length > 0 || tutorialsWithoutTemplate.length > 0) && (
+                  <div className="ag-options">
+                    {groupsInLecture.map((group) => {
+                      const on = group.templateId === selectedTemplateId;
+                      const left = seatsLeft(group);
+                      const isCurrent = assignment.currentGroup?.templateId === group.templateId;
+
+                      return (
+                        <button
+                          type="button"
+                          key={group.templateId}
+                          className={`ag-option${on ? " on" : ""}${left <= 0 ? " full" : ""}`}
+                          onClick={() => {
+                            setSelectedTemplateId(group.templateId);
+                            setFeedback(null);
+                          }}
+                        >
+                          <b>{tutorialLabel(group)}</b>
+                          <span>
+                            {group.courseCodes.length} course{group.courseCodes.length === 1 ? "" : "s"} ·{" "}
+                            {group.slotCount} slot{group.slotCount === 1 ? "" : "s"}
+                          </span>
+                          <span className={`ag-badge${left <= 0 ? " full" : ""}`}>
+                            {left <= 0 ? "Full" : `${left} seat${left === 1 ? "" : "s"} left`}
+                          </span>
+                          {isCurrent && <span className="ag-badge current">Current</span>}
+                          {left <= 0 && (
+                            <span style={{ color: "#991b1b" }}>
+                              Full because:{" "}
+                              {fullSlots(group)
+                                .map(
+                                  (slot) =>
+                                    `${slot.courseCode} ${slot.type} ${slot.groupNumber} (${slot.assignedCount}/${slot.maxCapacity})`
+                                )
+                                .join(", ")}
+                              . Seats belong to the slot, so every template or schedule that contains it uses one.
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                    {tutorialsWithoutTemplate.map((number) => (
+                      <div key={`missing-${number}`} className="ag-option missing">
+                        <b>Tutorial {number}</b>
+                        <span>Its slots exist (see the general schedule) but no template was built from them yet.</span>
+                        <a href="/schedule-templates">Create it in Schedule Templates</a>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {selected && String(selected.lectureGroup) === selectedLectureGroup && (
+                <section className="ag-card">
+                  <details open>
+                    <summary>
+                      <span className="ag-step">5</span>
+                      What the student will attend: {tutorialLabel(selected)}
+                    </summary>
+                    <WeeklyTimetable slots={selected.slots} codePrefix={codePrefix} />
+                  </details>
+                </section>
+              )}
+
+              <div className="ag-actions">
+                <button
+                  type="submit"
+                  className="button primary"
+                  disabled={saving || !selected || closed || seatsLeft(selected ?? {}) <= 0}
+                >
+                  {saving ? "Saving…" : reassigning ? "Reassign student" : "Assign student"}
+                </button>
+                {selected && seatsLeft(selected) <= 0 && (
+                  <span className="ag-hint" style={{ margin: 0 }}>
+                    This template is full. Pick another tutorial or raise a slot's capacity.
+                  </span>
+                )}
+              </div>
             </form>
           )}
-        </section>
+        </>
       )}
+
+      <section className="ag-card">
+        <details>
+          <summary>After the term starts: auto-assign students without a schedule</summary>
+          <p className="ag-hint" style={{ marginTop: 8 }}>
+            Assigning by hand closes when the term starts. After that, every active normal student who still has no
+            schedule is placed in a random published template that still has free seats. A template is never filled
+            past its capacity, and students with no template to go to are listed with the reason. This runs on{" "}
+            <b>{autoTermName}</b>.
+          </p>
+          <button type="button" className="button primary" onClick={runAutoAssign} disabled={autoRunning}>
+            {autoRunning ? "Assigning…" : `Auto-assign unscheduled students in ${autoTermName}`}
+          </button>
+
+          {autoError && (
+            <p className="ag-msg error" role="status" style={{ marginTop: 12 }}>
+              {autoError}
+            </p>
+          )}
+
+          {autoResult && (
+            <div role="status" style={{ marginTop: 12 }}>
+              <p className="ag-msg success">
+                {autoResult.assigned.length} student(s) assigned for {autoResult.term.label}.
+                {autoResult.unassigned.length > 0 ? ` ${autoResult.unassigned.length} could not be placed.` : ""}
+              </p>
+              {autoResult.assigned.length > 0 && (
+                <ul className="ag-list">
+                  {autoResult.assigned.map((student) => (
+                    <li key={student.studentId}>
+                      {student.fullName} ({student.studentId}) → lecture group {student.groupNumber}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {autoResult.unassigned.length > 0 && (
+                <ul className="ag-list">
+                  {autoResult.unassigned.map((student) => (
+                    <li key={student.studentId}>
+                      {student.fullName} ({student.studentId}): {student.reason}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </details>
+      </section>
     </div>
   );
 }

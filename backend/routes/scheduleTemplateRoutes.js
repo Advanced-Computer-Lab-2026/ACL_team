@@ -5,6 +5,7 @@ import {
   updateScheduleTemplate,
   getScheduleTemplates,
   deleteScheduleTemplate,
+  getTemplateReadiness,
 } from "../controllers/scheduleTemplateController.js";
 import requireRole from "../middleware/requireRole.js";
 
@@ -18,6 +19,9 @@ router.post("/", createScheduleTemplate);
 
 // Req 29 - View existing templates
 router.get("/", getScheduleTemplates);
+
+// Which courses of a major and semester still need an offering or slots
+router.get("/readiness", getTemplateReadiness);
 
 // Req 29 - Update standard schedule template
 router.patch("/", updateScheduleTemplate);

@@ -50,8 +50,8 @@ academicTermSchema.methods.validateDateLogic = function validateDateLogic() {
   if (advisingDeadline < termStart || advisingDeadline > termEnd) {
     throw new Error('Advising deadline must fall within the term period');
   }
-  if (swapDeadline < termStart || swapDeadline > termEnd) {
-    throw new Error('Swap deadline must fall within the term period');
+  if (swapDeadline > teachingStart ) {
+    throw new Error('Swap deadline must be before beginning of teaching period');
   }
 };
 

@@ -160,6 +160,80 @@ describe("schedule templates built from course offerings (Reqs 28, 29)", { concu
     assert.match(res.message, /Only one tutorial number/);
   });
 
+  test("a template's tutorials and labs share one number: tutorial 2 goes with lab 2", async () => {
+    const lab = (groupNumber, day, room) =>
+      Slot.create({
+        offering: f.a.offering._id,
+        course: f.a.slots[0].course,
+        term: f.term._id,
+        type: "Lab",
+        groupNumber,
+        lectureGroup: 1,
+        day,
+        startTime: "08:15",
+        endTime: "09:45",
+        room,
+        maxCapacity: 25,
+      });
+    const lab1 = await lab(1, "Monday", "LAB-1");
+    const lab2 = await lab(2, "Tuesday", "LAB-2");
+
+    // Tutorial 1 (Sunday) with lab 2 is a mismatch
+    const mismatch = await request("POST", body([f.a.slots[1], lab2]));
+    assert.equal(mismatch.status, 400);
+    assert.match(mismatch.body.message, /Tutorial 1 and Lab 2 do not match/);
+
+    // Tutorial 1 with lab 1 is fine
+    const match = await request("POST", body([f.a.slots[1], lab1]));
+    assert.equal(match.status, 201);
+    await ScheduleTemplate.deleteOne({ _id: match.body.template._id });
+  });
+
+  test("a lecture group can have several templates, one per tutorial number", async () => {
+    const lecture = f.d.slots[0];
+    const tutorial1 = f.d.slots[1]; // tutorial 1 of lecture group 1
+    const tutorial2 = await Slot.create({
+      offering: f.d.offering._id,
+      course: lecture.course,
+      term: f.term._id,
+      type: "Tutorial",
+      groupNumber: 2,
+      lectureGroup: 1,
+      day: "Wednesday",
+      startTime: "08:15",
+      endTime: "09:45",
+      room: "T8",
+      maxCapacity: 25,
+    });
+
+    const first = await request("POST", body([lecture, tutorial1], { groupNumber: 7 }));
+    const second = await request("POST", body([lecture, tutorial2], { groupNumber: 7 }));
+    assert.equal(first.status, 201);
+    assert.equal(first.body.template.tutorialNumber, 1);
+    assert.equal(second.status, 201);
+    assert.equal(second.body.template.tutorialNumber, 2);
+    assert.equal(await ScheduleTemplate.countDocuments({ groupNumber: 7 }), 2);
+
+    // The same tutorial number twice is still a duplicate
+    const duplicate = await request("POST", body([lecture, tutorial1], { groupNumber: 7 }));
+    assert.equal(duplicate.status, 409);
+    assert.match(duplicate.body.message, /tutorial 1 already exists/);
+
+    // Updating needs to say which one when the group has several
+    const ambiguous = await request("PATCH", body([lecture, tutorial1], { groupNumber: 7 }));
+    assert.equal(ambiguous.status, 400);
+    assert.match(ambiguous.body.message, /tutorialNumber/);
+
+    const updated = await request("PATCH", body([lecture, tutorial1], { groupNumber: 7, tutorialNumber: 1 }));
+    assert.equal(updated.status, 200);
+
+    // Swapping tutorial 1's template onto tutorial 2's slots would clash with the other template
+    const clash = await request("PATCH", body([lecture, tutorial2], { groupNumber: 7, tutorialNumber: 1 }));
+    assert.equal(clash.status, 409);
+
+    await ScheduleTemplate.deleteMany({ groupNumber: 7 });
+  });
+
   test("a course's lecture and tutorial in one template must come from the same lecture group", async () => {
     const wrong = await request("POST", body([f.d.slots[0], f.d.slots[2]]));
     assert.equal(wrong.status, 400);
@@ -184,5 +258,143 @@ describe("schedule templates built from course offerings (Reqs 28, 29)", { concu
 
     const full = await request("PATCH", body([f.a.slots[0], f.b.slots[1]]));
     assert.equal(full.status, 400);
+  });
+
+  describe("readiness and publishing", () => {
+    const dmet = (slots, extra = {}) => ({
+      term: undefined,
+      major: "DMET",
+      semester: 3,
+      groupNumber: 1,
+      slots: slots.map((s) => s._id),
+      ...extra,
+    });
+
+    async function readiness(slots) {
+      const query = new URLSearchParams({
+        term: String(f.term._id),
+        major: "DMET",
+        semester: "3",
+        slots: slots.map((s) => s._id).join(","),
+      });
+      const response = await fetch(`${baseUrl}/api/schedule-templates/readiness?${query}`);
+
+      return { status: response.status, body: await response.json() };
+    }
+
+    test("a complete DMET semester 3 template can be published, an incomplete one only saved as a draft", async () => {
+      const course = await Course.create({
+        code: "EEE 301",
+        name: "Electronics",
+        creditHours: 2,
+        curriculum: [{ major: "DMET", semester: 3 }],
+        lectureHours: 2,
+      });
+      const offering = await CourseOffering.create({
+        course: course._id,
+        term: f.term._id,
+        instructors: ["Dr. E"],
+        eligibleGroups: [{ major: "DMET", semester: 3 }],
+        published: true,
+      });
+      const lecture = await Slot.create({
+        offering: offering._id,
+        course: course._id,
+        term: f.term._id,
+        type: "Lecture",
+        groupNumber: 1,
+        day: "Monday",
+        startTime: "08:15",
+        endTime: "09:45",
+        room: "E1",
+        maxCapacity: 25,
+      });
+
+      const ready = await readiness([lecture]);
+      assert.equal(ready.status, 200);
+      assert.equal(ready.body.complete, true);
+      assert.equal(ready.body.courses[0].code, "EEE 301");
+
+      const published = await request("POST", { ...dmet([lecture], { published: true }), term: f.term._id });
+      assert.equal(published.status, 201);
+
+      // A new course of the same semester has no published offering yet
+      await Course.create({
+        code: "FFF 301",
+        name: "No offering yet",
+        creditHours: 2,
+        curriculum: [{ major: "DMET", semester: 3 }],
+        lectureHours: 2,
+      });
+
+      const gaps = await readiness([lecture]);
+      assert.equal(gaps.body.complete, false);
+      assert.match(gaps.body.courses.find((c) => c.code === "FFF 301").missing[0], /no published offering/);
+
+      // A published offering for the wrong major, and one that is not published yet, say so
+      const wrongMajor = await Course.create({
+        code: "GGG 301",
+        name: "Wrong major",
+        creditHours: 2,
+        curriculum: [{ major: "DMET", semester: 3 }],
+        lectureHours: 2,
+      });
+      await CourseOffering.create({
+        course: wrongMajor._id,
+        term: f.term._id,
+        instructors: ["Dr. G"],
+        eligibleGroups: [{ major: "CS", semester: 3 }],
+        published: true,
+      });
+      const draftCourse = await Course.create({
+        code: "HHH 301",
+        name: "Not published",
+        creditHours: 2,
+        curriculum: [{ major: "DMET", semester: 3 }],
+        lectureHours: 2,
+      });
+      await CourseOffering.create({
+        course: draftCourse._id,
+        term: f.term._id,
+        instructors: ["Dr. H"],
+        eligibleGroups: [{ major: "DMET", semester: 3 }],
+        published: false,
+      });
+
+      const reasons = (await readiness([lecture])).body.courses;
+      assert.match(reasons.find((c) => c.code === "GGG 301").missing[0], /not eligible for DMET semester 3/);
+      assert.match(reasons.find((c) => c.code === "HHH 301").missing[0], /not published yet/);
+
+      const blocked = await request("POST", {
+        ...dmet([lecture], { published: true, groupNumber: 2 }),
+        term: f.term._id,
+      });
+      assert.equal(blocked.status, 400);
+      assert.match(blocked.body.message, /FFF 301/);
+
+      const draft = await request("POST", { ...dmet([lecture], { groupNumber: 2 }), term: f.term._id });
+      assert.equal(draft.status, 201);
+      assert.equal(draft.body.template.published, false);
+
+      // Publishing the draft is blocked for the same reason; unpublishing is not
+      const publishDraft = await request("PATCH", {
+        term: f.term._id,
+        major: "DMET",
+        semester: 3,
+        groupNumber: 2,
+        published: true,
+      });
+      assert.equal(publishDraft.status, 400);
+
+      // An already published template can still be edited
+      const edit = await request("PATCH", {
+        term: f.term._id,
+        major: "DMET",
+        semester: 3,
+        groupNumber: 1,
+        slots: [lecture._id],
+      });
+      assert.equal(edit.status, 200);
+    });
   });
 });

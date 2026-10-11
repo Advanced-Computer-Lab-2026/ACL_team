@@ -10,8 +10,9 @@ import {
 import { academicTermLabel, getAcademicTerms } from "../services/academicTermService.js";
 import {
   getCourseOfferingsByTerm,
-  addCourseOfferingSlot,
+  createOverflowGroup,
 } from "../services/courseOfferingService.js";
+import { getTemplateReadiness } from "../services/scheduleTemplateService.js";
 
 // Helper to identify special courses in the frontend
 function isSpecialCourse(course) {
@@ -71,12 +72,15 @@ function mixReason(candidate, chosen) {
 
     // Every tutorial in a template has the same tutorial number (and every lab
     // the same lab number), across all of its courses
+    // Tutorials and labs share one number: tutorial 2 goes with lab 2
     if (
       candidate.type !== "Lecture" &&
-      other.type === candidate.type &&
+      other.type !== "Lecture" &&
       Number(other.slot.groupNumber) !== Number(candidate.slot.groupNumber)
     ) {
-      return `${candidate.type} ${other.slot.groupNumber} is already in this template, so ${candidate.type.toLowerCase()} ${candidate.slot.groupNumber} cannot be added. A template cannot mix two ${candidate.type.toLowerCase()} numbers.`;
+      return other.type === candidate.type
+        ? `${candidate.type} ${other.slot.groupNumber} is already in this template, so ${candidate.type.toLowerCase()} ${candidate.slot.groupNumber} cannot be added. A template cannot mix two ${candidate.type.toLowerCase()} numbers.`
+        : `${other.type} ${other.slot.groupNumber} is already in this template, so ${candidate.type.toLowerCase()} ${candidate.slot.groupNumber} cannot be added. A template uses the same number for its tutorials and labs (tutorial 2 goes with lab 2).`;
     }
 
     // A course's lecture, tutorial and lab come from one lecture group
@@ -276,7 +280,7 @@ function WeeklyGrid({ requirements, picks, onPick }) {
                               >
                                 <b>{course.code}</b> · {type} {slot.groupNumber}
                                 <br />
-                                {slot.room} · {full ? "FULL" : `${slot.remainingCapacity}/${slot.maxCapacity} left`}
+                                {slot.room} · {full ? "FULL" : `${slot.remainingCapacity} of ${slot.maxCapacity} seats free`}
                               </button>
                             );
                           })}
@@ -310,6 +314,11 @@ export default function ScheduleTemplate() {
   const [selectedSemester, setSelectedSemester] = useState("");
   const [selectedGroup, setSelectedGroup] = useState("");
 
+  // The lecture group whose slots are offered. Blank means "same as the study
+  // group"; type another number to build a second template for the same lecture group.
+  const [lectureGroupFilter, setLectureGroupFilter] = useState("");
+  const activeLectureGroup = String(lectureGroupFilter || selectedGroup || "").trim();
+
   // One dropdown per weekly slot a course needs: "offeringId|Type" -> [slotId or ""]
   const [picks, setPicks] = useState({});
   const [pendingSlotIds, setPendingSlotIds] = useState(null); // preselect when editing
@@ -328,6 +337,37 @@ export default function ScheduleTemplate() {
 
   // Template currently being deleted (disables its Delete button)
   const [deletingId, setDeletingId] = useState("");
+
+  // Which courses of this major and semester still lack an offering or slots
+  const [readiness, setReadiness] = useState(null);
+
+  const slotKey = selectedSlots.join(",");
+
+  useEffect(() => {
+    if (!selectedTerm || !selectedMajor || !selectedSemester) {
+      setReadiness(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    getTemplateReadiness({
+      term: selectedTerm,
+      major: selectedMajor,
+      semester: selectedSemester,
+      slots: slotKey ? slotKey.split(",") : [],
+    })
+      .then((data) => {
+        if (!cancelled) setReadiness(data);
+      })
+      .catch(() => {
+        if (!cancelled) setReadiness(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTerm, selectedMajor, selectedSemester, slotKey]);
 
   // =====================================================
   // Load academic terms
@@ -449,7 +489,16 @@ export default function ScheduleTemplate() {
           SLOT_TYPES.map((t) => [
             t,
             (offering.slots || []).filter(
-              (s) => s.type === t
+              (s) =>
+                s.type === t &&
+                // Only the chosen study group's slots are offered: its
+                // lectures, and the tutorials and labs that belong to it
+                // (older slots without a lecture group stay visible). With no
+                // group typed yet nothing is filtered out.
+                (!activeLectureGroup ||
+                  (t === "Lecture"
+                    ? String(s.groupNumber) === activeLectureGroup
+                    : s.lectureGroup == null || String(s.lectureGroup) === activeLectureGroup))
             ),
           ])
         );
@@ -457,7 +506,7 @@ export default function ScheduleTemplate() {
       })
       .filter((r) => SLOT_TYPES.some((t) => r.required[t] > 0))
       .sort((a, b) => String(a.course.code).localeCompare(String(b.course.code)));
-  }, [offerings, selectedMajor, selectedSemester, selectedGroup]);
+  }, [offerings, selectedMajor, selectedSemester, activeLectureGroup]);
 
   const totalRequired = requirements.reduce(
     (n, r) => n + SLOT_TYPES.reduce((m, t) => m + r.required[t], 0),
@@ -605,21 +654,12 @@ export default function ScheduleTemplate() {
 
       const nextGroupNumber =
         Math.max(0, ...existingOfType.map((s) => Number(s.groupNumber) || 0)) + 1;
-      const baseRoom = String(base.room || "").split(" (group")[0];
 
-      const payload = {
-        type,
-        groupNumber: nextGroupNumber,
-        day: base.day,
-        startTime: base.startTime,
-        endTime: base.endTime,
-        room: `${baseRoom} (group ${nextGroupNumber})`,
-        maxCapacity: DEFAULT_CAPACITY[type],
-        // A new tutorial/lab belongs to the lecture group of this template
-        ...(type === "Lecture" ? {} : { lectureGroup: Number(base.lectureGroup ?? selectedGroup) }),
-      };
-
-      const result = await addCourseOfferingSlot(offering._id, payload);
+      // The server copies a full slot into the next group number (day, time,
+      // capacity, lecture group, room with a "(group N)" suffix). Coordinators
+      // are allowed to do this; the add-slot route is administrator-only.
+      const fullSlot = existingOfType.find((s) => Number(s.remainingCapacity) <= 0) ?? base;
+      const result = await createOverflowGroup(offering._id, fullSlot._id);
       const newSlotId = result?.slot?._id;
 
       // Keep every slot already chosen elsewhere selected, and add the new one
@@ -672,6 +712,7 @@ export default function ScheduleTemplate() {
   // =====================================================
 
   function resetForm() {
+    setLectureGroupFilter("");
     setSelectedTerm("");
     setSelectedMajor("");
     setSelectedSemester("");
@@ -762,6 +803,14 @@ export default function ScheduleTemplate() {
     setSelectedSemester(String(template.semester));
     setSelectedGroup(String(template.groupNumber));
 
+    // A template built for another lecture group than its own number keeps its slots visible
+    const lectureSlot = (template.slots || []).find((slot) => slot.type === "Lecture");
+    setLectureGroupFilter(
+      lectureSlot && Number(lectureSlot.groupNumber) !== Number(template.groupNumber)
+        ? String(lectureSlot.groupNumber)
+        : ""
+    );
+
     setPendingSlotIds((template.slots || []).map((slot) => slot._id));
 
     setPublished(Boolean(template.published));
@@ -801,6 +850,8 @@ export default function ScheduleTemplate() {
         major: selectedMajor,
         semester: Number(selectedSemester),
         groupNumber: Number(selectedGroup),
+        // A lecture group can have one template per tutorial number: say which one this is
+        tutorialNumber: editingTemplate?.tutorialNumber ?? null,
         slots: selectedSlots,
         published,
       });
@@ -1043,10 +1094,10 @@ export default function ScheduleTemplate() {
             </select>
           </div>
 
-          {/* STUDY GROUP */}
+          {/* LECTURE GROUP = STUDY GROUP (one field) */}
 
           <div className="template-field">
-            <label>Study Group</label>
+            <label>Lecture group (study group)</label>
 
             <input
               type="number"
@@ -1057,6 +1108,9 @@ export default function ScheduleTemplate() {
               }
               placeholder="e.g. 1"
             />
+            <span className="template-muted">
+              A lecture group can have several templates, one for each tutorial number you build.
+            </span>
           </div>
 
         </div>
@@ -1130,6 +1184,29 @@ export default function ScheduleTemplate() {
             </div>
           ) : (
             <>
+            {readiness && (
+              <div className={`rd-panel${readiness.complete ? " ok" : ""}`}>
+                <div className="rd-title">
+                  {readiness.complete
+                    ? `Every ${selectedMajor} semester ${selectedSemester} course is covered. This template can be published.`
+                    : `Not complete yet: ${readiness.courses.filter((c) => !c.complete).length} of ${readiness.courses.length} course(s) still need something. You can save a draft, but publishing needs all of them.`}
+                </div>
+                <ul className="rd-list">
+                  {readiness.courses.map((c) => (
+                    <li key={c.courseId} className={c.complete ? "done" : ""}>
+                      <b>{c.code}</b> {c.name}
+                      {" — "}
+                      {c.complete
+                        ? "complete"
+                        : c.hasOffering
+                        ? `missing ${c.missing.join(", ")}`
+                        : `${c.missing.join(", ")}. Ask the administrator to fix it in Course Offerings.`}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             <div className="wk-toggle">
               <button
                 type="button"
@@ -1334,8 +1411,8 @@ export default function ScheduleTemplate() {
                       </td>
 
                       <td>
-                        Group{" "}
-                        {template.groupNumber}
+                        Lecture group {template.groupNumber}
+                        {template.tutorialNumber ? ` · Tutorial ${template.tutorialNumber}` : ""}
                       </td>
 
                       <td>
@@ -1731,6 +1808,12 @@ export default function ScheduleTemplate() {
           cursor: not-allowed;
         }
 
+        .rd-panel { border: 1px solid #fcd34d; background: #fffbeb; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+        .rd-panel.ok { border-color: #86efac; background: #f0fdf4; }
+        .rd-title { font-weight: 600; font-size: 13px; color: #92400e; margin-bottom: 6px; }
+        .rd-panel.ok .rd-title { color: #166534; }
+        .rd-list { margin: 0; padding-left: 18px; font-size: 12px; color: #92400e; }
+        .rd-list li.done { color: #166534; }
         .wk-toggle { display: flex; gap: 8px; margin-bottom: 14px; }
         .wk-checklist { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
         .wk-chip {

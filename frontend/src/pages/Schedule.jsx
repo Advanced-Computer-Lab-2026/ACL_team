@@ -15,6 +15,7 @@ const ERROR_STATES = {
   STUDENT_NOT_FOUND: { tone: "empty", title: "Student not found" },
   INVALID_STUDENT_ID: { tone: "error", title: "Invalid student ID" },
   NO_CURRENT_TERM: { tone: "empty", title: "No term in progress" },
+  TERM_NOT_STARTED: { tone: "info", title: "Your schedule opens when the term starts" },
   NO_SCHEDULE: { tone: "empty", title: "No schedule yet" },
   SCHEDULE_NOT_READY: { tone: "info", title: "Schedule not available yet" },
   SERVER_ERROR: { tone: "error", title: "Couldn't load the schedule", retry: true },

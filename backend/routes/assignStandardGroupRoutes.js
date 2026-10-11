@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import {
   getStandardGroup,
+  postAutoAssign,
   putStandardGroup,
 } from "../controllers/assignStandardGroupController.js";
 import devCurrentUser from "../middleware/devCurrentUser.js";
@@ -36,5 +37,6 @@ router.use(requireCoordinator);
 
 router.get("/students/:studentId/standard-group", getStandardGroup);
 router.put("/students/:studentId/standard-group", putStandardGroup);
+router.post("/auto-assign", postAutoAssign);
 
 export default router;

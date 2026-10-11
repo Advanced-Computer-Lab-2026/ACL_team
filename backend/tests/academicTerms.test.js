@@ -6,6 +6,7 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 
 import User from "../models/User.js";
 import AcademicTerm from "../models/AcademicTerm.js";
+import { parseCairoDate } from "../utils/cairoTime.js";
 import academicTermRoutes from "../routes/academicTermRoutes.js";
 import authenticate from "../middleware/authenticate.js";
 import { signToken } from "../services/authService.js";
@@ -193,6 +194,7 @@ describe("Academic term access", { concurrency: false }, () => {
     const stored = await AcademicTerm.findById(winter._id);
 
     assert.equal(updated.status, 200);
-    assert.equal(stored.swapDeadline.toISOString(), new Date("2026-11-01").toISOString());
+    // A deadline date is the end of that day in Cairo
+    assert.equal(stored.swapDeadline.toISOString(), parseCairoDate("2026-11-01", { endOfDay: true }).toISOString());
   });
 });

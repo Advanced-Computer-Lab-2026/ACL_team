@@ -1,4 +1,5 @@
 import ScheduleTemplate from "../models/ScheduleTemplate.js";
+import Course from "../models/Course.js";
 import Slot from "../models/Slot.js";
 import AcademicTerm from "../models/AcademicTerm.js";
 import CourseOffering from "../models/CourseOffering.js";
@@ -15,6 +16,137 @@ function isSpecialCourse(course) {
 // =====================================================
 // Shared slot checks for create and update
 // =====================================================
+
+// =====================================================
+// Readiness: is every course of this major and semester covered?
+// =====================================================
+
+// 2 hours = 1 lecture, tutorial or lab per week
+const meetingsFor = (hours) => Math.ceil(Number(hours || 0) / 2);
+
+/*
+ * For a term, major and semester: every catalogue course taught in that
+ * semester, whether it has a published offering for it, and how many of the
+ * lecture / tutorial / lab slots it needs the given slots cover.
+ */
+export async function computeReadiness({ term, major, semester, slotIds = [] }) {
+  const courses = await Course.find({
+    active: { $ne: false },
+    curriculum: { $elemMatch: { major, semester: Number(semester) } },
+  })
+    .select("code name lectureHours tutorialHours labHours")
+    .sort({ code: 1 })
+    .lean();
+
+  const everyOffering = await CourseOffering.find({
+    term,
+    course: { $in: courses.map((c) => c._id) },
+  })
+    .select("course published eligibleGroups")
+    .lean();
+
+  const eligible = (o) =>
+    (o.eligibleGroups || []).some((g) => g.major === major && Number(g.semester) === Number(semester));
+
+  // Usable = published AND eligible for this major and semester
+  const offered = new Set(
+    everyOffering.filter((o) => o.published && eligible(o)).map((o) => String(o.course))
+  );
+
+  // Why a course has no usable offering, so the message says what to fix
+  const offeringProblem = (courseId) => {
+    const own = everyOffering.filter((o) => String(o.course) === String(courseId));
+
+    if (own.some((o) => o.published && !eligible(o))) {
+      return `its published offering is not eligible for ${major} semester ${semester} (add that group to its eligible groups)`;
+    }
+
+    if (own.length > 0) return "its offering for this term is not published yet";
+
+    return "no published offering for this term";
+  };
+
+  const slots = slotIds.length
+    ? await Slot.find({ _id: { $in: slotIds } }).select("course type").lean()
+    : [];
+
+  const rows = courses.map((course) => {
+    const required = {
+      Lecture: meetingsFor(course.lectureHours),
+      Tutorial: meetingsFor(course.tutorialHours),
+      Lab: meetingsFor(course.labHours),
+    };
+    const have = { Lecture: 0, Tutorial: 0, Lab: 0 };
+
+    for (const slot of slots) {
+      if (String(slot.course) === String(course._id)) have[slot.type] += 1;
+    }
+
+    const hasOffering = offered.has(String(course._id));
+    const missing = [];
+
+    if (!hasOffering) {
+      missing.push(offeringProblem(course._id));
+    } else {
+      for (const type of ["Lecture", "Tutorial", "Lab"]) {
+        if (have[type] < required[type]) {
+          missing.push(`${type.toLowerCase()} ${have[type]}/${required[type]}`);
+        }
+      }
+    }
+
+    return {
+      courseId: String(course._id),
+      code: course.code,
+      name: course.name,
+      hasOffering,
+      required,
+      have,
+      complete: missing.length === 0,
+      missing,
+    };
+  });
+
+  return { courses: rows, complete: rows.every((row) => row.complete) };
+}
+
+// A message listing what is missing, or null when the template is complete
+async function incompleteMessage({ term, major, semester, slotIds }) {
+  const readiness = await computeReadiness({ term, major, semester, slotIds });
+  const gaps = readiness.courses.filter((row) => !row.complete);
+
+  if (gaps.length === 0) return null;
+
+  const list = gaps
+    .slice(0, 6)
+    .map((row) => `${row.code} (${row.missing.join(", ")})`)
+    .join("; ");
+
+  return `This template is not complete, so it cannot be published yet. Missing: ${list}${
+    gaps.length > 6 ? ` and ${gaps.length - 6} more course(s)` : ""
+  }. Save it as a draft and ask the administrator for any missing offering.`;
+}
+
+// GET /api/schedule-templates/readiness?term=&major=&semester=&slots=id,id
+export const getTemplateReadiness = async (req, res) => {
+  try {
+    const { term, major, semester, slots } = req.query;
+
+    if (!term || !["CS", "DMET"].includes(major) || !Number.isInteger(Number(semester))) {
+      return res.status(400).json({ message: "term, major and semester are required" });
+    }
+
+    const slotIds = String(slots || "")
+      .split(",")
+      .filter((id) => mongoose.isValidObjectId(id));
+
+    return res.status(200).json(await computeReadiness({ term, major, semester, slotIds }));
+  } catch (error) {
+    console.error("Template readiness error:", error);
+
+    return res.status(500).json({ message: "Failed to check the template", error: error.message });
+  }
+};
 
 // =====================================================
 // Shared slot checks for create and update
@@ -64,23 +196,35 @@ function checkTemplateSlots(foundSlots, alreadyInTemplate = [], groupNumber) {
   const groupByComponent = new Map();
 
   for (const slot of foundSlots) {
-    // Tutorials (and labs) share one number across every course of the
-    // template; a course's lectures only have to agree with each other.
-    const key = slot.type === "Lecture" ? `${slot.course}|Lecture` : slot.type;
+    // Tutorials and labs share ONE number across every course of the
+    // template (tutorial 2 goes with lab 2); a course's lectures only have to
+    // agree with each other.
+    const key = slot.type === "Lecture" ? `${slot.course}|Lecture` : "section";
+    const seen = groupByComponent.get(key);
 
-    if (
-      groupByComponent.has(key) &&
-      groupByComponent.get(key) !== Number(slot.groupNumber)
-    ) {
-      return slot.type === "Lecture"
-        ? `Only one lecture group per course can be in a template (found groups ${groupByComponent.get(key)} and ${slot.groupNumber}).`
-        : `Only one ${slot.type.toLowerCase()} number can be in a template (found ${slot.type.toLowerCase()} ${groupByComponent.get(key)} and ${slot.groupNumber}).`;
+    if (seen && seen.number !== Number(slot.groupNumber)) {
+      if (slot.type === "Lecture") {
+        return `Only one lecture group per course can be in a template (found groups ${seen.number} and ${slot.groupNumber}).`;
+      }
+
+      return seen.type === slot.type
+        ? `Only one ${slot.type.toLowerCase()} number can be in a template (found ${slot.type.toLowerCase()} ${seen.number} and ${slot.groupNumber}).`
+        : `${seen.type} ${seen.number} and ${slot.type} ${slot.groupNumber} do not match. A template uses the same number for its tutorials and labs (tutorial 2 goes with lab 2).`;
     }
 
-    groupByComponent.set(key, Number(slot.groupNumber));
+    if (!seen) groupByComponent.set(key, { number: Number(slot.groupNumber), type: slot.type });
   }
 
   return null;
+}
+
+// The one number all tutorials and labs of a template share (undefined when it has none)
+function tutorialNumberOf(foundSlots) {
+  const numbers = [
+    ...new Set(foundSlots.filter((slot) => slot.type !== "Lecture").map((slot) => Number(slot.groupNumber))),
+  ];
+
+  return numbers.length === 1 ? numbers[0] : undefined;
 }
 
 // =====================================================
@@ -167,19 +311,9 @@ export const createScheduleTemplate = async (req, res) => {
     // 6. Check for duplicate template
     // -------------------------------------------------
 
-    const existingTemplate = await ScheduleTemplate.findOne({
-      term,
-      major,
-      semester: Number(semester),
-      groupNumber: Number(groupNumber),
-    });
-
-    if (existingTemplate) {
-      return res.status(409).json({
-        message:
-          "A schedule template already exists for this term, major, semester and study group",
-      });
-    }
+    // A lecture group can have several templates, one per tutorial number, so the
+    // duplicate check happens once the chosen slots (and their tutorial number)
+    // are known, further down.
 
     // -------------------------------------------------
     // 7. Validate slots
@@ -336,6 +470,26 @@ export const createScheduleTemplate = async (req, res) => {
       return res.status(400).json({ message: slotProblem });
     }
 
+    // One template per lecture group and tutorial number
+    const tutorialNumber = tutorialNumberOf(foundSlots);
+
+    const existingTemplate = await ScheduleTemplate.findOne({
+      term,
+      major,
+      semester: Number(semester),
+      groupNumber: Number(groupNumber),
+      tutorialNumber: tutorialNumber ?? null,
+    });
+
+    if (existingTemplate) {
+      return res.status(409).json({
+        message:
+          tutorialNumber === undefined
+            ? "A schedule template already exists for this term, major, semester and lecture group"
+            : `A schedule template for tutorial ${tutorialNumber} already exists for this term, major, semester and lecture group`,
+      });
+    }
+
     // -------------------------------------------------
     // 15. Validate published
     // -------------------------------------------------
@@ -344,6 +498,20 @@ export const createScheduleTemplate = async (req, res) => {
       return res.status(400).json({
         message: "published must be a boolean",
       });
+    }
+
+    // A draft may be incomplete; publishing needs every course covered
+    if (published) {
+      const incomplete = await incompleteMessage({
+        term,
+        major,
+        semester: Number(semester),
+        slotIds: uniqueSlotIds,
+      });
+
+      if (incomplete) {
+        return res.status(400).json({ message: incomplete });
+      }
     }
 
     // -------------------------------------------------
@@ -355,6 +523,7 @@ export const createScheduleTemplate = async (req, res) => {
       major,
       semester: Number(semester),
       groupNumber: Number(groupNumber),
+      tutorialNumber,
       slots: uniqueSlotIds,
       published,
     });
@@ -466,12 +635,26 @@ export const updateScheduleTemplate = async (req, res) => {
     // 5. Find template
     // -------------------------------------------------
 
-    const template = await ScheduleTemplate.findOne({
+    // A lecture group can have several templates (one per tutorial number)
+    const candidates = await ScheduleTemplate.find({
       term,
       major,
       semester: Number(semester),
       groupNumber: Number(groupNumber),
     });
+
+    let template;
+
+    if ("tutorialNumber" in req.body) {
+      const wanted = req.body.tutorialNumber ?? null;
+      template = candidates.find((t) => (t.tutorialNumber ?? null) === wanted);
+    } else if (candidates.length === 1) {
+      template = candidates[0];
+    } else if (candidates.length > 1) {
+      return res.status(400).json({
+        message: "This lecture group has more than one template. Send tutorialNumber to say which one.",
+      });
+    }
 
     if (!template) {
       return res.status(404).json({
@@ -615,6 +798,28 @@ export const updateScheduleTemplate = async (req, res) => {
         return res.status(400).json({ message: slotProblem });
       }
 
+      // Changed slots can change the tutorial number: it must stay unique within the lecture group
+      const newTutorialNumber = tutorialNumberOf(foundSlots);
+
+      if ((newTutorialNumber ?? null) !== (template.tutorialNumber ?? null)) {
+        const taken = await ScheduleTemplate.findOne({
+          _id: { $ne: template._id },
+          term,
+          major,
+          semester: Number(semester),
+          groupNumber: Number(groupNumber),
+          tutorialNumber: newTutorialNumber ?? null,
+        });
+
+        if (taken) {
+          return res.status(409).json({
+            message: `A schedule template for tutorial ${newTutorialNumber} already exists for this lecture group`,
+          });
+        }
+
+        template.tutorialNumber = newTutorialNumber;
+      }
+
       template.slots = uniqueSlotIds;
     }
 
@@ -627,6 +832,21 @@ export const updateScheduleTemplate = async (req, res) => {
         return res.status(400).json({
           message: "published must be a boolean",
         });
+      }
+
+      // Only the step from draft to published needs a complete template, so
+      // already published templates can still be edited
+      if (published && !template.published) {
+        const incomplete = await incompleteMessage({
+          term,
+          major,
+          semester: Number(semester),
+          slotIds: template.slots.map(String),
+        });
+
+        if (incomplete) {
+          return res.status(400).json({ message: incomplete });
+        }
       }
 
       template.published = published;

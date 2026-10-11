@@ -24,12 +24,16 @@ const DATE_FIELDS = [
 ];
 
 // Backend stores full ISO datetimes; <input type="date"> needs "YYYY-MM-DD".
+// Term dates are calendar days in Cairo: a start is 00:00 Cairo (the evening before in UTC),
+// so the day is read in Cairo time, not from the UTC text.
+const CAIRO = "Africa/Cairo";
+
 function toDateInputValue(isoString) {
-  return isoString ? isoString.slice(0, 10) : "";
+  return isoString ? new Date(isoString).toLocaleDateString("en-CA", { timeZone: CAIRO }) : "";
 }
 
 function formatDate(isoString) {
-  return isoString ? new Date(isoString).toLocaleDateString() : "—";
+  return isoString ? new Date(isoString).toLocaleDateString(undefined, { timeZone: CAIRO }) : "—";
 }
 
 export default function Terms() {

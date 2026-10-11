@@ -143,6 +143,20 @@ async function startServer() {
     console.log("MongoDB connected");
     console.log("Database:", mongoose.connection.name);
 
+    // A lecture group can have one template per tutorial number, so the old unique
+    // index on (term, major, semester, groupNumber) has to go. The new index, which
+    // also includes tutorialNumber, is created from the model.
+    try {
+      await mongoose.connection
+        .collection("scheduletemplates")
+        .dropIndex("term_1_major_1_semester_1_groupNumber_1");
+      console.log("Dropped outdated scheduletemplates index term_1_major_1_semester_1_groupNumber_1");
+    } catch (error) {
+      if (error?.codeName !== "IndexNotFound" && error?.codeName !== "NamespaceNotFound") {
+        console.warn("Could not check the scheduletemplates index:", error.message);
+      }
+    }
+
     // Older databases still have a unique index on (offering, type, groupNumber).
     // A group can meet more than once a week (2 hours = 1 slot), so only the
     // index that also includes day and startTime may stay.

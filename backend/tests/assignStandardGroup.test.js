@@ -519,6 +519,8 @@ describe("assign standard schedule group", { concurrency: false }, () => {
 
     assert.equal(assigned.status, 200);
 
+    // The term starts: schedules are now readable, and manual assignment is closed
+    await startTerm(true);
     process.env.DEV_USER_EMAIL = student.email;
     const schedule = await request("GET", "/api/schedules/me", { asEmail: student.email });
     const courses = await request("GET", "/api/me/registered-courses", { asEmail: student.email });
@@ -556,12 +558,15 @@ describe("assign standard schedule group", { concurrency: false }, () => {
       assert.equal(group1AfterAssign[String(slot._id)], group1Before[String(slot._id)] + 1);
     }
 
+    // Back before the term start for the reassignment, then started again to read it
+    await startTerm(false);
     const moved = await request("PUT", groupPath(student.studentId), {
       asEmail: fixtures.coordinator.email,
       body: { templateId: String(fixtures.templates.alternate._id) },
     });
     assert.equal(moved.status, 200);
     assert.equal(moved.body.groupNumber, 10);
+    await startTerm(true);
 
     const scheduleAfter = await request("GET", "/api/schedules/me", { asEmail: student.email });
     const coursesAfter = await request("GET", "/api/me/registered-courses", {
@@ -604,19 +609,79 @@ describe("assign standard schedule group", { concurrency: false }, () => {
       assert.equal(alternateAfter[String(slot._id)], alternateBefore[String(slot._id)] + 1);
     }
   });
+
+  test("the coordinator can pick the term to assign in", async () => {
+    await startTerm(false);
+    const student = fixtures.students.clean;
+    const asCoordinator = { asEmail: fixtures.coordinator.email };
+    const termId = String(fixtures.term._id);
+
+    // Choosing the (upcoming) fixture term works and is still open
+    const chosen = await request("GET", `${groupPath(student.studentId)}?term=${termId}`, asCoordinator);
+    assert.equal(chosen.status, 200);
+    assert.equal(chosen.body.term.label, "Winter 2026/2027");
+    assert.equal(chosen.body.assignmentWindow.open, true);
+
+    // Choosing a term that already ended: deadline passed
+    const past = await AcademicTerm.findOne({ academicYear: "2025/2026" }).lean();
+    const closed = await request("PUT", groupPath(student.studentId), {
+      ...asCoordinator,
+      body: { templateId: String(fixtures.templates.group1._id), termId: String(past._id) },
+    });
+    assert.equal(closed.status, 409);
+    assert.equal(closed.body.code, "ASSIGNMENT_DEADLINE_PASSED");
+
+    // A made-up term and a malformed id
+    const missing = await request("GET", `${groupPath(student.studentId)}?term=${new mongoose.Types.ObjectId()}`, asCoordinator);
+    assert.equal(missing.status, 404);
+    assert.equal(missing.body.code, "TERM_NOT_FOUND");
+    const malformed = await request("GET", `${groupPath(student.studentId)}?term=abc`, asCoordinator);
+    assert.equal(malformed.status, 400);
+  });
+
+  test("once the term has started, manual assignment is closed and the page says so", async () => {
+    await startTerm(true);
+    const student = fixtures.students.clean;
+
+    const lookup = await request("GET", groupPath(student.studentId), { asEmail: fixtures.coordinator.email });
+    assert.equal(lookup.status, 200);
+    assert.equal(lookup.body.assignmentWindow.open, false);
+
+    const closed = await request("PUT", groupPath(student.studentId), {
+      asEmail: fixtures.coordinator.email,
+      body: { templateId: String(fixtures.templates.rollbackTarget._id) },
+    });
+    assert.equal(closed.status, 409);
+    assert.equal(closed.body.code, "ASSIGNMENT_DEADLINE_PASSED");
+    assert.equal(await StudentSchedule.findOne({ student: student._id }), null);
+
+    await startTerm(false);
+    const open = await request("GET", groupPath(student.studentId), { asEmail: fixtures.coordinator.email });
+    assert.equal(open.body.assignmentWindow.open, true);
+  });
 });
+
+// Moves the fixture term's start into the past (started) or the future (upcoming)
+async function startTerm(started) {
+  await AcademicTerm.updateOne(
+    { academicYear: "2026/2027", season: "Winter" },
+    { termStart: new Date(Date.now() + (started ? -10 : 10) * DAY) }
+  );
+}
 
 async function createFixtures() {
   const now = new Date();
   const term = await AcademicTerm.create({
     academicYear: "2026/2027",
     season: "Winter",
-    termStart: new Date(now.getTime() - 10 * DAY),
-    termEnd: new Date(now.getTime() + 120 * DAY),
-    teachingStart: new Date(now.getTime() - 5 * DAY),
-    teachingEnd: new Date(now.getTime() + 100 * DAY),
-    advisingDeadline: new Date(now.getTime() + 15 * DAY),
-    swapDeadline: new Date(now.getTime() + 20 * DAY),
+    // Manual assignment closes when the term starts, so the term is still upcoming.
+    // The test that reads schedules starts it (see startTerm) and puts it back.
+    termStart: new Date(now.getTime() + 10 * DAY),
+    termEnd: new Date(now.getTime() + 130 * DAY),
+    teachingStart: new Date(now.getTime() + 15 * DAY),
+    teachingEnd: new Date(now.getTime() + 110 * DAY),
+    advisingDeadline: new Date(now.getTime() + 25 * DAY),
+    swapDeadline: new Date(now.getTime() + 30 * DAY),
   });
   const pastTerm = await AcademicTerm.create({
     academicYear: "2025/2026",
