@@ -38,11 +38,24 @@ function serializeRecord(record) {
   };
 }
 
+const newestFirst = { occurredAt: -1, _id: -1 };
+
 // Every extra-hours financial record, newest relevant date first.
 // Reading does not create, update, or delete anything.
 export async function listExtraHoursFinancialRecords() {
   const records = await ExtraHoursFinancialRecord.find()
-    .sort({ occurredAt: -1, _id: -1 })
+    .sort(newestFirst)
+    .populate("student", "fullName studentId")
+    .lean();
+
+  return records.map(serializeRecord);
+}
+
+// Req 97: only the signed-in student's rows. The caller passes req.user._id.
+// A student id from the request URL or query string is never used here.
+export async function listMyExtraHoursFinancialRecords(studentId) {
+  const records = await ExtraHoursFinancialRecord.find({ student: studentId })
+    .sort(newestFirst)
     .populate("student", "fullName studentId")
     .lean();
 

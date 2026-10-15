@@ -86,6 +86,14 @@ const LINKS = [
   },
 
   {
+    to: "/my/financial-history",
+    label: "My Financial History",
+    icon: Receipt,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
     to: "/students",
     label: "Student Directory",
     icon: Users,

@@ -5,3 +5,9 @@ export function listFinancialRecords() {
     .get("/extra-hours/financial-records")
     .then((response) => response.data);
 }
+
+export function listMyFinancialRecords() {
+  return api
+    .get("/me/extra-hours/financial-records")
+    .then((response) => response.data);
+}
