@@ -1374,6 +1374,25 @@ input {
   white-space: normal;
 }
 
+.wallet-table.my-financial-history-table th:nth-child(2),
+.wallet-table.my-financial-history-table td:nth-child(2),
+.wallet-table.my-financial-history-table th:nth-child(5),
+.wallet-table.my-financial-history-table td:nth-child(5) {
+  white-space: nowrap;
+}
+
+.wallet-table.my-financial-history-table th:nth-child(2),
+.wallet-table.my-financial-history-table td:nth-child(2) {
+  text-align: right;
+}
+
+.wallet-table.my-financial-history-table th:nth-child(4),
+.wallet-table.my-financial-history-table td:nth-child(4),
+.wallet-table.my-financial-history-table th:nth-child(5),
+.wallet-table.my-financial-history-table td:nth-child(5) {
+  text-align: left;
+}
+
 /* ---------- Placeholder pages ---------- */
 
 .placeholder-card {

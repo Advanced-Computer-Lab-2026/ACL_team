@@ -17,6 +17,7 @@ import schedulingPreferenceRoutes from "./routes/schedulingPreferenceRoutes.js";
 import studentDirectoryRoutes from "./routes/studentDirectoryRoutes.js";
 import walletRoutes from "./routes/walletRoutes.js";
 import extraHoursFinancialRecordRoutes from "./routes/extraHoursFinancialRecordRoutes.js";
+import myExtraHoursFinancialHistoryRoutes from "./routes/myExtraHoursFinancialHistoryRoutes.js";
 import academicTermRoutes from "./routes/academicTermRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
@@ -110,6 +111,14 @@ app.use("/api/me/wallet", walletRoutes);
 // Extra-hours financial records (Req 98)
 // =========================
 app.use("/api/extra-hours/financial-records", extraHoursFinancialRecordRoutes);
+
+// =========================
+// My extra-hours history (Req 97)
+// =========================
+app.use(
+  "/api/me/extra-hours/financial-records",
+  myExtraHoursFinancialHistoryRoutes
+);
 // =========================
 // Basic routes
 // =========================
