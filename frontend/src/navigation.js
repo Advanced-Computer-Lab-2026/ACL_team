@@ -46,6 +46,7 @@ const ROUTE_ACCESS = [
   // Coordinators and administrators
   { path: "/students", roles: ["coordinator", "administrator"] },
   { path: "/students/:studentId", roles: ["coordinator", "administrator"] },
+  { path: "/financial-records", roles: ["coordinator", "administrator"] },
 
   // Administrators
   { path: "/offerings", roles: ["administrator"] },
