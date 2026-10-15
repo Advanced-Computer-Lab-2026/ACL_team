@@ -11,6 +11,7 @@ import Advising from "./pages/Advising.jsx";
 import Schedule from "./pages/Schedule";
 import RegisteredCourses from "./pages/RegisteredCourses";
 import Wallet from "./pages/Wallet";
+import ExtraHoursFinancialRecords from "./pages/ExtraHoursFinancialRecords.jsx";
 import CourseSlotDetails from "./pages/CourseSlotDetails";
 import EligibleSwapGroups from "./pages/EligibleSwapGroups";
 import AssignStandardGroup from "./pages/AssignStandardGroup";
@@ -289,6 +290,11 @@ function App() {
                       <Route
                         path="/students"
                         element={<StudentDirectory />}
+                      />
+
+                      <Route
+                        path="/financial-records"
+                        element={<ExtraHoursFinancialRecords />}
                       />
 
                       <Route

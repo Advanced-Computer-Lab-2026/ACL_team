@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   Bell,
   ClipboardList,
+  Receipt,
   PanelLeftOpen,
   X,
 } from "lucide-react";
@@ -88,6 +89,13 @@ const LINKS = [
     to: "/students",
     label: "Student Directory",
     icon: Users,
+    roles: ["coordinator", "administrator"],
+  },
+
+  {
+    to: "/financial-records",
+    label: "Financial Records",
+    icon: Receipt,
     roles: ["coordinator", "administrator"],
   },
 

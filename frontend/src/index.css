@@ -1337,6 +1337,43 @@ input {
   color: var(--red);
 }
 
+.wallet-type.paid,
+.wallet-type.deferred {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.wallet-type.failed,
+.wallet-type.cancelled {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.wallet-type.refunded,
+.wallet-type.demo {
+  background: var(--purple-soft);
+  color: var(--purple);
+}
+
+.financial-records-table th:nth-child(3),
+.financial-records-table td:nth-child(3),
+.financial-records-table td:nth-child(6) {
+  white-space: nowrap;
+}
+
+.financial-records-table th:nth-child(3),
+.financial-records-table td:nth-child(3) {
+  text-align: right;
+}
+
+.financial-records-table th:nth-child(4),
+.financial-records-table td:nth-child(4),
+.financial-records-table th:nth-child(5),
+.financial-records-table td:nth-child(5) {
+  text-align: left;
+  white-space: normal;
+}
+
 /* ---------- Placeholder pages ---------- */
 
 .placeholder-card {
