@@ -20,6 +20,7 @@ import StudentDetails from "./pages/StudentDetails.jsx";
 // Student / account pages
 import MySchedulingPreferences from "./pages/MySchedulingPreferences.jsx";
 import StudentPreferences from "./pages/StudentPreferences.jsx";
+import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
 import Profile from "./pages/Profile.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
@@ -100,6 +101,12 @@ function App() {
           {/* =========================
               PUBLIC PAGES
           ========================== */}
+
+          {/* The first page visitors see, with a Log in button (no sign-up) */}
+          <Route
+            path="/welcome"
+            element={<Landing theme={theme} toggleTheme={toggleTheme} />}
+          />
 
           <Route
             path="/login"

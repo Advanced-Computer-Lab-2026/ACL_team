@@ -1529,16 +1529,16 @@ export default function ScheduleTemplate() {
           font-weight: 800;
         }
         .template-pick-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; padding: 14px; }
-.template-warn { font-size: 12px; color: #b45309; }
+.template-warn { font-size: 12px; color: var(--orange); }
 @media (max-width: 650px) { .template-pick-grid { grid-template-columns: 1fr; } }
         .schedule-template-header p {
           margin: 0;
-          color: var(--text-muted, #64748b);
+          color: var(--text-muted, var(--muted));
         }
 
         .schedule-template-card {
-          background: var(--surface, #ffffff);
-          border: 1px solid var(--border, #e2e8f0);
+          background: var(--surface, var(--surface));
+          border: 1px solid var(--border, var(--border));
           border-radius: 18px;
           padding: 26px;
           margin-bottom: 24px;
@@ -1561,7 +1561,7 @@ export default function ScheduleTemplate() {
 
         .schedule-template-card-header p {
           margin: 0;
-          color: var(--text-muted, #64748b);
+          color: var(--text-muted, var(--muted));
         }
 
         .template-form-grid {
@@ -1586,17 +1586,17 @@ export default function ScheduleTemplate() {
           width: 100%;
           box-sizing: border-box;
           padding: 11px 13px;
-          border: 1px solid var(--border, #dbe3ef);
+          border: 1px solid var(--border, var(--border));
           border-radius: 10px;
-          background: var(--input-bg, #ffffff);
-          color: var(--text, #0f172a);
+          background: var(--input-bg, var(--surface));
+          color: var(--text, var(--text));
           font-size: 14px;
           outline: none;
         }
 
         .template-field select:focus,
         .template-field input:focus {
-          border-color: var(--primary, #2563eb);
+          border-color: var(--primary, var(--blue));
           box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
         }
 
@@ -1604,8 +1604,8 @@ export default function ScheduleTemplate() {
           margin-top: 24px;
           padding: 16px;
           border-radius: 12px;
-          background: var(--surface-muted, #f8fafc);
-          border: 1px solid var(--border, #e2e8f0);
+          background: var(--surface-muted, var(--surface-soft));
+          border: 1px solid var(--border, var(--border));
         }
 
         .checkbox-label {
@@ -1624,7 +1624,7 @@ export default function ScheduleTemplate() {
         .template-publish-option p {
           margin: 7px 0 0 27px;
           font-size: 13px;
-          color: var(--text-muted, #64748b);
+          color: var(--text-muted, var(--muted));
         }
 
         .template-slots-section {
@@ -1645,15 +1645,15 @@ export default function ScheduleTemplate() {
 
         .template-section-header p {
           margin: 0;
-          color: var(--text-muted, #64748b);
+          color: var(--text-muted, var(--muted));
           font-size: 13px;
         }
 
         .slot-count {
           padding: 7px 12px;
           border-radius: 999px;
-          background: var(--primary-soft, #eff6ff);
-          color: var(--primary, #2563eb);
+          background: var(--primary-soft, var(--blue-soft));
+          color: var(--primary, var(--blue));
           font-size: 13px;
           font-weight: 700;
         }
@@ -1661,14 +1661,14 @@ export default function ScheduleTemplate() {
         .template-empty {
           padding: 35px 20px;
           text-align: center;
-          border: 1px dashed var(--border, #cbd5e1);
+          border: 1px dashed var(--border, var(--border));
           border-radius: 12px;
-          color: var(--text-muted, #64748b);
-          background: var(--surface-muted, #f8fafc);
+          color: var(--text-muted, var(--muted));
+          background: var(--surface-muted, var(--surface-soft));
         }
 
         .template-course {
-          border: 1px solid var(--border, #e2e8f0);
+          border: 1px solid var(--border, var(--border));
           border-radius: 14px;
           margin-bottom: 16px;
           overflow: hidden;
@@ -1676,8 +1676,8 @@ export default function ScheduleTemplate() {
 
         .template-course-header {
           padding: 14px 16px;
-          background: var(--surface-muted, #f8fafc);
-          border-bottom: 1px solid var(--border, #e2e8f0);
+          background: var(--surface-muted, var(--surface-soft));
+          border-bottom: 1px solid var(--border, var(--border));
         }
 
         .template-course-header div {
@@ -1691,7 +1691,7 @@ export default function ScheduleTemplate() {
         }
 
         .template-course-header span {
-          color: var(--text-muted, #64748b);
+          color: var(--text-muted, var(--muted));
           font-size: 14px;
         }
 
@@ -1704,8 +1704,8 @@ export default function ScheduleTemplate() {
 
         .template-slot {
           text-align: left;
-          border: 1px solid var(--border, #dbe3ef);
-          background: var(--surface, #ffffff);
+          border: 1px solid var(--border, var(--border));
+          background: var(--surface, var(--surface));
           border-radius: 12px;
           padding: 14px;
           cursor: pointer;
@@ -1714,12 +1714,12 @@ export default function ScheduleTemplate() {
 
         .template-slot:hover {
           transform: translateY(-1px);
-          border-color: var(--primary, #2563eb);
+          border-color: var(--primary, var(--blue));
         }
 
         .template-slot.selected {
-          border-color: var(--primary, #2563eb);
-          background: var(--primary-soft, #eff6ff);
+          border-color: var(--primary, var(--blue));
+          background: var(--primary-soft, var(--blue-soft));
           box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1);
         }
 
@@ -1736,14 +1736,14 @@ export default function ScheduleTemplate() {
 
         .slot-top span {
           font-size: 12px;
-          color: var(--text-muted, #64748b);
+          color: var(--text-muted, var(--muted));
         }
 
         .slot-details {
           display: flex;
           flex-direction: column;
           gap: 5px;
-          color: var(--text-muted, #64748b);
+          color: var(--text-muted, var(--muted));
           font-size: 12px;
         }
 
@@ -1751,7 +1751,7 @@ export default function ScheduleTemplate() {
           margin-top: 10px;
           font-size: 12px;
           font-weight: 700;
-          color: var(--primary, #2563eb);
+          color: var(--primary, var(--blue));
         }
 
         .template-actions {
@@ -1759,7 +1759,7 @@ export default function ScheduleTemplate() {
           gap: 12px;
           margin-top: 26px;
           padding-top: 20px;
-          border-top: 1px solid var(--border, #e2e8f0);
+          border-top: 1px solid var(--border, var(--border));
         }
 
         .primary-button,
@@ -1773,7 +1773,7 @@ export default function ScheduleTemplate() {
         }
 
         .primary-button {
-          background: var(--primary, #2563eb);
+          background: var(--primary, var(--blue));
           color: white;
         }
 
@@ -1783,14 +1783,14 @@ export default function ScheduleTemplate() {
         }
 
         .secondary-button {
-          background: var(--surface-muted, #f1f5f9);
-          color: var(--text, #0f172a);
-          border: 1px solid var(--border, #e2e8f0);
+          background: var(--surface-muted, var(--surface-soft));
+          color: var(--text, var(--text));
+          border: 1px solid var(--border, var(--border));
         }
 
         .edit-button {
-          background: var(--primary-soft, #eff6ff);
-          color: var(--primary, #2563eb);
+          background: var(--primary-soft, var(--blue-soft));
+          color: var(--primary, var(--blue));
         }
 
         .delete-button {
@@ -1799,8 +1799,8 @@ export default function ScheduleTemplate() {
           padding: 10px 16px;
           font-weight: 700;
           cursor: pointer;
-          background: #fef2f2;
-          color: #b91c1c;
+          background: var(--red-soft);
+          color: var(--red);
         }
 
         .delete-button:disabled {
@@ -1808,52 +1808,52 @@ export default function ScheduleTemplate() {
           cursor: not-allowed;
         }
 
-        .rd-panel { border: 1px solid #fcd34d; background: #fffbeb; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
-        .rd-panel.ok { border-color: #86efac; background: #f0fdf4; }
-        .rd-title { font-weight: 600; font-size: 13px; color: #92400e; margin-bottom: 6px; }
-        .rd-panel.ok .rd-title { color: #166534; }
-        .rd-list { margin: 0; padding-left: 18px; font-size: 12px; color: #92400e; }
-        .rd-list li.done { color: #166534; }
+        .rd-panel { border: 1px solid var(--orange); background: var(--orange-soft); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+        .rd-panel.ok { border-color: var(--green); background: var(--green-soft); }
+        .rd-title { font-weight: 600; font-size: 13px; color: var(--orange); margin-bottom: 6px; }
+        .rd-panel.ok .rd-title { color: var(--green); }
+        .rd-list { margin: 0; padding-left: 18px; font-size: 12px; color: var(--orange); }
+        .rd-list li.done { color: var(--green); }
         .wk-toggle { display: flex; gap: 8px; margin-bottom: 14px; }
         .wk-checklist { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
         .wk-chip {
           font-size: 12px; padding: 3px 10px; border-radius: 999px;
-          background: #fef3c7; color: #92400e;
+          background: var(--orange-soft); color: var(--orange);
         }
-        .wk-chip.done { background: #dcfce7; color: #166534; }
+        .wk-chip.done { background: var(--green-soft); color: var(--green); }
         .wk-scroll { overflow-x: auto; }
         .wk-table { width: 100%; border-collapse: collapse; min-width: 900px; }
         .wk-table th, .wk-table td {
-          border: 1px solid #e5e7eb; padding: 6px; font-size: 12px;
+          border: 1px solid var(--border); padding: 6px; font-size: 12px;
           text-align: center; vertical-align: middle;
         }
-        .wk-table thead th { background: #f8fafc; }
-        .wk-table tbody th { background: #f8fafc; white-space: nowrap; width: 70px; }
-        .wk-table td.wk-filled { background: #eff6ff; }
+        .wk-table thead th { background: var(--surface-soft); }
+        .wk-table tbody th { background: var(--surface-soft); white-space: nowrap; width: 70px; }
+        .wk-table td.wk-filled { background: var(--blue-soft); }
         .wk-options { display: flex; flex-direction: column; gap: 4px; }
         .wk-option {
           width: 100%; text-align: left; font-size: 12px; line-height: 1.35;
-          padding: 5px 7px; border: 1px solid #d1d5db; border-radius: 6px;
-          background: #fff; color: inherit; cursor: pointer;
+          padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px;
+          background: var(--surface); color: inherit; cursor: pointer;
         }
-        .wk-option:hover:not(:disabled) { border-color: #2563eb; }
-        .wk-option.chosen { background: #2563eb; border-color: #2563eb; color: #fff; }
+        .wk-option:hover:not(:disabled) { border-color: var(--blue); }
+        .wk-option.chosen { background: var(--blue); border-color: var(--blue); color: var(--on-primary); }
         .wk-option:disabled { opacity: .5; cursor: not-allowed; }
 
-        .tt-wrap { margin-top: 18px; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden; background: #fff; }
-        .tt-title { padding: 12px 16px; font-weight: 600; font-size: 14px; color: #475569; border-bottom: 1px solid #e5e7eb; }
+        .tt-wrap { margin-top: 18px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
+        .tt-title { padding: 12px 16px; font-weight: 600; font-size: 14px; color: var(--muted); border-bottom: 1px solid var(--border); }
         .tt-table { width: 100%; border-collapse: collapse; min-width: 900px; }
-        .tt-table th, .tt-table td { border: 1px solid #e5e7eb; padding: 6px; font-size: 12px; text-align: center; vertical-align: middle; }
-        .tt-table thead th { font-weight: 400; color: #475569; }
+        .tt-table th, .tt-table td { border: 1px solid var(--border); padding: 6px; font-size: 12px; text-align: center; vertical-align: middle; }
+        .tt-table thead th { font-weight: 400; color: var(--muted); }
         .tt-table tbody th { width: 90px; font-weight: 600; }
-        .tt-off { background: #99ffff; font-weight: 600; font-size: 14px !important; }
-        .tt-free { border: 1px solid #e5e7eb; border-radius: 4px; padding: 10px 4px; font-weight: 600; color: #475569; }
-        .tt-entry { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid #e5e7eb; border-radius: 4px; margin-bottom: 4px; }
-        .tt-entry span { padding: 6px 4px; border-right: 1px solid #e5e7eb; font-size: 11px; }
+        .tt-off { background: var(--accent-soft); font-weight: 600; font-size: 14px !important; }
+        .tt-free { border: 1px solid var(--border); border-radius: 4px; padding: 10px 4px; font-weight: 600; color: var(--muted); }
+        .tt-entry { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--border); border-radius: 4px; margin-bottom: 4px; }
+        .tt-entry span { padding: 6px 4px; border-right: 1px solid var(--border); font-size: 11px; }
         .tt-entry span:last-child { border-right: 0; }
 
         .template-muted {
-          color: var(--text-secondary, #6b7280);
+          color: var(--text-secondary, var(--muted));
           font-size: 12px;
         }
 
@@ -1870,7 +1870,7 @@ export default function ScheduleTemplate() {
         .template-table td {
           padding: 14px 12px;
           text-align: left;
-          border-bottom: 1px solid var(--border, #e2e8f0);
+          border-bottom: 1px solid var(--border, var(--border));
           font-size: 14px;
         }
 
@@ -1878,7 +1878,7 @@ export default function ScheduleTemplate() {
           font-size: 12px;
           text-transform: uppercase;
           letter-spacing: 0.04em;
-          color: var(--text-muted, #64748b);
+          color: var(--text-muted, var(--muted));
         }
 
         .major-badge,
@@ -1891,18 +1891,18 @@ export default function ScheduleTemplate() {
         }
 
         .major-badge {
-          background: var(--primary-soft, #eff6ff);
-          color: var(--primary, #2563eb);
+          background: var(--primary-soft, var(--blue-soft));
+          color: var(--primary, var(--blue));
         }
 
         .status-badge.published {
-          background: #dcfce7;
-          color: #166534;
+          background: var(--green-soft);
+          color: var(--green);
         }
 
         .status-badge.unpublished {
-          background: #f1f5f9;
-          color: #64748b;
+          background: var(--surface-soft);
+          color: var(--muted);
         }
 
         .schedule-template-alert {
@@ -1914,15 +1914,15 @@ export default function ScheduleTemplate() {
         }
 
         .schedule-template-alert.error {
-          background: #fef2f2;
-          color: #b91c1c;
-          border: 1px solid #fecaca;
+          background: var(--red-soft);
+          color: var(--red);
+          border: 1px solid var(--red-soft);
         }
 
         .schedule-template-alert.success {
-          background: #f0fdf4;
-          color: #166534;
-          border: 1px solid #bbf7d0;
+          background: var(--green-soft);
+          color: var(--green);
+          border: 1px solid var(--green-soft);
         }
 
         @media (max-width: 1000px) {

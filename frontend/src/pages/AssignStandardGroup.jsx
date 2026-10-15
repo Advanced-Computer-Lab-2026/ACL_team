@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import ScheduleState from "../components/ScheduleState";
+import StudentSelect from "../components/StudentSelect";
 import { academicTermLabel, getAcademicTerms } from "../services/academicTermService";
 import WeeklyTimetable from "../components/WeeklyTimetable";
 import {
@@ -133,7 +134,7 @@ function AssignStandardGroup() {
     const id = studentId.trim();
 
     if (!STUDENT_ID_PATTERN.test(id)) {
-      setFieldError("Enter a student ID like 64-12345.");
+      setFieldError("Choose a student from the list.");
       return;
     }
 
@@ -243,39 +244,39 @@ function AssignStandardGroup() {
     <div className="ag-page">
       <style>{`
         .ag-page { max-width: 1100px; }
-        .ag-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; }
+        .ag-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; }
         .ag-card h2 { margin: 0 0 4px; font-size: 16px; }
         .ag-step { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-right: 8px;
-          border-radius: 50%; background: #2563eb; color: #fff; font-size: 13px; font-weight: 600; }
-        .ag-hint { margin: 0 0 12px; color: #6b7280; font-size: 13px; }
+          border-radius: 50%; background: var(--blue); color: var(--on-primary); font-size: 13px; font-weight: 600; }
+        .ag-hint { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
         .ag-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-        .ag-row select, .ag-row input { padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; min-width: 220px; }
+        .ag-row select, .ag-row input { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; min-width: 220px; }
         .ag-chips { display: flex; gap: 8px; flex-wrap: wrap; }
-        .ag-chip { padding: 8px 14px; border-radius: 999px; border: 1px solid #d1d5db; background: #fff; cursor: pointer; font-size: 14px; }
-        .ag-chip small { color: #6b7280; margin-left: 6px; }
-        .ag-chip.on { background: #2563eb; border-color: #2563eb; color: #fff; }
-        .ag-chip.on small { color: #dbeafe; }
+        .ag-chip { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; font-size: 14px; }
+        .ag-chip small { color: var(--muted); margin-left: 6px; }
+        .ag-chip.on { background: var(--blue); border-color: var(--blue); color: var(--on-primary); }
+        .ag-chip.on small { color: var(--blue-soft); }
         .ag-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
-        .ag-option { text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid #d1d5db; background: #fff; cursor: pointer; }
+        .ag-option { text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
         .ag-option b { display: block; font-size: 15px; }
-        .ag-option span { display: block; color: #6b7280; font-size: 12px; margin-top: 2px; }
-        .ag-option.on { border-color: #2563eb; background: #eff6ff; box-shadow: 0 0 0 1px #2563eb inset; }
+        .ag-option span { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+        .ag-option.on { border-color: var(--blue); background: var(--blue-soft); box-shadow: 0 0 0 1px var(--blue) inset; }
         .ag-option.full { opacity: .55; }
-        .ag-option.missing { border-style: dashed; background: #f8fafc; cursor: default; }
+        .ag-option.missing { border-style: dashed; background: var(--surface-soft); cursor: default; }
         .ag-option.missing a { display: inline-block; margin-top: 8px; font-size: 12px; }
-        .ag-badge { display: inline-block; margin-top: 8px; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #dcfce7; color: #166534; }
-        .ag-badge.full { background: #fee2e2; color: #991b1b; }
-        .ag-badge.current { background: #dbeafe; color: #1e40af; margin-left: 6px; }
-        .ag-summary { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid #f1f5f9; }
-        .ag-summary div span { display: block; color: #6b7280; font-size: 12px; }
+        .ag-badge { display: inline-block; margin-top: 8px; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--green-soft); color: var(--green); }
+        .ag-badge.full { background: var(--red-soft); color: var(--red); }
+        .ag-badge.current { background: var(--blue-soft); color: var(--primary-ink); margin-left: 6px; }
+        .ag-summary { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--surface-soft); }
+        .ag-summary div span { display: block; color: var(--muted); font-size: 12px; }
         .ag-summary div b { font-size: 14px; }
         .ag-msg { padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 14px; }
-        .ag-msg.success { background: #dcfce7; color: #166534; }
-        .ag-msg.error { background: #fee2e2; color: #991b1b; }
-        .ag-msg.info { background: #eff6ff; color: #1e40af; }
+        .ag-msg.success { background: var(--green-soft); color: var(--green); }
+        .ag-msg.error { background: var(--red-soft); color: var(--red); }
+        .ag-msg.info { background: var(--blue-soft); color: var(--primary-ink); }
         .ag-card details > summary { cursor: pointer; font-weight: 600; font-size: 16px; }
         .ag-actions { display: flex; align-items: center; gap: 12px; margin: 4px 0 20px; }
-        .ag-list { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: #374151; }
+        .ag-list { margin: 8px 0 0; padding-left: 18px; font-size: 13px; color: var(--text); }
       `}</style>
 
       <div className="page-heading">
@@ -323,17 +324,15 @@ function AssignStandardGroup() {
         <h2>
           <span className="ag-step">1</span>Find the student
         </h2>
-        <p className="ag-hint">Normal students only. Student IDs look like 64-12345.</p>
+        <p className="ag-hint">Normal students only.</p>
         <form onSubmit={lookup} noValidate>
           <div className="ag-row">
-            <input
+            <StudentSelect
               id="assign-student-id"
-              type="text"
-              inputMode="numeric"
-              placeholder="64-12356"
+              studentTypes={["normal"]}
               value={studentId}
-              onChange={(event) => {
-                setStudentId(event.target.value);
+              onChange={(id) => {
+                setStudentId(id);
                 setFieldError("");
               }}
               aria-label="Student ID"
@@ -495,7 +494,7 @@ function AssignStandardGroup() {
                           </span>
                           {isCurrent && <span className="ag-badge current">Current</span>}
                           {left <= 0 && (
-                            <span style={{ color: "#991b1b" }}>
+                            <span style={{ color: "var(--red)" }}>
                               Full because:{" "}
                               {fullSlots(group)
                                 .map(

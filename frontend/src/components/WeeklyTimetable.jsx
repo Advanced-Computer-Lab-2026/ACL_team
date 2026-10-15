@@ -32,20 +32,20 @@ export default function WeeklyTimetable({ title, slots = [], codePrefix = "", sh
   return (
     <div className="wt-wrap">
       <style>{`
-        .wt-wrap { margin: 14px 0; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden; background: #fff; }
-        .wt-title { padding: 12px 16px; font-weight: 600; font-size: 14px; color: #475569; border-bottom: 1px solid #e5e7eb; }
+        .wt-wrap { margin: 14px 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
+        .wt-title { padding: 12px 16px; font-weight: 600; font-size: 14px; color: var(--muted); border-bottom: 1px solid var(--border); }
         .wt-scroll { overflow-x: auto; }
         .wt-table { width: 100%; border-collapse: collapse; min-width: 900px; }
-        .wt-table th, .wt-table td { border: 1px solid #e5e7eb; padding: 6px; font-size: 12px; text-align: center; vertical-align: middle; color: #1f2937; }
-        .wt-table thead th { font-weight: 400; color: #475569; }
+        .wt-table th, .wt-table td { border: 1px solid var(--border); padding: 6px; font-size: 12px; text-align: center; vertical-align: middle; color: var(--text); }
+        .wt-table thead th { font-weight: 400; color: var(--muted); }
         .wt-table tbody th { width: 90px; font-weight: 600; }
-        .wt-muted { color: #6b7280; font-size: 11px; }
-        .wt-off { background: #99ffff; font-weight: 600; font-size: 14px !important; }
-        .wt-free { border: 1px solid #e5e7eb; border-radius: 4px; padding: 10px 4px; font-weight: 600; color: #475569; }
-        .wt-entry { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid #e5e7eb; border-radius: 4px; margin-bottom: 4px; }
-        .wt-entry span { padding: 6px 4px; border-right: 1px solid #e5e7eb; font-size: 11px; }
+        .wt-muted { color: var(--muted); font-size: 11px; }
+        .wt-off { background: var(--accent-soft); font-weight: 600; font-size: 14px !important; }
+        .wt-free { border: 1px solid var(--border); border-radius: 4px; padding: 10px 4px; font-weight: 600; color: var(--muted); }
+        .wt-entry { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--border); border-radius: 4px; margin-bottom: 4px; }
+        .wt-entry span { padding: 6px 4px; border-right: 1px solid var(--border); font-size: 11px; }
         .wt-entry span:last-child { border-right: 0; }
-        .wt-seats { grid-column: 1 / -1; border-top: 1px solid #e5e7eb; border-right: 0 !important; color: #6b7280; }
+        .wt-seats { grid-column: 1 / -1; border-top: 1px solid var(--border); border-right: 0 !important; color: var(--muted); }
       `}</style>
 
       {title && <div className="wt-title">{title}</div>}

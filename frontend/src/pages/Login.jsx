@@ -91,6 +91,7 @@ function Login() {
         </button>
 
         <div className="login-links">
+          <Link to="/welcome">← Back to home</Link>
           <Link to="/forgot-password">Forgot password?</Link>
         </div>
       </form>
