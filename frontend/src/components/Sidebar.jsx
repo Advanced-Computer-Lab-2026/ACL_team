@@ -271,22 +271,28 @@ function Sidebar({ theme, toggleTheme, onClose }) {
       </div>
 
       <div className="sidebar-bottom">
-        <button
-          className="theme-toggle"
-          onClick={toggleTheme}
-        >
-          {theme === "light" ? (
-            <Moon size={18} />
-          ) : (
-            <Sun size={18} />
-          )}
+        {/* Light / Dark switch: each button only acts when it is not already selected */}
+        <div className="theme-switch" role="group" aria-label="Appearance">
+          <button
+            type="button"
+            className={theme === "light" ? "active" : ""}
+            aria-pressed={theme === "light"}
+            onClick={() => theme !== "light" && toggleTheme()}
+          >
+            <Sun size={16} />
+            <span>Light</span>
+          </button>
 
-          <span>
-            {theme === "light"
-              ? "Dark mode"
-              : "Light mode"}
-          </span>
-        </button>
+          <button
+            type="button"
+            className={theme === "dark" ? "active" : ""}
+            aria-pressed={theme === "dark"}
+            onClick={() => theme !== "dark" && toggleTheme()}
+          >
+            <Moon size={16} />
+            <span>Dark</span>
+          </button>
+        </div>
 
         <button
           className="theme-toggle"

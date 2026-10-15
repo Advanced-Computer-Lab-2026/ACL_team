@@ -2151,3 +2151,449 @@ input {
     margin-left: 0;
   }
 }
+
+/* =====================================================================
+   COFFEE THEME
+   Palette: #561C24 (deep burgundy), #6D2932 (burgundy), #C7B7A3 (taupe),
+   #E8D8C4 (cream). Headings use Fraunces, text uses Manrope.
+   Placed last so it overrides the older colours above. Pages keep using
+   the same variable names (--blue is now the burgundy primary colour).
+   ===================================================================== */
+
+:root {
+  --font-body: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  font-family: var(--font-body);
+
+  --bg: #efe4d6;
+  --surface: #fbf6ef;
+  --surface-soft: #f3e9dc;
+  --surface-hover: #eadbc9;
+
+  --text: #2a1216;
+  --muted: #6b5550;
+  --border: #e2d2bf;
+
+  --sidebar: #561c24;
+  --sidebar-text: #f8ede1;
+  --sidebar-muted: #d2bfaf;
+  --sidebar-hover: rgba(232, 216, 196, 0.1);
+  --sidebar-active: #6d2932;
+
+  /* "blue" is the primary colour used across the existing pages */
+  --blue: #6d2932;
+  --blue-soft: #f1ded9;
+  --primary-ink: #6d2932;
+  --on-primary: #fbf2e7;
+
+  --accent: #c7b7a3;
+  --accent-soft: #e8d8c4;
+  --accent-ink: #4e3a2c;
+
+  --green: #2f6b4a;
+  --green-soft: #ddebdf;
+  --orange: #9a5212;
+  --orange-soft: #f6e3cc;
+  --purple: #6b4a86;
+  --purple-soft: #ebe1f0;
+  --red: #b42318;
+  --red-soft: #f9deda;
+
+  --shadow: 0 10px 28px rgba(86, 28, 36, 0.07);
+  --radius-card: 20px;
+}
+
+[data-theme="dark"] {
+  --bg: #140a0c;
+  --surface: #1e1013;
+  --surface-soft: #28171b;
+  --surface-hover: #33201f;
+
+  --text: #f1e5d8;
+  --muted: #b9a598;
+  --border: #3a2328;
+
+  --sidebar: #0f0708;
+  --sidebar-text: #f1e5d8;
+  --sidebar-muted: #b8a194;
+  --sidebar-hover: rgba(232, 216, 196, 0.07);
+  --sidebar-active: #561c24;
+
+  --blue: #b04e59;
+  --blue-soft: #3a1a1f;
+  --primary-ink: #ebb1b6;
+  --on-primary: #fff6ec;
+
+  --accent: #c7b7a3;
+  --accent-soft: #33281f;
+  --accent-ink: #e8d8c4;
+
+  --green: #6fbf8f;
+  --green-soft: #16301f;
+  --orange: #e2a35a;
+  --orange-soft: #3a2714;
+  --purple: #b79bd6;
+  --purple-soft: #2c2238;
+  --red: #f07a6e;
+  --red-soft: #3d1a18;
+
+  --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+body {
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--text);
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+h1,
+h2,
+.page-heading h1,
+.section-heading h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.page-heading h1 {
+  font-size: 34px;
+}
+
+.eyebrow {
+  color: var(--primary-ink);
+}
+
+/* ---------- Layout: floating burgundy sidebar ---------- */
+
+.app-layout {
+  grid-template-columns: 280px 1fr;
+  background: var(--bg);
+}
+
+.sidebar {
+  top: 16px;
+  bottom: 16px;
+  left: 16px;
+  height: auto;
+  width: 248px;
+  box-sizing: border-box;
+  border-radius: 26px;
+  border: 1px solid rgba(232, 216, 196, 0.12);
+  box-shadow: 0 16px 40px rgba(86, 28, 36, 0.18);
+}
+
+.university-logo {
+  border-radius: 15px;
+  background: #e8d8c4;
+  color: #561c24;
+  font-family: var(--font-display);
+}
+
+.university-brand h2 {
+  font-family: var(--font-display);
+  font-size: 16px;
+}
+
+.sidebar-link {
+  border-radius: 14px;
+  color: var(--sidebar-muted);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.sidebar-link:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-text);
+}
+
+.sidebar-link.active {
+  background: var(--sidebar-active);
+  color: var(--on-primary);
+  box-shadow: 0 8px 18px rgba(30, 8, 11, 0.3);
+}
+
+.theme-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(232, 216, 196, 0.1);
+}
+
+.theme-switch button {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--sidebar-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.theme-switch button:hover {
+  color: var(--sidebar-text);
+}
+
+.theme-switch button.active {
+  background: #e8d8c4;
+  color: #561c24;
+  box-shadow: 0 4px 10px rgba(30, 8, 11, 0.25);
+}
+
+.theme-toggle:hover {
+  background: var(--sidebar-hover);
+}
+
+.avatar {
+  background: #e8d8c4;
+  color: #561c24;
+}
+
+.student-profile {
+  border-top-color: rgba(232, 216, 196, 0.14);
+}
+
+/* Closed sidebar: a floating rail with the GUC logo */
+.app-layout.sidebar-collapsed {
+  grid-template-columns: 96px 1fr;
+}
+
+.sidebar-rail {
+  top: 16px;
+  bottom: 16px;
+  left: 16px;
+  width: 64px;
+  border-radius: 22px;
+  border: 1px solid rgba(232, 216, 196, 0.12);
+  box-shadow: 0 16px 40px rgba(86, 28, 36, 0.18);
+}
+
+.main-content {
+  padding: 36px 40px 60px 24px;
+}
+
+@media (max-width: 850px) {
+  .sidebar {
+    top: 8px;
+    bottom: 8px;
+    left: 8px;
+    z-index: 50;
+  }
+
+  .app-layout.sidebar-collapsed .main-content {
+    margin-left: 88px;
+  }
+
+  .main-content {
+    padding: 24px 16px 48px;
+  }
+}
+
+/* ---------- Cards and panels ---------- */
+
+.courses-panel,
+.placeholder-card,
+.profile-card,
+.lookup-card,
+.notification-panel,
+.wallet-panel,
+.assign-panel,
+.slot-card,
+.schedule-section,
+.timetable-wrapper,
+.login-card {
+  border-radius: var(--radius-card);
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+/* ---------- Buttons ---------- */
+
+.button {
+  border-radius: 12px;
+  transition: filter 0.15s ease, background-color 0.15s ease;
+}
+
+.button.primary {
+  background: var(--blue);
+  color: var(--on-primary);
+  box-shadow: 0 6px 16px rgba(109, 41, 50, 0.22);
+}
+
+.button.secondary {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* ---------- Form fields ---------- */
+
+.main-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.main-content select,
+.main-content textarea,
+.login-card input {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 12px;
+}
+
+.main-content input:focus,
+.main-content select:focus,
+.main-content textarea:focus,
+.login-card input:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+  border-color: var(--blue);
+}
+
+/* ---------- Tables ---------- */
+
+.main-content table th {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.main-content table th,
+.main-content table td {
+  border-color: var(--border);
+}
+
+/* ---------- Weekly timetable: solid burgundy / taupe / cream blocks ---------- */
+
+.timetable-event.lecture {
+  color: var(--on-primary);
+}
+
+.timetable-event.lecture::before {
+  background: var(--blue);
+  border-color: transparent;
+}
+
+.timetable-event.tutorial {
+  color: #2a1216;
+}
+
+.timetable-event.tutorial::before {
+  background: var(--accent);
+  border-color: transparent;
+}
+
+.timetable-event.lab {
+  color: var(--primary-ink);
+}
+
+.timetable-event.lab::before {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.timetable-event::before {
+  border-radius: 12px;
+  border-left-width: 1px;
+}
+
+/* ---------- Student directory (it used fixed dark-navy colours) ---------- */
+
+.student-directory-filters {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.search-row input {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.search-row input::placeholder {
+  color: var(--muted);
+}
+
+.search-row input:focus {
+  border-color: var(--blue);
+  background: var(--surface);
+}
+
+.search-row button[type="submit"] {
+  color: var(--on-primary);
+  background: var(--blue);
+}
+
+.search-row button[type="submit"]:hover {
+  background: var(--blue);
+  filter: brightness(1.08);
+}
+
+.search-row .secondary-button,
+.student-table td:last-child button {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.search-row .secondary-button:hover,
+.student-table td:last-child button:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.filter-grid select {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.filter-grid select:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.filter-grid select:focus {
+  border-color: var(--blue);
+}
+
+.filter-grid option {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.conflict-alert {
+  border-color: var(--red-soft);
+}
+
+.unscheduled-courses {
+  border-color: var(--accent);
+}
+
+/* ---------- Printing stays plain black on white ---------- */
+
+@media print {
+  :root,
+  [data-theme="dark"] {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-soft: #f5f1ec;
+    --text: #1f1a1a;
+    --muted: #5a5050;
+    --border: #d9cfc4;
+    --blue: #561c24;
+    --blue-soft: #f1ded9;
+    --accent-soft: #f3ebe0;
+    --shadow: none;
+  }
+}
