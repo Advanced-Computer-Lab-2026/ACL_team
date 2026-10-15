@@ -4,6 +4,7 @@ import { ArrowLeft, Download, Printer } from "lucide-react";
 
 import Timetable from "../components/Timetable";
 import ScheduleState from "../components/ScheduleState";
+import StudentSelect from "../components/StudentSelect";
 import { getMySchedule, getStudentSchedule } from "../services/scheduleService";
 import { canExportSchedule, downloadScheduleHtml } from "../utils/scheduleExport";
 
@@ -60,7 +61,7 @@ function StudentLookup({ message }) {
     const studentId = value.trim();
 
     if (!STUDENT_ID_PATTERN.test(studentId)) {
-      setError("Enter a student ID like 64-12345.");
+      setError("Choose a student from the list.");
       return;
     }
 
@@ -78,14 +79,11 @@ function StudentLookup({ message }) {
         <label htmlFor="student-id">Student ID</label>
 
         <div className="lookup-row">
-          <input
+          <StudentSelect
             id="student-id"
-            type="text"
-            inputMode="numeric"
-            placeholder="64-12345"
             value={value}
-            onChange={(event) => {
-              setValue(event.target.value);
+            onChange={(studentId) => {
+              setValue(studentId);
               setError("");
             }}
             aria-invalid={Boolean(error)}

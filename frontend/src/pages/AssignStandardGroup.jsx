@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import ScheduleState from "../components/ScheduleState";
+import StudentSelect from "../components/StudentSelect";
 import { academicTermLabel, getAcademicTerms } from "../services/academicTermService";
 import WeeklyTimetable from "../components/WeeklyTimetable";
 import {
@@ -133,7 +134,7 @@ function AssignStandardGroup() {
     const id = studentId.trim();
 
     if (!STUDENT_ID_PATTERN.test(id)) {
-      setFieldError("Enter a student ID like 64-12345.");
+      setFieldError("Choose a student from the list.");
       return;
     }
 
@@ -323,17 +324,15 @@ function AssignStandardGroup() {
         <h2>
           <span className="ag-step">1</span>Find the student
         </h2>
-        <p className="ag-hint">Normal students only. Student IDs look like 64-12345.</p>
+        <p className="ag-hint">Normal students only.</p>
         <form onSubmit={lookup} noValidate>
           <div className="ag-row">
-            <input
+            <StudentSelect
               id="assign-student-id"
-              type="text"
-              inputMode="numeric"
-              placeholder="64-12356"
+              studentTypes={["normal"]}
               value={studentId}
-              onChange={(event) => {
-                setStudentId(event.target.value);
+              onChange={(id) => {
+                setStudentId(id);
                 setFieldError("");
               }}
               aria-label="Student ID"

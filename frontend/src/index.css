@@ -2597,3 +2597,306 @@ h2,
     --shadow: none;
   }
 }
+
+/* ---------- Student ID dropdowns (StudentSelect) ---------- */
+
+.lookup-row select {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.lookup-row select[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+.lookup-row select:disabled,
+.ag-row select:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+/* ---------- Public landing page ---------- */
+
+.landing-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 32px 32px;
+  box-sizing: border-box;
+}
+
+.landing-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.landing-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.landing-brand .university-logo {
+  background: var(--sidebar);
+  color: #e8d8c4;
+}
+
+.landing-brand strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 16px;
+}
+
+.landing-brand span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.landing-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.landing-nav-actions .button,
+.landing-cta {
+  text-decoration: none;
+}
+
+.landing-theme {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.landing-theme:hover {
+  background: var(--surface-hover);
+}
+
+.landing-hero {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  align-items: center;
+  gap: 56px;
+  padding: 64px 0 48px;
+}
+
+.landing-copy h1 {
+  margin: 10px 0 18px;
+  font-size: clamp(36px, 5vw, 58px);
+  line-height: 1.05;
+}
+
+.landing-lead {
+  max-width: 520px;
+  margin: 0 0 28px;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.landing-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.landing-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 26px;
+  font-size: 16px;
+}
+
+.landing-cta:hover {
+  filter: brightness(1.08);
+}
+
+.landing-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.landing-preview {
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.landing-preview-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 18px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.landing-preview-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.landing-week {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+
+.landing-day {
+  display: grid;
+  gap: 10px;
+}
+
+.landing-day > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.landing-slot {
+  display: block;
+  height: 58px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1px dashed var(--border);
+}
+
+.landing-slot.lecture {
+  background: var(--blue);
+  border: 0;
+}
+
+.landing-slot.tutorial {
+  background: var(--accent);
+  border: 0;
+}
+
+.landing-slot.lab {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+}
+
+.landing-legend {
+  display: flex;
+  gap: 18px;
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.landing-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.landing-legend .landing-slot {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+
+.landing-features {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.landing-feature {
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.landing-feature-icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--blue-soft);
+  color: var(--primary-ink);
+}
+
+.landing-feature h2 {
+  margin: 14px 0 6px;
+  font-size: 18px;
+}
+
+.landing-feature p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.landing-footer {
+  margin-top: 40px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .landing-hero {
+    grid-template-columns: 1fr;
+    gap: 36px;
+    padding: 40px 0 32px;
+  }
+
+  .landing-features {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .landing-page {
+    padding: 16px;
+  }
+
+  .landing-brand span {
+    display: none;
+  }
+
+  .landing-features {
+    grid-template-columns: 1fr;
+  }
+
+  .landing-slot {
+    height: 44px;
+  }
+}

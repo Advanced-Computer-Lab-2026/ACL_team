@@ -219,7 +219,7 @@ function Sidebar({ theme, toggleTheme, onClose }) {
 
   function handleLogout() {
     logout();
-    navigate("/login", { replace: true });
+    navigate("/welcome", { replace: true });
   }
 
   const links = LINKS.filter((link) => canSee(link, user));

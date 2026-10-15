@@ -6,6 +6,7 @@ import {
   getAdvisingStudents,
   assignAdvisor,
 } from "../services/advisingService";
+import StudentSelect from "../components/StudentSelect";
 
 export default function Advising() {
   const [email, setEmail] = useState("");
@@ -239,15 +240,14 @@ export default function Advising() {
 
         <form onSubmit={handleAssignAdvisor}>
           <div className="lookup-form">
-            <label>Student ID</label>
+            <label htmlFor="advising-student-id">Student ID</label>
 
             <div className="lookup-row">
-              <input
+              <StudentSelect
+                id="advising-student-id"
+                studentTypes={["advising"]}
                 value={studentId}
-                onChange={(e) =>
-                  setStudentId(e.target.value)
-                }
-                placeholder="64-12345"
+                onChange={setStudentId}
                 required
               />
             </div>
