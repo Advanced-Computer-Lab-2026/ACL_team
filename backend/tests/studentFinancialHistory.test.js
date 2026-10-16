@@ -261,6 +261,44 @@ test("an advising student sees only their own records, newest first", async () =
   assert.equal(mariamResponse.body.records[0].amount, 2400);
 });
 
+test("a search query does not narrow the student's own history", async () => {
+  const student = await createUser({
+    role: "student",
+    studentType: "advising",
+    studentId: "64-12345",
+  });
+
+  await createRecord(student, {
+    requestReference: "DEMO-REQ-WALLET-PAID",
+    amount: 800,
+    settlementOption: "wallet",
+    transactionReference: "DEMO-TXN-WALLET-001",
+    occurredAt: new Date("2026-09-05T10:00:00.000Z"),
+    status: "paid",
+    origin: "demo",
+  });
+  await createRecord(student, {
+    requestReference: "DEMO-REQ-GATEWAY-FAILED",
+    amount: 1000,
+    settlementOption: "gateway",
+    transactionReference: "DEMO-TXN-GATEWAY-FAILED",
+    occurredAt: new Date("2026-10-08T10:00:00.000Z"),
+    status: "failed",
+    origin: "demo",
+  });
+
+  const response = await requestHistory(
+    student,
+    "?q=DEMO-REQ-WALLET-PAID"
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    response.body.records.map((record) => record.requestReference),
+    ["DEMO-REQ-GATEWAY-FAILED", "DEMO-REQ-WALLET-PAID"]
+  );
+});
+
 test("GET does not change wallet balances, transactions, or records", async () => {
   const student = await createUser({
     role: "student",

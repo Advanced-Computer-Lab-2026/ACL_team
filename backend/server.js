@@ -108,7 +108,7 @@ app.use("/api/courses", courseRoutes);
 app.use("/api/me/wallet", walletRoutes);
 
 // =========================
-// Extra-hours financial records (Req 98)
+// Extra-hours financial records (Req 98 list, Req 99 search)
 // =========================
 app.use("/api/extra-hours/financial-records", extraHoursFinancialRecordRoutes);
 

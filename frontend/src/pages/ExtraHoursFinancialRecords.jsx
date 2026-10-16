@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { listFinancialRecords } from "../services/extraHoursFinancialRecordService.js";
 
@@ -44,31 +44,59 @@ function ExtraHoursFinancialRecords() {
   const [status, setStatus] = useState("loading");
   const [records, setRecords] = useState([]);
   const [error, setError] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [activeQuery, setActiveQuery] = useState("");
+  const requestId = useRef(0);
 
-  useEffect(() => {
-    let cancelled = false;
+  function loadRecords(query) {
+    const id = requestId.current + 1;
+    requestId.current = id;
+    setStatus("loading");
+    setError("");
 
-    listFinancialRecords()
+    listFinancialRecords(query)
       .then((data) => {
-        if (!cancelled) {
-          setRecords(data.records);
-          setStatus("ready");
+        if (requestId.current !== id) {
+          return;
         }
+
+        setRecords(data.records);
+        setStatus("ready");
       })
       .catch((requestError) => {
-        if (!cancelled) {
-          setError(
-            requestError.response?.data?.error?.message ||
-              "Extra-hours financial records could not be loaded."
-          );
-          setStatus("error");
+        if (requestId.current !== id) {
+          return;
         }
+
+        setError(
+          requestError.response?.data?.error?.message ||
+            "Extra-hours financial records could not be loaded."
+        );
+        setStatus("error");
       });
+  }
+
+  useEffect(() => {
+    loadRecords("");
 
     return () => {
-      cancelled = true;
+      requestId.current += 1;
     };
   }, []);
+
+  function handleSearch(event) {
+    event.preventDefault();
+    const nextQuery = searchInput.trim();
+    setSearchInput(nextQuery);
+    setActiveQuery(nextQuery);
+    loadRecords(nextQuery);
+  }
+
+  function handleClear() {
+    setSearchInput("");
+    setActiveQuery("");
+    loadRecords("");
+  }
 
   return (
     <div>
@@ -84,6 +112,24 @@ function ExtraHoursFinancialRecords() {
       </div>
 
       <section className="wallet-panel">
+        <form className="search-row" onSubmit={handleSearch}>
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Student ID, request ID, or reference"
+            aria-label="Search financial records"
+          />
+          <button type="submit">Search</button>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={handleClear}
+          >
+            Clear
+          </button>
+        </form>
+
         {status === "loading" && (
           <p className="wallet-message" role="status">
             Loading financial records...
@@ -98,7 +144,9 @@ function ExtraHoursFinancialRecords() {
 
         {status === "ready" && records.length === 0 && (
           <p className="wallet-message">
-            No extra-hours financial records yet.
+            {activeQuery
+              ? `No extra-hours financial records match "${activeQuery}".`
+              : "No extra-hours financial records yet."}
           </p>
         )}
 

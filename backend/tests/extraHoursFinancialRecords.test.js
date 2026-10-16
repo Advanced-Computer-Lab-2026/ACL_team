@@ -48,14 +48,14 @@ function buildApp(user) {
   return app;
 }
 
-async function requestRecords(user) {
+async function requestRecords(user, search = "") {
   const server = buildApp(user).listen(0, "127.0.0.1");
   await once(server, "listening");
   const { port } = server.address();
 
   try {
     const response = await fetch(
-      `http://127.0.0.1:${port}/api/extra-hours/financial-records`
+      `http://127.0.0.1:${port}/api/extra-hours/financial-records${search}`
     );
     const body = await response.json();
     return {
@@ -94,6 +94,27 @@ async function createUser({ role, studentType, studentId, walletBalance }) {
   }
 
   return User.create(fields);
+}
+
+function searchQuery(value) {
+  return `?q=${encodeURIComponent(value)}`;
+}
+
+async function seedSharedDemoRecords() {
+  const studentIds = [
+    ...new Set(DEMO_FINANCIAL_RECORDS.map((record) => record.studentId)),
+  ];
+
+  for (const studentId of studentIds) {
+    await createUser({
+      role: "student",
+      studentType: "advising",
+      studentId,
+      walletBalance: 500,
+    });
+  }
+
+  await seedDemoFinancialRecords();
 }
 
 async function createRecord(student, fields) {
@@ -409,6 +430,297 @@ test("the demo seed does nothing when an advising student is missing", async () 
   );
   assert.equal(await ExtraHoursFinancialRecord.countDocuments(), 0);
   assert.equal(await WalletTransaction.countDocuments(), 0);
+});
+
+const DEMO_NEWEST_FIRST = [
+  "DEMO-REQ-REFUNDED",
+  "DEMO-REQ-GATEWAY-FAILED",
+  "DEMO-REQ-DEFERRED",
+  "DEMO-REQ-GATEWAY-PAID",
+  "DEMO-REQ-WALLET-PAID",
+];
+
+test("a missing search returns every demo record, newest first", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+
+  const response = await requestRecords(coordinator);
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    response.body.records.map((record) => record.requestReference),
+    DEMO_NEWEST_FIRST
+  );
+  assert.deepEqual(
+    response.body.records.map((record) => record.origin),
+    ["demo", "demo", "demo", "demo", "demo"]
+  );
+});
+
+test("an empty search returns every record", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+
+  const response = await requestRecords(coordinator, "?q=");
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    response.body.records.map((record) => record.requestReference),
+    DEMO_NEWEST_FIRST
+  );
+});
+
+test("a whitespace-only search returns every record", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+
+  const response = await requestRecords(coordinator, searchQuery("   "));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    response.body.records.map((record) => record.requestReference),
+    DEMO_NEWEST_FIRST
+  );
+});
+
+test("a coordinator can search by student ID", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+
+  const response = await requestRecords(coordinator, searchQuery("64-12345"));
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.records.length, 1);
+  assert.equal(response.body.records[0].requestReference, "DEMO-REQ-WALLET-PAID");
+  assert.equal(response.body.records[0].student.studentId, "64-12345");
+  assert.equal(response.body.records[0].origin, "demo");
+});
+
+test("a coordinator can search by request reference", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+
+  const response = await requestRecords(
+    coordinator,
+    searchQuery("DEMO-REQ-DEFERRED")
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.records.length, 1);
+  assert.equal(response.body.records[0].requestReference, "DEMO-REQ-DEFERRED");
+  assert.equal(response.body.records[0].reference, "DEMO-CHG-DEFERRED-001");
+  assert.equal(response.body.records[0].origin, "demo");
+});
+
+test("a coordinator can search by transaction reference", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+
+  const response = await requestRecords(
+    coordinator,
+    searchQuery("DEMO-TXN-GATEWAY-001")
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.records.length, 1);
+  assert.equal(
+    response.body.records[0].requestReference,
+    "DEMO-REQ-GATEWAY-PAID"
+  );
+  assert.equal(response.body.records[0].reference, "DEMO-TXN-GATEWAY-001");
+  assert.equal(response.body.records[0].origin, "demo");
+});
+
+test("a coordinator can search by deferred-charge reference", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+
+  const response = await requestRecords(
+    coordinator,
+    searchQuery("DEMO-CHG-DEFERRED-001")
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.records.length, 1);
+  assert.equal(response.body.records[0].requestReference, "DEMO-REQ-DEFERRED");
+  assert.equal(response.body.records[0].deferredChargeReference, "DEMO-CHG-DEFERRED-001");
+  assert.equal(response.body.records[0].origin, "demo");
+});
+
+test("a partial student ID matches every record that contains it", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+
+  const prefix = await requestRecords(coordinator, searchQuery("64-1234"));
+  const suffix = await requestRecords(coordinator, searchQuery("12351"));
+
+  assert.equal(prefix.status, 200);
+  assert.deepEqual(
+    prefix.body.records.map((record) => record.student.studentId),
+    ["64-12349", "64-12347", "64-12346", "64-12345"]
+  );
+
+  assert.equal(suffix.status, 200);
+  assert.equal(suffix.body.records.length, 1);
+  assert.equal(suffix.body.records[0].student.studentId, "64-12351");
+  assert.equal(suffix.body.records[0].requestReference, "DEMO-REQ-REFUNDED");
+});
+
+test("a partial reference matches the records that contain it, newest first", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+
+  const response = await requestRecords(coordinator, searchQuery("GATEWAY"));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    response.body.records.map((record) => record.requestReference),
+    ["DEMO-REQ-GATEWAY-FAILED", "DEMO-REQ-GATEWAY-PAID"]
+  );
+});
+
+test("search is case-insensitive and ignores surrounding spaces", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+
+  const response = await requestRecords(
+    coordinator,
+    searchQuery("  demo-txn-refunded-001  ")
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.records.length, 1);
+  assert.equal(response.body.records[0].requestReference, "DEMO-REQ-REFUNDED");
+  assert.equal(response.body.records[0].origin, "demo");
+});
+
+test("special characters in the search are matched literally", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+
+  const dotted = await requestRecords(coordinator, searchQuery("64-1234."));
+  const wildcard = await requestRecords(coordinator, searchQuery(".*"));
+
+  assert.equal(dotted.status, 200);
+  assert.deepEqual(dotted.body.records, []);
+  assert.equal(wildcard.status, 200);
+  assert.deepEqual(wildcard.body.records, []);
+});
+
+test("an unknown search returns an empty list", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+
+  const response = await requestRecords(
+    coordinator,
+    searchQuery("NO-SUCH-RECORD")
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body, { records: [] });
+});
+
+test("a search that matches every demo record stays newest first", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+
+  const response = await requestRecords(coordinator, searchQuery("DEMO-"));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    response.body.records.map((record) => record.requestReference),
+    DEMO_NEWEST_FIRST
+  );
+});
+
+test("an administrator can search the same records", async () => {
+  const administrator = await createUser({ role: "administrator" });
+  await seedSharedDemoRecords();
+
+  const response = await requestRecords(
+    administrator,
+    searchQuery("64-12346")
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.records.length, 1);
+  assert.equal(
+    response.body.records[0].requestReference,
+    "DEMO-REQ-GATEWAY-PAID"
+  );
+  assert.equal(response.body.records[0].student.studentId, "64-12346");
+  assert.equal(response.body.records[0].origin, "demo");
+});
+
+test("a student cannot search financial records", async () => {
+  const student = await createUser({ role: "student", studentType: "normal" });
+  const advising = await createUser({
+    role: "student",
+    studentType: "advising",
+  });
+
+  const normalResponse = await requestRecords(student, searchQuery("64-12345"));
+  const advisingResponse = await requestRecords(
+    advising,
+    searchQuery("DEMO-REQ-WALLET-PAID")
+  );
+
+  assert.equal(normalResponse.status, 403);
+  assert.equal(normalResponse.body.error.code, "FORBIDDEN");
+  assert.equal(advisingResponse.status, 403);
+  assert.equal(advisingResponse.body.error.code, "FORBIDDEN");
+});
+
+test("an advisor cannot search financial records", async () => {
+  const advisor = await createUser({ role: "advisor" });
+  const response = await requestRecords(advisor, searchQuery("64-12345"));
+
+  assert.equal(response.status, 403);
+  assert.equal(response.body.error.code, "FORBIDDEN");
+});
+
+test("searching does not modify financial records or wallets", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+  const student = await User.findOne({ studentId: "64-12345" });
+  await WalletTransaction.create({
+    student: student._id,
+    type: "credit",
+    amount: 500,
+    description: "Opening balance",
+    balanceAfter: 500,
+  });
+
+  const beforeRecords = storedSnapshot(
+    await ExtraHoursFinancialRecord.find().lean()
+  );
+  const beforeBalances = storedSnapshot(
+    await User.find().select("studentId walletBalance").lean()
+  );
+  const beforeTransactions = storedSnapshot(
+    await WalletTransaction.find().lean()
+  );
+
+  const response = await requestRecords(
+    coordinator,
+    searchQuery("DEMO-TXN-WALLET-001")
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.records.length, 1);
+  assert.equal(response.body.records[0].origin, "demo");
+  assert.deepEqual(
+    storedSnapshot(await ExtraHoursFinancialRecord.find().lean()),
+    beforeRecords
+  );
+  assert.deepEqual(
+    storedSnapshot(await User.find().select("studentId walletBalance").lean()),
+    beforeBalances
+  );
+  assert.deepEqual(
+    storedSnapshot(await WalletTransaction.find().lean()),
+    beforeTransactions
+  );
 });
 
 test("a deferred record cannot be stored with a transaction reference", async () => {
