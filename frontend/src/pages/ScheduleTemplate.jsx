@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useConfirm } from "../components/feedbackContext.js";
 
 import {
   getScheduleTemplates,
@@ -299,6 +300,7 @@ function WeeklyGrid({ requirements, picks, onPick }) {
 }
 
 export default function ScheduleTemplate() {
+  const confirm = useConfirm();
   const [terms, setTerms] = useState([]);
   const [offerings, setOfferings] = useState([]);
   const [templates, setTemplates] = useState([]);
@@ -324,6 +326,8 @@ export default function ScheduleTemplate() {
   const [pendingSlotIds, setPendingSlotIds] = useState(null); // preselect when editing
   const selectedSlots = useMemo(() => Object.values(picks).flat().filter(Boolean), [picks]);
   const [editingTemplate, setEditingTemplate] = useState(null);
+  // The page shows one job at a time: building a template or browsing the saved ones
+  const [view, setView] = useState("existing");
   const [published, setPublished] = useState(false);
 
   // "offeringId|Type:index" of the dropdown currently creating an overflow group
@@ -793,6 +797,7 @@ export default function ScheduleTemplate() {
   // =====================================================
 
   function startEditing(template) {
+    setView("create");
     setEditingTemplate(template);
 
     setSelectedTerm(
@@ -882,7 +887,14 @@ export default function ScheduleTemplate() {
   async function handleDelete(template) {
     const label = `${template.major} semester ${template.semester}, group ${template.groupNumber}`;
 
-    if (!window.confirm(`Delete the schedule template for ${label}? This cannot be undone.`)) {
+    const confirmed = await confirm({
+      title: "Delete this template?",
+      message: `The schedule template for ${label} will be removed. This cannot be undone.`,
+      confirmLabel: "Delete template",
+      tone: "danger",
+    });
+
+    if (!confirmed) {
       return;
     }
 
@@ -956,10 +968,33 @@ export default function ScheduleTemplate() {
         </div>
       )}
 
+      <div className="template-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "existing"}
+          className={view === "existing" ? "active" : ""}
+          onClick={() => setView("existing")}
+        >
+          Existing templates <span>{templates.length}</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "create"}
+          className={view === "create" ? "active" : ""}
+          onClick={() => setView("create")}
+        >
+          {editingTemplate ? "Editing template" : "Create template"}
+        </button>
+      </div>
+
       {/* =================================================
           FORM
       ================================================= */}
 
+      {view === "create" && (
       <div className="schedule-template-card">
 
         <div className="schedule-template-card-header">
@@ -1335,10 +1370,13 @@ export default function ScheduleTemplate() {
 
       </div>
 
+      )}
+
       {/* =================================================
           EXISTING TEMPLATES
       ================================================= */}
 
+      {view === "existing" && (
       <div className="schedule-template-card">
 
         <div className="schedule-template-card-header">
@@ -1424,12 +1462,16 @@ export default function ScheduleTemplate() {
                           }
 
                           return (
-                            <div>
-                              <div className="template-muted">
+                            <details className="template-details">
+                              <summary>
                                 {courses.length} course(s) · {template.slots.length} slot(s)
-                              </div>
+                                <span className="template-codes">
+                                  {courses.map((c) => c.code).join(" · ")}
+                                </span>
+                              </summary>
+
                               {courses.map((c) => (
-                                <div key={c.code} style={{ marginTop: 4 }}>
+                                <div key={c.code} className="template-course-line">
                                   <strong>{c.code}</strong>{" "}
                                   {c.slots
                                     .map(
@@ -1439,7 +1481,7 @@ export default function ScheduleTemplate() {
                                     .join(", ")}
                                 </div>
                               ))}
-                            </div>
+                            </details>
                           );
                         })()}
                       </td>
@@ -1506,6 +1548,7 @@ export default function ScheduleTemplate() {
         )}
 
       </div>
+      )}
 
       {/* =================================================
           INLINE STYLING

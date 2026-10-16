@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
+import { useToast } from "../components/feedbackContext.js";
+
 import {
   requestPasswordReset,
   resetPassword,
@@ -17,6 +19,7 @@ function errorMessage(err) {
 // the user's GUC email. Step 1 asks for the email, step 2 for the code and
 // the new password.
 function ForgotPassword() {
+  const toast = useToast();
   const [step, setStep] = useState("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -35,8 +38,10 @@ function ForgotPassword() {
       const data = await requestPasswordReset(email);
       setInfo(data.message);
       setStep("reset");
+      toast.success(data.message, "Code sent");
     } catch (err) {
       setError(errorMessage(err));
+      toast.error(errorMessage(err), "Could not send the code");
     } finally {
       setSubmitting(false);
     }
@@ -48,6 +53,7 @@ function ForgotPassword() {
 
     if (newPassword !== confirmPassword) {
       setError("The two passwords do not match.");
+      toast.error("The two passwords do not match.", "Check your passwords");
       return;
     }
 
@@ -57,8 +63,10 @@ function ForgotPassword() {
       const data = await resetPassword(email, code, newPassword);
       setInfo(data.message);
       setStep("done");
+      toast.success(data.message, "Password updated");
     } catch (err) {
       setError(errorMessage(err));
+      toast.error(errorMessage(err), "Could not reset the password");
     } finally {
       setSubmitting(false);
     }
@@ -69,7 +77,6 @@ function ForgotPassword() {
       <form
         className="login-card"
         onSubmit={step === "email" ? handleRequestCode : handleReset}
-        noValidate
       >
         <div className="login-brand">
           <div className="university-logo">GUC</div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useConfirm } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
@@ -8,6 +9,7 @@ import {
 } from "../services/studentManagementService.js";
 
 function StudentDetails() {
+  const confirm = useConfirm();
   const { user } = useAuth();
   const { studentId } = useParams();
   const navigate = useNavigate();
@@ -47,11 +49,14 @@ function StudentDetails() {
 
     const newStatus = student.accountStatus !== "active";
 
-    const action = newStatus ? "activate" : "deactivate";
-
-    const confirmed = window.confirm(
-      `Are you sure you want to ${action} this account?`
-    );
+    const confirmed = await confirm({
+      title: `${newStatus ? "Activate" : "Deactivate"} this account?`,
+      message: newStatus
+        ? "The student will be able to log in again."
+        : "The student will no longer be able to log in.",
+      confirmLabel: newStatus ? "Activate" : "Deactivate",
+      tone: newStatus ? "default" : "danger",
+    });
 
     if (!confirmed) {
       return;

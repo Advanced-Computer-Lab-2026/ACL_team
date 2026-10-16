@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useConfirm, useToast } from "../components/feedbackContext.js";
 import {
   addAdvisor,
   removeAdvisor,
@@ -9,6 +10,8 @@ import {
 import StudentSelect from "../components/StudentSelect";
 
 export default function Advising() {
+  const confirm = useConfirm();
+  const toast = useToast();
   const [email, setEmail] = useState("");
   const [studentId, setStudentId] = useState("");
   const [advisorEmail, setAdvisorEmail] = useState("");
@@ -68,6 +71,17 @@ export default function Advising() {
   async function handleRemoveAdvisor(e) {
     e.preventDefault();
 
+    const confirmed = await confirm({
+      title: "Remove this advisor?",
+      message: `${email || "This advisor"} will no longer be part of the advising system.`,
+      confirmLabel: "Remove advisor",
+      tone: "danger",
+    });
+
+    if (!confirmed) {
+      return;
+    }
+
     try {
       setError("");
       setMessage("");
@@ -77,6 +91,7 @@ export default function Advising() {
       setMessage(
         `${result.advisor.fullName} was removed successfully.`
       );
+      toast.success(`${result.advisor.fullName} was removed.`);
 
       setEmail("");
       await loadData();
@@ -91,6 +106,16 @@ export default function Advising() {
   async function handleAssignAdvisor(e) {
     e.preventDefault();
 
+    const confirmed = await confirm({
+      title: "Assign this advisor?",
+      message: `${advisorEmail || "The advisor"} will be assigned to student ${studentId || ""}. An earlier advisor is replaced.`,
+      confirmLabel: "Assign advisor",
+    });
+
+    if (!confirmed) {
+      return;
+    }
+
     try {
       setError("");
       setMessage("");
@@ -103,6 +128,7 @@ export default function Advising() {
       setMessage(
         `${result.advisor.fullName} was assigned to ${result.student.fullName}.`
       );
+      toast.success(`${result.advisor.fullName} was assigned to ${result.student.fullName}.`);
 
       setStudentId("");
       setAdvisorEmail("");
@@ -140,7 +166,8 @@ export default function Advising() {
         </div>
       )}
 
-      {/* Add / Remove Advisor */}
+            <div className="page-split">
+        {/* Add / Remove Advisor */}
 
       <section className="courses-panel">
         <div className="section-heading">
@@ -182,54 +209,10 @@ export default function Advising() {
         </form>
       </section>
 
-      {/* Current Advisors */}
+        {/* Assign Advisor */}
 
       <section
         className="courses-panel"
-        style={{ marginTop: "22px" }}
-      >
-        <div className="section-heading">
-          <h2>Advisors in Advising System</h2>
-        </div>
-
-        {advisors.length === 0 ? (
-          <p className="courses-message">
-            No advisors currently added.
-          </p>
-        ) : (
-          <div className="courses-table-wrap">
-            <table className="courses-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>GUC Email</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {advisors.map((advisor) => (
-                  <tr key={advisor._id}>
-                    <td>{advisor.fullName}</td>
-                    <td>{advisor.email}</td>
-                    <td>
-                      {advisor.inAdvisingSystem
-                        ? "Active"
-                        : "Removed"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      {/* Assign Advisor */}
-
-      <section
-        className="courses-panel"
-        style={{ marginTop: "22px" }}
       >
         <div className="section-heading">
           <h2>Assign Advisor</h2>
@@ -277,12 +260,52 @@ export default function Advising() {
           </div>
         </form>
       </section>
+      </div>
 
-      {/* Advising Students */}
+      <div className="page-split page-split-lists">
+        {/* Current Advisors */}
 
       <section
         className="courses-panel"
-        style={{ marginTop: "22px" }}
+      >
+        <div className="section-heading">
+          <h2>Advisors in Advising System</h2>
+        </div>
+
+        {advisors.length === 0 ? (
+          <p className="courses-message">
+            No advisors currently added.
+          </p>
+        ) : (
+          <ul className="person-list">
+            {advisors.map((advisor) => (
+              <li key={advisor._id}>
+                <span className="person-avatar">
+                  {(advisor.fullName || "?").slice(0, 1)}
+                </span>
+
+                <div>
+                  <strong>{advisor.fullName}</strong>
+                  <span>{advisor.email}</span>
+                </div>
+
+                <span
+                  className={`status-badge ${
+                    advisor.inAdvisingSystem ? "active" : "inactive"
+                  }`}
+                >
+                  {advisor.inAdvisingSystem ? "Active" : "Removed"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+        {/* Advising Students */}
+
+      <section
+        className="courses-panel"
       >
         <div className="section-heading">
           <h2>Advising Students</h2>
@@ -326,6 +349,7 @@ export default function Advising() {
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 }

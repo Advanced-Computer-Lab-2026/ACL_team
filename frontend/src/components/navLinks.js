@@ -1,0 +1,195 @@
+import {
+  ArrowLeftRight,
+  Bell,
+  BookOpen,
+  CalendarDays,
+  ClipboardList,
+  FileText,
+  GraduationCap,
+  LayoutDashboard,
+  Receipt,
+  SlidersHorizontal,
+  UserCog,
+  UserRound,
+  Users,
+  WalletCards,
+} from "lucide-react";
+
+export const NAV_LINKS = [
+  {
+    to: "/dashboard",
+    label: "Dashboard",
+    icon: LayoutDashboard,
+    roles: ["student", "advisor", "coordinator", "administrator"],
+  },
+
+  {
+    to: "/",
+    label: "Schedule",
+    icon: CalendarDays,
+    roles: ["student"],
+  },
+
+  // Staff open any student's schedule from the lookup on the same page (Req 31)
+  {
+    to: "/",
+    label: "Student Schedules",
+    icon: CalendarDays,
+    roles: ["advisor", "coordinator", "administrator"],
+  },
+
+  // Member 5 - Course Offerings (Reqs 22-27 are Administrator actions)
+  {
+    to: "/offerings",
+    label: "Course Offerings",
+    icon: BookOpen,
+    roles: ["administrator"],
+  },
+
+  // Member 5 - Schedule Templates - Req 28 + Req 29
+  {
+    to: "/schedule-templates",
+    label: "Schedule Templates",
+    icon: CalendarDays,
+    roles: ["coordinator"],
+  },
+
+  {
+    to: "/courses",
+    label: "Registered Courses",
+    icon: BookOpen,
+    roles: ["student"],
+  },
+
+  {
+    to: "/swap-groups",
+    label: "Swap groups",
+    icon: ArrowLeftRight,
+    roles: ["student"],
+    studentTypes: ["normal"],
+  },
+
+  {
+    to: "/wallet",
+    label: "Wallet",
+    icon: WalletCards,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
+    to: "/my/financial-history",
+    label: "My Financial History",
+    icon: Receipt,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
+    to: "/students",
+    label: "Student Directory",
+    icon: Users,
+    roles: ["coordinator", "administrator"],
+  },
+
+  {
+    to: "/financial-records",
+    label: "Financial Records",
+    icon: Receipt,
+    roles: ["coordinator", "administrator"],
+  },
+
+  {
+    to: "/assign-group",
+    label: "Assign group",
+    icon: Users,
+    roles: ["coordinator"],
+  },
+
+  {
+    to: "/advising",
+    label: "Advisors",
+    icon: UserCog,
+    roles: ["coordinator"],
+  },
+
+  // Member 7 - Advising students, academic history & transcript
+  {
+    to: "/advisor/students",
+    label: "Advising Students",
+    icon: Users,
+    roles: ["advisor"],
+  },
+
+  {
+    to: "/my/academic-history",
+    label: "My Academic History",
+    icon: GraduationCap,
+    roles: ["student"],
+    // Reqs 54-56 are for advising students
+    studentTypes: ["advising"],
+  },
+
+  {
+    to: "/my/transcript",
+    label: "My Transcript",
+    icon: FileText,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
+    to: "/profile",
+    label: "Profile",
+    icon: UserRound,
+    roles: ["student", "advisor", "coordinator", "administrator"],
+  },
+
+  {
+    to: "/course-catalogue",
+    label: "Course Catalogue",
+    icon: BookOpen,
+    roles: ["administrator"],
+  },
+
+  {
+    to: "/terms",
+    label: "Academic Terms",
+    icon: CalendarDays,
+    roles: ["administrator"],
+  },
+
+  // Friend's additions from main
+  {
+    to: "/preferences",
+    label: "Preferences",
+    icon: SlidersHorizontal,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
+    to: "/notifications",
+    label: "Notifications",
+    icon: Bell,
+    roles: ["student", "advisor", "coordinator", "administrator"],
+  },
+
+  {
+    to: "/student-preferences",
+    label: "Student Preferences",
+    icon: ClipboardList,
+    roles: ["advisor", "coordinator"],
+  },
+];
+
+export function canSee(link, user) {
+  if (!user || !link.roles.includes(user.role)) {
+    return false;
+  }
+
+  return (
+    !link.studentTypes ||
+    link.studentTypes.includes(user.studentType)
+  );
+}

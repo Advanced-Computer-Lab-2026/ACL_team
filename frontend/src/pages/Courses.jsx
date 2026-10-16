@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useConfirm } from "../components/feedbackContext.js";
+import { Search } from "lucide-react";
 import {
   getCourses,
   createCourse,
@@ -45,6 +47,10 @@ function curriculumToString(curriculum = []) {
 }
 
 export default function Courses() {
+  const confirm = useConfirm();
+  // One job at a time: browse the catalogue, add/edit a course, or import a CSV
+  const [view, setView] = useState("list");
+  const [search, setSearch] = useState("");
   const [courses, setCourses] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
@@ -82,6 +88,7 @@ const feedbackRef = useRef(null);
   }
 
   function startEdit(course) {
+    setView("form");
     setEditingId(course._id);
     setForm({
       code: course.code,
@@ -158,10 +165,13 @@ const feedbackRef = useRef(null);
   }
 
   async function handleDelete(course) {
-    const confirmed = window.confirm(
-    `Delete "${course.code} — ${course.name}"? This cannot be undone.`
-  );
-  if (!confirmed) return;
+    const confirmed = await confirm({
+      title: "Delete this course?",
+      message: `"${course.code} — ${course.name}" will be removed. This cannot be undone.`,
+      confirmLabel: "Delete course",
+      tone: "danger",
+    });
+    if (!confirmed) return;
 
     try {
       setError("");
@@ -226,6 +236,16 @@ const feedbackRef = useRef(null);
   }
 }
 
+  const needle = search.trim().toLowerCase();
+  const visibleCourses = needle
+    ? courses.filter((course) =>
+        [course.code, course.name, course.courseType, course.major]
+          .join(" ")
+          .toLowerCase()
+          .includes(needle)
+      )
+    : courses;
+
   return (
     <div>
       <div className="page-heading">
@@ -273,7 +293,19 @@ const feedbackRef = useRef(null);
         </section>
       )}
 
-      {/* Create / Edit course */}
+      <div className="template-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={view === "list"} className={view === "list" ? "active" : ""} onClick={() => setView("list")}>
+          All courses <span>{courses.length}</span>
+        </button>
+        <button type="button" role="tab" aria-selected={view === "form"} className={view === "form" ? "active" : ""} onClick={() => setView("form")}>
+          {editingId ? "Editing course" : "Add course"}
+        </button>
+        <button type="button" role="tab" aria-selected={view === "import"} className={view === "import" ? "active" : ""} onClick={() => setView("import")}>
+          Import CSV
+        </button>
+      </div>
+
+      {view === "form" && (
 
       <section className="courses-panel" ref={formRef}>
         <div className="section-heading">
@@ -285,8 +317,8 @@ const feedbackRef = useRef(null);
         </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="lookup-form">
-            <label>Course Code</label>
+          <div className="lookup-form form-grid">
+            <div className="field"><label>Course Code</label>
             <div className="lookup-row">
               <input
                 value={form.code}
@@ -295,20 +327,18 @@ const feedbackRef = useRef(null);
                 disabled={!!editingId}
                 required
               />
-            </div>
+            </div></div>
 
-            <label style={{ marginTop: "14px" }}>Name</label>
-            <div className="lookup-row">
+            <div className="field"><label>Name</label><div className="lookup-row">
               <input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder="Introduction to Computer Science"
                 required
               />
-            </div>
+            </div></div>
 
-            <label style={{ marginTop: "14px" }}>Course Type</label>
-            <div className="lookup-row">
+            <div className="field"><label>Course Type</label><div className="lookup-row">
               <select
                 value={form.courseType}
                 onChange={(e) => setForm({ ...form, courseType: e.target.value })}
@@ -317,10 +347,9 @@ const feedbackRef = useRef(null);
                   <option key={t} value={t}>{t}</option>
                 ))}
               </select>
-            </div>
+            </div></div>
 
-            <label style={{ marginTop: "14px" }}>Credit Hours</label>
-            <div className="lookup-row">
+            <div className="field"><label>Credit Hours</label><div className="lookup-row">
               <input
                 type="number"
                 min="0"
@@ -328,13 +357,12 @@ const feedbackRef = useRef(null);
                 onChange={(e) => setForm({ ...form, creditHours: e.target.value })}
                 required
               />
-            </div>
+            </div></div>
 
             {/* Weekly hours per component from the curriculum sheet; empty means 0 */}
-            <label style={{ marginTop: "14px" }}>
+            <div className="field field-wide"><label>
               Lecture / Tutorial / Lab hours (optional)
-            </label>
-            <div className="lookup-row">
+            </label><div className="lookup-row">
               <input
                 type="number"
                 min="0"
@@ -362,20 +390,18 @@ const feedbackRef = useRef(null);
                 value={form.labHours}
                 onChange={(e) => setForm({ ...form, labHours: e.target.value })}
               />
-            </div>
+            </div></div>
 
-            <label style={{ marginTop: "14px" }}>Curriculum</label>
-            <div className="lookup-row">
+            <div className="field field-wide"><label>Curriculum</label><div className="lookup-row">
               <input
                 value={form.curriculum}
                 onChange={(e) => setForm({ ...form, curriculum: e.target.value })}
                 placeholder="both:1 or DMET:5;CS:7"
                 required
               />
-            </div>
+            </div></div>
 
-            <label style={{ marginTop: "14px" }}>Offering Season</label>
-            <div className="lookup-row">
+            <div className="field field-wide"><label>Offering Season</label><div className="lookup-row">
               {SEASONS.map((season) => (
                 <label key={season} style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 400 }}>
                   <input
@@ -386,18 +412,17 @@ const feedbackRef = useRef(null);
                   {season}
                 </label>
               ))}
-            </div>
+            </div></div>
 
-            <label style={{ marginTop: "14px" }}>Prerequisites</label>
-            <div className="lookup-row">
+            <div className="field field-wide"><label>Prerequisites</label><div className="lookup-row">
               <input
                 value={form.prerequisites}
                 onChange={(e) => setForm({ ...form, prerequisites: e.target.value })}
                 placeholder="CSEN 102;CSEN 202"
               />
-            </div>
+            </div></div>
 
-            <div className="lookup-row" style={{ marginTop: "18px" }}>
+            <div className="lookup-row form-actions">
               <button type="submit" className="button primary">
                 {editingId ? "Update Course" : "Create Course"}
               </button>
@@ -411,10 +436,11 @@ const feedbackRef = useRef(null);
           </div>
         </form>
       </section>
+      )}
 
-      {/* CSV import */}
+      {view === "import" && (
 
-      <section className="courses-panel" style={{ marginTop: "22px" }}>
+      <section className="courses-panel">
         <div className="section-heading">
           <h2>Import from CSV</h2>
           <p>All rows are validated first; nothing is imported if any row has an error.</p>
@@ -452,12 +478,24 @@ const feedbackRef = useRef(null);
           </div>
         </form>
       </section>
+      )}
 
-      {/* Catalogue table */}
+      {view === "list" && (
 
-      <section className="courses-panel" style={{ marginTop: "22px" }}>
+      <section className="courses-panel">
         <div className="section-heading">
           <h2>All Courses</h2>
+          <p>{visibleCourses.length} of {courses.length} courses</p>
+        </div>
+
+        <div className="search-field catalogue-search">
+          <Search size={18} />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by code, name or type..."
+            aria-label="Search courses"
+          />
         </div>
 
         {courses.length === 0 ? (
@@ -478,7 +516,7 @@ const feedbackRef = useRef(null);
                 </tr>
               </thead>
               <tbody>
-                {courses.map((course) => (
+                {visibleCourses.map((course) => (
                   <tr key={course._id}>
                     <td>{course.code}</td>
                     <td>{course.name}</td>
@@ -511,6 +549,7 @@ const feedbackRef = useRef(null);
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

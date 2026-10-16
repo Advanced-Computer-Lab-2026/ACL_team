@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { useToast } from "../components/feedbackContext.js";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { CalendarCheck, GraduationCap, Layers, ShieldCheck, Users } from "lucide-react";
 
 import { useAuth } from "../context/useAuth.js";
 import { canAccessPath, homePathFor } from "../navigation.js";
@@ -8,11 +10,12 @@ import { canAccessPath, homePathFor } from "../navigation.js";
 // role may open it, otherwise their own home page. This stops a new user from
 // landing on the previous user's page (e.g. an admin on a student page).
 function pathAfterLogin(user, from) {
-  return from && canAccessPath(user, from) ? from : homePathFor(user);
+  return from && from !== "/" && canAccessPath(user, from) ? from : homePathFor(user);
 }
 
 function Login() {
   const { user, login } = useAuth();
+  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -35,25 +38,77 @@ function Login() {
 
     try {
       const loggedInUser = await login(email, password);
+      toast.success(`Signed in as ${loggedInUser.fullName}.`, "Welcome back");
       navigate(pathAfterLogin(loggedInUser, from), { replace: true });
     } catch (err) {
-      setError(
+      const message =
         err.response?.data?.message ||
-          "Could not reach the server. Please try again."
-      );
+        "Could not reach the server. Please try again.";
+
+      setError(message);
+      toast.error(message, "Could not log in");
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="login-page">
-      <form className="login-card" onSubmit={handleSubmit} noValidate>
+    <div className="login-page login-split">
+      <section className="login-showcase" aria-hidden="true">
+        <div className="login-showcase-brand">
+          <div className="university-logo">GUC</div>
+          <span>German University in Cairo</span>
+        </div>
+
+        <h2>
+          Your semester,
+          <br />
+          <em>beautifully organised.</em>
+        </h2>
+
+        <p>Timetables, groups, advising and course offerings in one calm place.</p>
+
+        <div className="login-floaters">
+          <div className="floater floater-a">
+            <CalendarCheck size={18} />
+            <div>
+              <strong>Your timetable</strong>
+              <span>Lectures, tutorials and labs</span>
+            </div>
+          </div>
+
+          <div className="floater floater-b">
+            <Layers size={18} />
+            <div>
+              <strong>Live seat capacity</strong>
+              <span>Every group, always up to date</span>
+            </div>
+            <i className="floater-bar"><b /></i>
+          </div>
+
+          <div className="floater floater-c">
+            <GraduationCap size={18} />
+            <div>
+              <strong>Advising &amp; groups</strong>
+              <span>Preferences, swaps and approvals</span>
+            </div>
+          </div>
+
+          <div className="login-role-icons">
+            <span title="Students" aria-label="Students"><GraduationCap size={22} /></span>
+            <span title="Advisors" aria-label="Advisors"><Users size={22} /></span>
+            <span title="Coordinators" aria-label="Coordinators"><Layers size={22} /></span>
+            <span title="Administrators" aria-label="Administrators"><ShieldCheck size={22} /></span>
+          </div>
+        </div>
+      </section>
+
+      <form className="login-card" onSubmit={handleSubmit}>
         <div className="login-brand">
           <div className="university-logo">GUC</div>
           <div>
-            <h1>Schedule Management</h1>
-            <p>German University in Cairo</p>
+            <h1>Welcome back</h1>
+            <p>Log in to your schedule management account</p>
           </div>
         </div>
 

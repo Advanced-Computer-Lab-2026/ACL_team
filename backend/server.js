@@ -20,6 +20,7 @@ import extraHoursFinancialRecordRoutes from "./routes/extraHoursFinancialRecordR
 import myExtraHoursFinancialHistoryRoutes from "./routes/myExtraHoursFinancialHistoryRoutes.js";
 import academicTermRoutes from "./routes/academicTermRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
+import dashboardRoutes from "./routes/dashboardRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
 import currentTermRoutes from "./routes/currentTermRoutes.js";
@@ -96,6 +97,9 @@ app.use("/api/terms", academicTermRoutes);
 // Notifications
 // =========================
 app.use("/api/notifications", notificationRoutes);
+
+// Dashboards: one summary per role
+app.use("/api/dashboard", dashboardRoutes);
 
 // =========================
 // Courses

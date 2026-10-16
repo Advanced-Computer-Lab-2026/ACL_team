@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useConfirm } from "../components/feedbackContext.js";
 
 import ScheduleState from "../components/ScheduleState";
 import StudentSelect from "../components/StudentSelect";
@@ -61,6 +62,7 @@ function fullSlots(group) {
 }
 
 function AssignStandardGroup() {
+  const confirm = useConfirm();
   // Which term to work in. Empty = the next term that has not started yet.
   const [terms, setTerms] = useState([]);
   const [termId, setTermId] = useState("");
@@ -108,11 +110,14 @@ function AssignStandardGroup() {
   }, []);
 
   async function runAutoAssign() {
-    if (
-      !window.confirm(
-        "Every active normal student who still has no schedule will be placed in a random template with free seats. Continue?"
-      )
-    ) {
+    const confirmed = await confirm({
+      title: "Assign everyone left?",
+      message:
+        "Every active normal student who still has no schedule will be placed in a random template with free seats.",
+      confirmLabel: "Assign randomly",
+    });
+
+    if (!confirmed) {
       return;
     }
 
@@ -170,6 +175,19 @@ function AssignStandardGroup() {
     }
 
     const previousId = assignment.currentGroup?.templateId ?? null;
+
+    const confirmed = await confirm({
+      title: previousId ? "Move this student?" : "Assign this student?",
+      message: previousId
+        ? "The student's current schedule is replaced by the chosen group."
+        : "The student gets the chosen group's schedule.",
+      confirmLabel: previousId ? "Move student" : "Assign student",
+    });
+
+    if (!confirmed) {
+      return;
+    }
+
     setSaving(true);
     setFeedback(null);
 

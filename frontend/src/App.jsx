@@ -9,6 +9,9 @@ import {
 // Existing pages
 import Advising from "./pages/Advising.jsx";
 import Schedule from "./pages/Schedule";
+import Dashboard from "./pages/Dashboard.jsx";
+import CommandPalette from "./components/CommandPalette.jsx";
+import { FeedbackProvider } from "./components/Feedback.jsx";
 import RegisteredCourses from "./pages/RegisteredCourses";
 import Wallet from "./pages/Wallet";
 import ExtraHoursFinancialRecords from "./pages/ExtraHoursFinancialRecords.jsx";
@@ -96,6 +99,7 @@ function App() {
 
 
   return (
+    <FeedbackProvider>
     <AuthProvider>
       <BrowserRouter>
         <Routes>
@@ -143,6 +147,8 @@ function App() {
                     <SidebarRail onOpen={() => setSidebarOpen(true)} />
                   )}
 
+                  <CommandPalette theme={theme} toggleTheme={toggleTheme} />
+
                   <main className="main-content">
 
                     <Routes>
@@ -150,6 +156,11 @@ function App() {
                       {/* =========================
                           MAIN SCHEDULE
                       ========================== */}
+
+                      <Route
+                        path="/dashboard"
+                        element={<Dashboard />}
+                      />
 
                       <Route
                         path="/"
@@ -390,6 +401,7 @@ function App() {
         </Routes>
       </BrowserRouter>
     </AuthProvider>
+    </FeedbackProvider>
   );
 }
 
