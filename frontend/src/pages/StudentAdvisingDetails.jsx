@@ -34,6 +34,181 @@ function joinList(value, empty = "—") {
  * mode = "coordinator" -> /coordinator/students/:studentId/academic (all tabs)
  * mode = "self"        -> /my/academic-history, /my/transcript      (no mandatory tab)
  */
+// A, A+ and A- share one colour, and so on down to F
+function gradeClass(grade) {
+  const letter = String(grade ?? "").trim()[0]?.toLowerCase();
+
+  return "abcdf".includes(letter || "-") ? letter : "other";
+}
+
+const HISTORY_TABS = [
+  { id: "completed", label: "Completed" },
+  { id: "current", label: "Current" },
+  { id: "remaining", label: "Remaining" },
+];
+
+// The three course lists, one at a time, with their counts on the switch
+function HistoryView({ history }) {
+  const [view, setView] = useState("completed");
+  const counts = {
+    completed: history.completed.length,
+    current: history.current.length,
+    remaining: history.remaining.length,
+  };
+
+  const empty = {
+    completed: "No completed courses yet.",
+    current: "No courses in progress.",
+    remaining: "No remaining courses.",
+  };
+
+  const rows = history[view];
+
+  return (
+    <div className="history-view">
+      <div className="acad-switch" role="tablist">
+        {HISTORY_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={view === tab.id}
+            className={view === tab.id ? "active" : ""}
+            onClick={() => setView(tab.id)}
+          >
+            {tab.label} <span>{counts[tab.id]}</span>
+          </button>
+        ))}
+      </div>
+
+      <section className="acad-card">
+        {rows.length === 0 ? (
+          <p className="acad-empty">{empty[view]}</p>
+        ) : (
+          <div className="acad-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Course</th>
+                  {view === "completed" && <th>Grade</th>}
+                  <th>Hours</th>
+                  {view === "remaining" ? (
+                    <>
+                      <th>Prerequisites</th>
+                      <th>Offered</th>
+                    </>
+                  ) : (
+                    <>
+                      <th>Season</th>
+                      <th>Year</th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((c) => (
+                  <tr key={c.code}>
+                    <td><strong>{c.code}</strong></td>
+                    <td>{c.name}</td>
+                    {view === "completed" && (
+                      <td>
+                        <span className={`grade-badge grade-${gradeClass(c.grade)}`}>{c.grade}</span>
+                      </td>
+                    )}
+                    <td>{c.creditHours}</td>
+                    {view === "remaining" ? (
+                      <>
+                        <td>{joinList(c.prerequisites, "None")}</td>
+                        <td>{joinList(c.offeringSeason)}</td>
+                      </>
+                    ) : (
+                      <>
+                        <td>{c.season}</td>
+                        <td>{c.year}</td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// One term of the chosen year at a time
+function TranscriptPaper({ transcript }) {
+  const [season, setSeason] = useState("");
+  const sessions = transcript.sessions;
+  const shown = sessions.find((session) => session.season === season) ?? sessions[0];
+
+  if (!shown) {
+    return <p className="acad-empty acad-card">No sessions in this year.</p>;
+  }
+
+  return (
+    <div className="transcript-paper">
+      <div className="transcript-paper-head">
+        <h3>Transcript – {transcript.year}</h3>
+
+        {sessions.length > 1 && (
+          <div className="acad-switch" role="tablist">
+            {sessions.map((session) => (
+              <button
+                key={session.season}
+                type="button"
+                role="tab"
+                aria-selected={shown.season === session.season}
+                className={shown.season === session.season ? "active" : ""}
+                onClick={() => setSeason(session.season)}
+              >
+                {session.season}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="transcript-season">
+        <h4>
+          {shown.season}
+          {shown.gpa !== null && <span className="acad-count">GPA {formatGpa(shown.gpa)}</span>}
+        </h4>
+
+        <div className="acad-table">
+          <table>
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Course</th>
+                <th>Hours</th>
+                <th>Grade</th>
+                <th>Grade Points</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.courses.map((c, i) => (
+                <tr key={`${c.code}-${i}`}>
+                  <td><strong>{c.code}</strong></td>
+                  <td>{c.name}</td>
+                  <td>{c.creditHours}</td>
+                  <td>
+                    <span className={`grade-badge grade-${gradeClass(c.grade)}`}>{c.grade}</span>
+                  </td>
+                  <td>{c.gradePoints ?? "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   const { studentId } = useParams();
   const navigate = useNavigate();
@@ -189,7 +364,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   if (loading) {
     return (
       <div className="page-container">
-        <p>Loading academic information...</p>
+        <p className="acad-empty acad-card">Loading academic information...</p>
       </div>
     );
   }
@@ -197,7 +372,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   if (pageError) {
     return (
       <div className="page-container">
-        <button className="secondary-button" onClick={() => navigate(backTarget)}>
+        <button className="button secondary" onClick={() => navigate(backTarget)}>
           {backLabel}
         </button>
         <p className="error-message">{pageError}</p>
@@ -211,30 +386,56 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <button className="secondary-button" onClick={() => navigate(backTarget)}>
+      <div className="page-header acad-hero">
+        <button className="button secondary" onClick={() => navigate(backTarget)}>
           {backLabel}
         </button>
-        <div className="header-content">
-          <h1>{isSelf ? "My Academic Record" : student.fullName}</h1>
-          <p>
-            {student.studentId} | {student.fullName}
-          </p>
-          <p>
-            Advisor: {student.assignedAdvisor?.fullName || "Not assigned"} |{" "}
-            Major: {student.major || "—"} |{" "}
-            GPA: {formatGpa(student.gpa)} |{" "}
-            Completed Hours: {history?.completedHours ?? 0} |{" "}
-            Current Semester: {student.currentSemester ?? "—"}
-          </p>
+
+        <div className="acad-hero-main">
+          <span className="profile-avatar acad-avatar">
+            {(student.fullName || "?").slice(0, 1)}
+          </span>
+
+          <div className="header-content">
+            <h1>{isSelf ? "My Academic Record" : student.fullName}</h1>
+            <p>
+              {student.studentId}
+              {isSelf ? ` · ${student.fullName}` : ""}
+            </p>
+          </div>
+        </div>
+
+        <div className="acad-facts">
+          <div>
+            <small>Advisor</small>
+            <strong>{student.assignedAdvisor?.fullName || "Not assigned"}</strong>
+          </div>
+          <div>
+            <small>Major</small>
+            <strong>{student.major || "—"}</strong>
+          </div>
+          <div>
+            <small>GPA</small>
+            <strong>{formatGpa(student.gpa)}</strong>
+          </div>
+          <div>
+            <small>Completed hours</small>
+            <strong>{history?.completedHours ?? 0}</strong>
+          </div>
+          <div>
+            <small>Semester</small>
+            <strong>{student.currentSemester ?? "—"}</strong>
+          </div>
         </div>
       </div>
 
-      <div className="tabs-container">
+      <div className="template-tabs" role="tablist">
         {tabs.map((tab) => (
           <button
             key={tab.id}
-            className={`tab-button ${activeTab === tab.id ? "active" : ""}`}
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            className={activeTab === tab.id ? "active" : ""}
             onClick={() => setActiveTab(tab.id)}
           >
             {tab.label}
@@ -244,109 +445,17 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
 
       <div className="tab-content">
         {activeTab === "history" && (
-          <div className="history-view">
-            <section>
-              <h2>Completed Courses</h2>
-              {history.completed.length === 0 ? (
-                <p>No completed courses yet.</p>
-              ) : (
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Code</th>
-                      <th>Course</th>
-                      <th>Grade</th>
-                      <th>Hours</th>
-                      <th>Season</th>
-                      <th>Year</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {history.completed.map((c) => (
-                      <tr key={c.code}>
-                        <td>{c.code}</td>
-                        <td>{c.name}</td>
-                        <td>{c.grade}</td>
-                        <td>{c.creditHours}</td>
-                        <td>{c.season}</td>
-                        <td>{c.year}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-
-            <section>
-              <h2>Current Courses</h2>
-              {history.current.length === 0 ? (
-                <p>No courses in progress.</p>
-              ) : (
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Code</th>
-                      <th>Course</th>
-                      <th>Hours</th>
-                      <th>Season</th>
-                      <th>Year</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {history.current.map((c) => (
-                      <tr key={c.code}>
-                        <td>{c.code}</td>
-                        <td>{c.name}</td>
-                        <td>{c.creditHours}</td>
-                        <td>{c.season}</td>
-                        <td>{c.year}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-
-            <section>
-              <h2>Remaining Courses</h2>
-              {history.remaining.length === 0 ? (
-                <p>No remaining courses.</p>
-              ) : (
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Code</th>
-                      <th>Course</th>
-                      <th>Hours</th>
-                      <th>Prerequisites</th>
-                      <th>Offering Season</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {history.remaining.map((c) => (
-                      <tr key={c.code}>
-                        <td>{c.code}</td>
-                        <td>{c.name}</td>
-                        <td>{c.creditHours}</td>
-                        <td>{joinList(c.prerequisites, "None")}</td>
-                        <td>{joinList(c.offeringSeason)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </section>
-          </div>
+          <HistoryView history={history} />
         )}
 
         {activeTab === "transcript" && (
           <div className="transcript-view">
             {years.length === 0 ? (
-              <p>No transcript records yet.</p>
+              <p className="acad-empty">No transcript records yet.</p>
             ) : (
               <>
                 <div className="transcript-controls">
-                  <label htmlFor="transcript-year">Academic Year: </label>
+                  <label htmlFor="transcript-year">Academic year</label>
                   <select
                     id="transcript-year"
                     value={selectedYear}
@@ -359,7 +468,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                     ))}
                   </select>
                   <button
-                    className="success-button"
+                    className="button primary"
                     onClick={downloadPDF}
                     disabled={!transcript || transcriptLoading}
                   >
@@ -371,39 +480,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                 {transcriptError && <p className="error-message">{transcriptError}</p>}
 
                 {transcript && !transcriptLoading && (
-                  <div className="transcript-paper">
-                    <h3>Transcript – {transcript.year}</h3>
-                    {transcript.sessions.map((session) => (
-                      <div key={session.season} className="transcript-season">
-                        <h4>
-                          {session.season}
-                          {session.gpa !== null && ` (Session GPA: ${formatGpa(session.gpa)})`}
-                        </h4>
-                        <table>
-                          <thead>
-                            <tr>
-                              <th>Code</th>
-                              <th>Course</th>
-                              <th>Hours</th>
-                              <th>Grade</th>
-                              <th>Grade Points</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {session.courses.map((c, i) => (
-                              <tr key={`${c.code}-${i}`}>
-                                <td>{c.code}</td>
-                                <td>{c.name}</td>
-                                <td>{c.creditHours}</td>
-                                <td>{c.grade}</td>
-                                <td>{c.gradePoints ?? "-"}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    ))}
-                  </div>
+                  <TranscriptPaper transcript={transcript} />
                 )}
               </>
             )}
@@ -411,16 +488,16 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
         )}
 
         {activeTab === "mandatory" && !isSelf && (
-          <div className="mandatory-view">
+          <div className="mandatory-view acad-card">
             <h2>Mandatory Course Candidates</h2>
             <p>
               Failed and unattended courses are mandatory unless an approved removal applies.
               Total: {mandatory.length} course(s), {mandatoryHours} credit hours.
             </p>
             {mandatory.length === 0 ? (
-              <p>No mandatory candidates found.</p>
+              <p className="acad-empty">No mandatory candidates found.</p>
             ) : (
-              <table>
+              <div className="acad-table"><table>
                 <thead>
                   <tr>
                     <th>Code</th>
@@ -447,7 +524,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </div>
         )}
