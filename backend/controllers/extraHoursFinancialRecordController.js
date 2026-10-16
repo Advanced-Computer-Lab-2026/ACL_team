@@ -5,7 +5,7 @@ import {
 
 export async function getFinancialRecords(req, res) {
   try {
-    const records = await listExtraHoursFinancialRecords();
+    const records = await listExtraHoursFinancialRecords({ q: req.query.q });
     return res.status(200).json({ records });
   } catch (error) {
     console.error(error);

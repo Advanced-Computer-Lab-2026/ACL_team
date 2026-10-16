@@ -1,4 +1,19 @@
 import ExtraHoursFinancialRecord from "../models/ExtraHoursFinancialRecord.js";
+import User from "../models/User.js";
+
+function searchText(value) {
+  if (Array.isArray(value)) {
+    return searchText(value[0]);
+  }
+
+  return typeof value === "string" ? value.trim() : "";
+}
+
+// The search text is a literal identifier, so ".", "*", and other
+// regex characters must not widen the match.
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 function displayReference(record) {
   if (record.settlementOption === "deferred") {
@@ -40,10 +55,27 @@ function serializeRecord(record) {
 
 const newestFirst = { occurredAt: -1, _id: -1 };
 
-// Every extra-hours financial record, newest relevant date first.
-// Reading does not create, update, or delete anything.
-export async function listExtraHoursFinancialRecords() {
-  const records = await ExtraHoursFinancialRecord.find()
+// Req 98 lists every record. Req 99 narrows that same list when q is present.
+// A missing, empty, or whitespace-only q leaves the list unchanged.
+// This read includes origin "demo" rows. Later money-changing actions must
+// skip those rows; search does not create, update, or delete anything.
+export async function listExtraHoursFinancialRecords(options = {}) {
+  const q = searchText(options.q);
+  const filter = {};
+
+  if (q) {
+    const pattern = new RegExp(escapeRegex(q), "i");
+    const students = await User.find({ studentId: pattern }).select("_id").lean();
+
+    filter.$or = [
+      { student: { $in: students.map((student) => student._id) } },
+      { requestReference: pattern },
+      { transactionReference: pattern },
+      { deferredChargeReference: pattern },
+    ];
+  }
+
+  const records = await ExtraHoursFinancialRecord.find(filter)
     .sort(newestFirst)
     .populate("student", "fullName studentId")
     .lean();

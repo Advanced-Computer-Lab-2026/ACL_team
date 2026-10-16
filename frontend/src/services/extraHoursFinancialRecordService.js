@@ -1,8 +1,14 @@
 import api from "./api.js";
 
-export function listFinancialRecords() {
+export function listFinancialRecords(query = "") {
+  const params = {};
+
+  if (query) {
+    params.q = query;
+  }
+
   return api
-    .get("/extra-hours/financial-records")
+    .get("/extra-hours/financial-records", { params })
     .then((response) => response.data);
 }
 

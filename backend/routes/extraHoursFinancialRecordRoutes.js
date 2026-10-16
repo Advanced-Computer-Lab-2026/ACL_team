@@ -10,7 +10,7 @@ router.use((req, res, next) => {
   next();
 });
 
-// Req 98: coordinators and administrators see every extra-hours financial record.
+// Req 98 and Req 99: coordinators and administrators list and search records.
 router.get(
   "/",
   requireRole("coordinator", "administrator"),
