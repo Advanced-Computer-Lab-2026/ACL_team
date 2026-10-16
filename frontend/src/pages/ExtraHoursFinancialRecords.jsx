@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Banknote,
   ChevronDown,
@@ -15,6 +16,8 @@ import {
   createRequestGate,
   dateRangeError,
   filtersAreActive,
+  filtersFromSearchParams,
+  financialRecordDetailsPath,
   hiddenFilterCount,
   initialFilterState,
   paramsFromFilters,
@@ -63,9 +66,14 @@ function formatDate(iso) {
 }
 
 function ExtraHoursFinancialRecords() {
-  const [filters, setFilters] = useState(initialFilterState);
-  const [applied, setApplied] = useState(initialFilterState);
-  const [showMore, setShowMore] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const appliedKey = searchParams.toString();
+  const applied = useMemo(
+    () => filtersFromSearchParams(searchParams),
+    [appliedKey]
+  );
+  const [filters, setFilters] = useState(applied);
+  const [showMore, setShowMore] = useState(() => hiddenFilterCount(applied) > 0);
   const [rangeError, setRangeError] = useState("");
   const [phase, setPhase] = useState("loading");
   const [records, setRecords] = useState([]);
@@ -78,13 +86,26 @@ function ExtraHoursFinancialRecords() {
     gate.current = createRequestGate();
   }
 
-  function load(nextFilters) {
+  // The list request follows the URL. Typing in the search box updates
+  // filters.searchInput only, so it does not start a second request.
+  useEffect(() => {
+    const problem = dateRangeError(applied.from, applied.to);
+
+    if (problem) {
+      recordsRef.current = [];
+      setRecords([]);
+      setRangeError(`${problem} The list has not been updated.`);
+      setPhase("ready");
+      return undefined;
+    }
+
     const id = gate.current.start();
     const keepPrevious = recordsRef.current.length > 0;
     setPhase(keepPrevious ? "refreshing" : "loading");
     setError("");
+    setRangeError("");
 
-    listFinancialRecords(paramsFromFilters(nextFilters))
+    listFinancialRecords(paramsFromFilters(applied))
       .then((data) => {
         if (!gate.current.isCurrent(id)) {
           return;
@@ -93,7 +114,6 @@ function ExtraHoursFinancialRecords() {
         const nextRecords = data.records ?? [];
         recordsRef.current = nextRecords;
         setRecords(nextRecords);
-        setApplied(nextFilters);
         setPhase("ready");
       })
       .catch((requestError) => {
@@ -109,17 +129,13 @@ function ExtraHoursFinancialRecords() {
         );
         setPhase("error");
       });
-  }
-
-  useEffect(() => {
-    load(initialFilterState());
 
     return () => {
       gate.current.invalidate();
     };
-  }, []);
+  }, [applied]);
 
-  function commitFilters(nextFilters) {
+  function publish(nextFilters) {
     filtersRef.current = nextFilters;
     setFilters(nextFilters);
     const problem = dateRangeError(nextFilters.from, nextFilters.to);
@@ -129,21 +145,28 @@ function ExtraHoursFinancialRecords() {
       return;
     }
 
-    load(nextFilters);
+    const next = new URLSearchParams(paramsFromFilters(nextFilters));
+    const current = new URLSearchParams(paramsFromFilters(applied));
+
+    if (next.toString() === current.toString()) {
+      return;
+    }
+
+    setSearchParams(next, { replace: true });
   }
 
   function handleSearch(event) {
     event.preventDefault();
-    commitFilters(submitSearch(filtersRef.current));
+    publish(submitSearch(filtersRef.current));
   }
 
   function handleFilterChange(patch) {
-    commitFilters(applyFilterChange(filtersRef.current, patch));
+    publish(applyFilterChange(filtersRef.current, patch));
   }
 
   function handleClear() {
     setShowMore(false);
-    commitFilters(initialFilterState());
+    publish(initialFilterState());
   }
 
   const counts = records.reduce((acc, record) => {
@@ -372,6 +395,7 @@ function ExtraHoursFinancialRecords() {
                   <th scope="col">Reference</th>
                   <th scope="col">Date</th>
                   <th scope="col">Status</th>
+                  <th scope="col">Details</th>
                 </tr>
               </thead>
               <tbody>
@@ -413,6 +437,15 @@ function ExtraHoursFinancialRecords() {
                       <span className={`wallet-type ${record.status}`}>
                         {STATUS_LABELS[record.status] || record.status}
                       </span>
+                    </td>
+                    <td>
+                      <Link
+                        className="fin-detail-link"
+                        to={financialRecordDetailsPath(record.id, applied)}
+                        aria-label={`View details for request ${record.requestReference}`}
+                      >
+                        View details
+                      </Link>
                     </td>
                   </tr>
                 ))}
