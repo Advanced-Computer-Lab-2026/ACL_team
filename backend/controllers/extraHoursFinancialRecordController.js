@@ -1,5 +1,7 @@
 import {
+  FinancialRecordNotFoundError,
   FinancialRecordQueryError,
+  getExtraHoursFinancialRecord,
   listExtraHoursFinancialRecords,
   listMyExtraHoursFinancialRecords,
 } from "../services/extraHoursFinancialRecordService.js";
@@ -29,6 +31,30 @@ export async function getFinancialRecords(req, res) {
       error: {
         code: "FINANCIAL_RECORDS_FAILED",
         message: "Extra-hours financial records could not be loaded.",
+      },
+    });
+  }
+}
+
+export async function getFinancialRecord(req, res) {
+  try {
+    const record = await getExtraHoursFinancialRecord(req.params.id);
+    return res.status(200).json({ record });
+  } catch (error) {
+    if (error instanceof FinancialRecordNotFoundError) {
+      return res.status(404).json({
+        error: {
+          code: error.code,
+          message: error.message,
+        },
+      });
+    }
+
+    console.error(error);
+    return res.status(500).json({
+      error: {
+        code: "FINANCIAL_RECORD_FAILED",
+        message: "That extra-hours financial record could not be loaded.",
       },
     });
   }

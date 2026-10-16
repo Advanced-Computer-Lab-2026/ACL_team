@@ -121,6 +121,43 @@ export function paramsFromFilters(state) {
   });
 }
 
+function readParam(searchParams, key) {
+  const value = searchParams.get(key);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+// The URL stores the search that was submitted and the filters that were
+// applied. Typed search text that was never submitted is not a parameter.
+export function filtersFromSearchParams(searchParams) {
+  const q = readParam(searchParams, "q");
+  const status = readParam(searchParams, "status") || "all";
+
+  return {
+    searchInput: q,
+    submittedQuery: q,
+    from: readParam(searchParams, "from"),
+    to: readParam(searchParams, "to"),
+    settlementOption: readParam(searchParams, "settlementOption"),
+    status,
+  };
+}
+
+export function appliedQueryString(state) {
+  return new URLSearchParams(paramsFromFilters(state)).toString();
+}
+
+export function financialRecordDetailsPath(recordId, appliedState) {
+  const query = appliedQueryString(appliedState);
+  return query
+    ? `/financial-records/${recordId}?${query}`
+    : `/financial-records/${recordId}`;
+}
+
+export function financialRecordListPath(searchParams) {
+  const query = appliedQueryString(filtersFromSearchParams(searchParams));
+  return query ? `/financial-records?${query}` : "/financial-records";
+}
+
 // Dates, settlement and status use the last submitted search, not text
 // that is still being typed.
 export function applyFilterChange(state, patch) {

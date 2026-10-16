@@ -48,6 +48,28 @@ function buildApp(user) {
   return app;
 }
 
+async function requestRecord(user, id, search = "") {
+  const server = buildApp(user).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+
+  try {
+    const response = await fetch(
+      `http://127.0.0.1:${port}/api/extra-hours/financial-records/${id}${search}`
+    );
+    const body = await response.json();
+    return {
+      status: response.status,
+      cacheControl: response.headers.get("cache-control"),
+      body,
+    };
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+}
+
 async function requestRecords(user, search = "") {
   const server = buildApp(user).listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -1125,6 +1147,168 @@ test("filtering does not modify financial records or wallets", async () => {
 
   assert.equal(response.status, 200);
   assert.equal(response.body.records[0].origin, "payment");
+  assert.deepEqual(
+    storedSnapshot(await ExtraHoursFinancialRecord.find().lean()),
+    beforeRecords
+  );
+  assert.deepEqual(
+    storedSnapshot(await User.find().select("studentId walletBalance").lean()),
+    beforeBalances
+  );
+  assert.deepEqual(
+    storedSnapshot(await WalletTransaction.find().lean()),
+    beforeTransactions
+  );
+});
+
+test("a coordinator can view one demo record, including its installment label", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedSharedDemoRecords();
+  const stored = await ExtraHoursFinancialRecord.findOne({
+    requestReference: "DEMO-REQ-DEFERRED",
+  }).lean();
+
+  const response = await requestRecord(
+    coordinator,
+    stored._id.toString(),
+    "?q=64-12345&status=paid&settlementOption=wallet"
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(response.cacheControl, "no-store");
+  assert.equal(response.body.record.id, stored._id.toString());
+  assert.equal(response.body.record.origin, "demo");
+  assert.equal(response.body.record.installmentLabel, "Next university installment");
+  assert.equal(response.body.record.requestReference, "DEMO-REQ-DEFERRED");
+  assert.equal(response.body.record.amount, 1600);
+  assert.equal(response.body.record.settlementOption, "deferred");
+  assert.equal(response.body.record.reference, "DEMO-CHG-DEFERRED-001");
+  assert.equal(response.body.record.referenceKind, "deferredCharge");
+  assert.equal(response.body.record.deferredChargeReference, "DEMO-CHG-DEFERRED-001");
+  assert.equal(response.body.record.transactionReference, null);
+  assert.equal(response.body.record.status, "deferred");
+  assert.equal(response.body.record.date, "2026-10-01T10:00:00.000Z");
+  assert.equal(response.body.record.student.studentId, "64-12347");
+  assert.equal(response.body.record.student.fullName, "Student 64-12347");
+  assert.equal(Object.hasOwn(response.body.record, "demoKey"), false);
+  assert.equal(JSON.stringify(response.body).includes(stored.demoKey), false);
+  assert.equal(await ExtraHoursFinancialRecord.findById(stored._id).lean().then((row) => row.demoKey), stored.demoKey);
+});
+
+test("an administrator can view one demo record that has no installment label", async () => {
+  const administrator = await createUser({ role: "administrator" });
+  await seedSharedDemoRecords();
+  const stored = await ExtraHoursFinancialRecord.findOne({
+    requestReference: "DEMO-REQ-WALLET-PAID",
+  }).lean();
+
+  const response = await requestRecord(administrator, stored._id.toString());
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.record.origin, "demo");
+  assert.equal(response.body.record.requestReference, "DEMO-REQ-WALLET-PAID");
+  assert.equal(response.body.record.reference, "DEMO-TXN-WALLET-001");
+  assert.equal(response.body.record.referenceKind, "transaction");
+  assert.equal(response.body.record.student.studentId, "64-12345");
+  assert.equal(response.body.record.status, "paid");
+  assert.equal(Object.hasOwn(response.body.record, "installmentLabel"), false);
+  assert.equal(Object.hasOwn(response.body.record, "demoKey"), false);
+  assert.equal(JSON.stringify(response.body).includes(stored.demoKey), false);
+});
+
+test("students and advisors cannot view one financial record", async () => {
+  const recordOwner = await createUser({
+    role: "student",
+    studentType: "advising",
+    studentId: "64-12345",
+  });
+  const stored = await createRecord(recordOwner, {
+    requestReference: "REQ-101",
+    amount: 500,
+    settlementOption: "wallet",
+    transactionReference: "TXN-101",
+    occurredAt: new Date("2026-10-02T10:00:00.000Z"),
+    status: "paid",
+    origin: "payment",
+  });
+  const id = stored._id.toString();
+  const normalStudent = await createUser({ role: "student", studentType: "normal" });
+  const advisor = await createUser({ role: "advisor" });
+
+  const advising = await requestRecord(recordOwner, id);
+  const normal = await requestRecord(normalStudent, id);
+  const staff = await requestRecord(advisor, id);
+
+  assert.equal(advising.status, 403);
+  assert.equal(advising.body.error.code, "FORBIDDEN");
+  assert.equal(normal.status, 403);
+  assert.equal(normal.body.error.code, "FORBIDDEN");
+  assert.equal(staff.status, 403);
+  assert.equal(staff.body.error.code, "FORBIDDEN");
+});
+
+test("an unauthenticated caller cannot view one financial record", async () => {
+  const response = await requestRecord(undefined, new mongoose.Types.ObjectId().toString());
+
+  assert.equal(response.status, 401);
+  assert.equal(response.body.error.code, "UNAUTHENTICATED");
+  assert.equal(response.cacheControl, "no-store");
+});
+
+test("a missing or malformed financial record id returns 404", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  const missing = await requestRecord(coordinator, new mongoose.Types.ObjectId().toString());
+  const malformed = await requestRecord(coordinator, "not-an-id");
+  const shortId = await requestRecord(coordinator, "123");
+
+  assert.equal(missing.status, 404);
+  assert.equal(missing.body.error.code, "FINANCIAL_RECORD_NOT_FOUND");
+  assert.equal(malformed.status, 404);
+  assert.equal(malformed.body.error.code, "FINANCIAL_RECORD_NOT_FOUND");
+  assert.equal(shortId.status, 404);
+  assert.equal(shortId.body.error.code, "FINANCIAL_RECORD_NOT_FOUND");
+});
+
+test("viewing one record does not modify financial records or wallets", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  const student = await createUser({
+    role: "student",
+    studentType: "advising",
+    studentId: "64-12345",
+    walletBalance: 500,
+  });
+  const stored = await createRecord(student, {
+    requestReference: "REQ-READONLY",
+    amount: 800,
+    settlementOption: "wallet",
+    transactionReference: "TXN-READONLY",
+    occurredAt: new Date("2026-10-03T10:00:00.000Z"),
+    status: "paid",
+    origin: "demo",
+  });
+  await ExtraHoursFinancialRecord.updateOne(
+    { _id: stored._id },
+    { demoKey: "demo-req101-readonly" }
+  );
+  await WalletTransaction.create({
+    student: student._id,
+    type: "credit",
+    amount: 500,
+    description: "Opening balance",
+    balanceAfter: 500,
+  });
+
+  const beforeRecords = storedSnapshot(await ExtraHoursFinancialRecord.find().lean());
+  const beforeBalances = storedSnapshot(
+    await User.find().select("studentId walletBalance").lean()
+  );
+  const beforeTransactions = storedSnapshot(await WalletTransaction.find().lean());
+
+  const response = await requestRecord(coordinator, stored._id.toString());
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.record.origin, "demo");
+  assert.equal(Object.hasOwn(response.body.record, "demoKey"), false);
   assert.deepEqual(
     storedSnapshot(await ExtraHoursFinancialRecord.find().lean()),
     beforeRecords

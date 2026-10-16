@@ -53,6 +53,18 @@ function serializeRecord(record) {
   };
 }
 
+// Req 101 adds the installment name when the record has one. demoKey stays
+// in the database and is never copied into either response.
+function serializeRecordDetails(record) {
+  const details = serializeRecord(record);
+
+  if (record.installmentLabel) {
+    details.installmentLabel = record.installmentLabel;
+  }
+
+  return details;
+}
+
 const newestFirst = { occurredAt: -1, _id: -1 };
 const SETTLEMENT_OPTIONS = ["wallet", "gateway", "deferred"];
 const STATUSES = ["paid", "deferred", "failed", "cancelled", "refunded"];
@@ -63,6 +75,14 @@ export class FinancialRecordQueryError extends Error {
     super(message);
     this.name = "FinancialRecordQueryError";
     this.code = "VALIDATION_ERROR";
+  }
+}
+
+export class FinancialRecordNotFoundError extends Error {
+  constructor() {
+    super("That extra-hours financial record was not found.");
+    this.name = "FinancialRecordNotFoundError";
+    this.code = "FINANCIAL_RECORD_NOT_FOUND";
   }
 }
 
@@ -202,6 +222,29 @@ export async function listExtraHoursFinancialRecords(options = {}) {
     .lean();
 
   return records.map(serializeRecord);
+}
+
+const OBJECT_ID = /^[a-fA-F0-9]{24}$/;
+
+// Req 101 reads one record by its id. Search and filter query values are
+// ignored here; they only belong to the list. This does not create, update,
+// or delete the record, and it does not read or write wallet data.
+export async function getExtraHoursFinancialRecord(id) {
+  const recordId = typeof id === "string" ? id.trim() : "";
+
+  if (!OBJECT_ID.test(recordId)) {
+    throw new FinancialRecordNotFoundError();
+  }
+
+  const record = await ExtraHoursFinancialRecord.findById(recordId)
+    .populate("student", "fullName studentId")
+    .lean();
+
+  if (!record) {
+    throw new FinancialRecordNotFoundError();
+  }
+
+  return serializeRecordDetails(record);
 }
 
 // Req 97: only the signed-in student's rows. The caller passes req.user._id.

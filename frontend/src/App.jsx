@@ -15,6 +15,7 @@ import { FeedbackProvider } from "./components/Feedback.jsx";
 import RegisteredCourses from "./pages/RegisteredCourses";
 import Wallet from "./pages/Wallet";
 import ExtraHoursFinancialRecords from "./pages/ExtraHoursFinancialRecords.jsx";
+import ExtraHoursFinancialRecordDetails from "./pages/ExtraHoursFinancialRecordDetails.jsx";
 import MyExtraHoursFinancialHistory from "./pages/MyExtraHoursFinancialHistory.jsx";
 import CourseSlotDetails from "./pages/CourseSlotDetails";
 import EligibleSwapGroups from "./pages/EligibleSwapGroups";
@@ -312,6 +313,11 @@ function App() {
                       <Route
                         path="/financial-records"
                         element={<ExtraHoursFinancialRecords />}
+                      />
+
+                      <Route
+                        path="/financial-records/:recordId"
+                        element={<ExtraHoursFinancialRecordDetails />}
                       />
 
                       <Route

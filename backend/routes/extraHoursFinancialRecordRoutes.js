@@ -1,6 +1,9 @@
 import { Router } from "express";
 
-import { getFinancialRecords } from "../controllers/extraHoursFinancialRecordController.js";
+import {
+  getFinancialRecord,
+  getFinancialRecords,
+} from "../controllers/extraHoursFinancialRecordController.js";
 import requireRole from "../middleware/requireRole.js";
 
 const router = Router();
@@ -15,6 +18,13 @@ router.get(
   "/",
   requireRole("coordinator", "administrator"),
   getFinancialRecords
+);
+
+// Req 101: one record by id. List search and filters are not applied here.
+router.get(
+  "/:id",
+  requireRole("coordinator", "administrator"),
+  getFinancialRecord
 );
 
 export default router;

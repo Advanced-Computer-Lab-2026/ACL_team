@@ -9,6 +9,12 @@ export function listFinancialRecords(params = {}) {
     .then((response) => response.data);
 }
 
+export function getFinancialRecord(id) {
+  return api
+    .get(`/extra-hours/financial-records/${id}`)
+    .then((response) => response.data);
+}
+
 export function listMyFinancialRecords() {
   return api
     .get("/me/extra-hours/financial-records")

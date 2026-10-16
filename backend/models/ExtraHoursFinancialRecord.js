@@ -8,9 +8,9 @@ import mongoose from "mongoose";
 // code (Reqs 90–94 and 102) will insert rows with origin "payment".
 // The demo seed inserts origin "demo" and never changes a wallet balance.
 //
-// Req 98 reads this collection. The same fields are what Req 97 (a student's
-// own history), Req 99 (search), Req 100 (filters), Req 101 (one record),
-// and Req 127 (export) will use. Those actions are not implemented here.
+// Req 98 reads this collection. Req 97 reads one student's rows, Req 99
+// searches the list, Req 100 filters it, and Req 101 reads one record by id.
+// Req 127 (export) is not implemented here.
 const SETTLEMENT_OPTIONS = ["wallet", "gateway", "deferred"];
 const STATUSES = ["paid", "deferred", "failed", "cancelled", "refunded"];
 
