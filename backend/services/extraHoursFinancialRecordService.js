@@ -54,13 +54,114 @@ function serializeRecord(record) {
 }
 
 const newestFirst = { occurredAt: -1, _id: -1 };
+const SETTLEMENT_OPTIONS = ["wallet", "gateway", "deferred"];
+const STATUSES = ["paid", "deferred", "failed", "cancelled", "refunded"];
+const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export class FinancialRecordQueryError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "FinancialRecordQueryError";
+    this.code = "VALIDATION_ERROR";
+  }
+}
+
+// A repeated query parameter arrives as an array. Ignoring the extra value
+// would hide a filter the caller asked for, so it is rejected instead.
+function oneFilterValue(value, name) {
+  if (Array.isArray(value)) {
+    throw new FinancialRecordQueryError(`${name} can only be provided once.`);
+  }
+
+  if (value == null) {
+    return "";
+  }
+
+  if (typeof value !== "string") {
+    throw new FinancialRecordQueryError(`${name} must be text.`);
+  }
+
+  return value.trim();
+}
+
+// UTC calendar day, matching the date shown in the financial records table.
+function parseCalendarDate(value, name) {
+  const text = oneFilterValue(value, name);
+
+  if (!text) {
+    return null;
+  }
+
+  const match = CALENDAR_DATE.exec(text);
+
+  if (!match) {
+    throw new FinancialRecordQueryError(
+      `${name} must be a date in YYYY-MM-DD form.`
+    );
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    throw new FinancialRecordQueryError(`${name} must be a real calendar date.`);
+  }
+
+  return parsed;
+}
+
+function nextUtcDay(date) {
+  return new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1)
+  );
+}
+
+function parseChoice(value, name, allowed, message) {
+  const text = oneFilterValue(value, name);
+
+  if (!text) {
+    return "";
+  }
+
+  if (!allowed.includes(text)) {
+    throw new FinancialRecordQueryError(message);
+  }
+
+  return text;
+}
 
 // Req 98 lists every record. Req 99 narrows that same list when q is present.
-// A missing, empty, or whitespace-only q leaves the list unchanged.
+// Req 100 ANDs optional from, to, settlementOption and status onto that list.
+// A missing, empty, or whitespace-only value leaves that part of the list unchanged.
 // This read includes origin "demo" rows. Later money-changing actions must
-// skip those rows; search does not create, update, or delete anything.
+// skip those rows; search and filters do not create, update, or delete anything.
 export async function listExtraHoursFinancialRecords(options = {}) {
   const q = searchText(options.q);
+  const from = parseCalendarDate(options.from, "from");
+  const to = parseCalendarDate(options.to, "to");
+
+  if (from && to && from.getTime() > to.getTime()) {
+    throw new FinancialRecordQueryError("from must be on or before to.");
+  }
+
+  const settlementOption = parseChoice(
+    options.settlementOption,
+    "settlementOption",
+    SETTLEMENT_OPTIONS,
+    "settlementOption must be wallet, gateway, or deferred."
+  );
+  const status = parseChoice(
+    options.status,
+    "status",
+    STATUSES,
+    "status must be paid, deferred, failed, cancelled, or refunded."
+  );
   const filter = {};
 
   if (q) {
@@ -73,6 +174,26 @@ export async function listExtraHoursFinancialRecords(options = {}) {
       { transactionReference: pattern },
       { deferredChargeReference: pattern },
     ];
+  }
+
+  if (from || to) {
+    filter.occurredAt = {};
+
+    if (from) {
+      filter.occurredAt.$gte = from;
+    }
+
+    if (to) {
+      filter.occurredAt.$lt = nextUtcDay(to);
+    }
+  }
+
+  if (settlementOption) {
+    filter.settlementOption = settlementOption;
+  }
+
+  if (status) {
+    filter.status = status;
   }
 
   const records = await ExtraHoursFinancialRecord.find(filter)

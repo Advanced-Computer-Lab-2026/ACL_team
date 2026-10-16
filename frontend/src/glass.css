@@ -1878,6 +1878,65 @@ body::after {
   color: var(--purple);
 }
 
+.fin-summary {
+  display: grid;
+}
+
+.fin-summary-caption {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.fin-results-pending {
+  opacity: 0.72;
+}
+
+.fin-panel .filter-grid {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.fin-panel .filter-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fin-panel .filter-grid input,
+.fin-panel .filter-grid select {
+  width: 100%;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background-color: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.fin-panel .filter-grid select {
+  padding-right: 40px;
+}
+
+.fin-panel .filter-grid input:focus,
+.fin-panel .filter-grid select:focus {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 4px var(--blue-soft);
+}
+
 /* ------------------------------------------------------------ login: week card replaces the wave */
 
 .login-week {

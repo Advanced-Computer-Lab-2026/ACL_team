@@ -723,6 +723,422 @@ test("searching does not modify financial records or wallets", async () => {
   );
 });
 
+function filterQuery(params) {
+  const search = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(params)) {
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        search.append(key, item);
+      }
+    } else if (value !== undefined) {
+      search.append(key, String(value));
+    }
+  }
+
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+async function seedDatedRecords() {
+  const ahmed = await createUser({
+    role: "student",
+    studentType: "advising",
+    studentId: "64-12345",
+    walletBalance: 900,
+  });
+  ahmed.fullName = "Ahmed Ali";
+  await ahmed.save();
+  const mariam = await createUser({
+    role: "student",
+    studentType: "advising",
+    studentId: "64-12346",
+    walletBalance: 400,
+  });
+
+  await createRecord(ahmed, {
+    requestReference: "EDGE-BEFORE",
+    amount: 100,
+    settlementOption: "wallet",
+    transactionReference: "TXN-BEFORE",
+    occurredAt: new Date("2026-09-30T23:59:59.999Z"),
+    status: "cancelled",
+    origin: "payment",
+  });
+  await createRecord(ahmed, {
+    requestReference: "EDGE-START",
+    amount: 200,
+    settlementOption: "gateway",
+    transactionReference: "TXN-START",
+    occurredAt: new Date("2026-10-01T00:00:00.000Z"),
+    status: "paid",
+    origin: "demo",
+  });
+  await createRecord(mariam, {
+    requestReference: "EDGE-END",
+    amount: 300,
+    settlementOption: "deferred",
+    deferredChargeReference: "CHG-END",
+    occurredAt: new Date("2026-10-01T23:59:59.999Z"),
+    status: "failed",
+    origin: "payment",
+  });
+  await createRecord(ahmed, {
+    requestReference: "EDGE-NEXT",
+    amount: 400,
+    settlementOption: "wallet",
+    transactionReference: "TXN-NEXT",
+    occurredAt: new Date("2026-10-02T00:00:00.000Z"),
+    status: "refunded",
+    origin: "payment",
+  });
+  await createRecord(ahmed, {
+    requestReference: "EDGE-LATER",
+    amount: 500,
+    settlementOption: "deferred",
+    deferredChargeReference: "CHG-LATER",
+    occurredAt: new Date("2026-10-03T15:00:00.000Z"),
+    status: "deferred",
+    origin: "payment",
+  });
+
+  return { ahmed, mariam };
+}
+
+test("from includes the start of that UTC day and excludes the day before", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedDatedRecords();
+
+  const response = await requestRecords(
+    coordinator,
+    filterQuery({ from: "2026-10-01" })
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    response.body.records.map((record) => record.requestReference),
+    ["EDGE-LATER", "EDGE-NEXT", "EDGE-END", "EDGE-START"]
+  );
+});
+
+test("to includes the entire UTC day and excludes the next day", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedDatedRecords();
+
+  const response = await requestRecords(
+    coordinator,
+    filterQuery({ to: "2026-10-01" })
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    response.body.records.map((record) => record.requestReference),
+    ["EDGE-END", "EDGE-START", "EDGE-BEFORE"]
+  );
+});
+
+test("the same from and to date returns that calendar day only", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedDatedRecords();
+
+  const response = await requestRecords(
+    coordinator,
+    filterQuery({ from: "2026-10-01", to: "2026-10-01" })
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    response.body.records.map((record) => record.requestReference),
+    ["EDGE-END", "EDGE-START"]
+  );
+  assert.equal(response.body.records[1].origin, "demo");
+});
+
+test("an open-ended to date keeps every record on or before that day", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedDatedRecords();
+
+  const response = await requestRecords(
+    coordinator,
+    filterQuery({ to: "2026-09-30" })
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    response.body.records.map((record) => record.requestReference),
+    ["EDGE-BEFORE"]
+  );
+});
+
+test("whitespace around a date is ignored and a blank date is omitted", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedDatedRecords();
+
+  const response = await requestRecords(
+    coordinator,
+    filterQuery({ from: " 2026-10-02 ", to: " " })
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    response.body.records.map((record) => record.requestReference),
+    ["EDGE-LATER", "EDGE-NEXT"]
+  );
+});
+
+test("a leap day is accepted and an impossible day is rejected", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedDatedRecords();
+
+  const leap = await requestRecords(
+    coordinator,
+    filterQuery({ from: "2024-02-29", to: "2024-02-29" })
+  );
+  assert.equal(leap.status, 200);
+  assert.deepEqual(leap.body.records, []);
+
+  const impossible = await requestRecords(
+    coordinator,
+    filterQuery({ from: "2026-02-29" })
+  );
+  assert.equal(impossible.status, 400);
+  assert.equal(impossible.body.error.code, "VALIDATION_ERROR");
+  assert.equal(impossible.body.records, undefined);
+});
+
+test("invalid, reversed and repeated dates do not return a record list", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedDatedRecords();
+  const before = storedSnapshot(await ExtraHoursFinancialRecord.find().lean());
+
+  const cases = [
+    filterQuery({ from: "2026-10-1" }),
+    filterQuery({ to: "01-10-2026" }),
+    filterQuery({ from: "2026-10-01T00:00:00.000Z" }),
+    filterQuery({ from: "2026-02-31" }),
+    filterQuery({ from: "2026-10-02", to: "2026-10-01" }),
+    filterQuery({ from: ["2026-10-01", "2026-10-02"] }),
+  ];
+
+  for (const query of cases) {
+    const response = await requestRecords(coordinator, query);
+    assert.equal(response.status, 400);
+    assert.equal(response.body.error.code, "VALIDATION_ERROR");
+    assert.equal(response.body.records, undefined);
+  }
+
+  assert.deepEqual(
+    storedSnapshot(await ExtraHoursFinancialRecord.find().lean()),
+    before
+  );
+});
+
+test("each settlement option returns only its own records", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedDatedRecords();
+
+  for (const [settlementOption, reference] of [
+    ["wallet", "EDGE-NEXT"],
+    ["gateway", "EDGE-START"],
+    ["deferred", "EDGE-LATER"],
+  ]) {
+    const response = await requestRecords(
+      coordinator,
+      filterQuery({ settlementOption, from: "2026-10-01" })
+    );
+    assert.equal(response.status, 200);
+    assert.ok(
+      response.body.records.every(
+        (record) => record.settlementOption === settlementOption
+      )
+    );
+    assert.ok(
+      response.body.records.some((record) => record.requestReference === reference)
+    );
+  }
+});
+
+test("each status returns only its own records", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedDatedRecords();
+
+  for (const status of ["paid", "deferred", "failed", "cancelled", "refunded"]) {
+    const response = await requestRecords(coordinator, filterQuery({ status }));
+    assert.equal(response.status, 200);
+    assert.ok(response.body.records.length > 0);
+    assert.ok(response.body.records.every((record) => record.status === status));
+  }
+});
+
+test("search and filters must all match", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedDatedRecords();
+
+  const match = await requestRecords(
+    coordinator,
+    filterQuery({
+      q: "TXN-START",
+      from: "2026-10-01",
+      to: "2026-10-01",
+      settlementOption: "gateway",
+      status: "paid",
+    })
+  );
+  assert.equal(match.status, 200);
+  assert.deepEqual(
+    match.body.records.map((record) => record.requestReference),
+    ["EDGE-START"]
+  );
+  assert.equal(match.body.records[0].origin, "demo");
+
+  const wrongStatus = await requestRecords(
+    coordinator,
+    filterQuery({
+      q: "TXN-START",
+      from: "2026-10-01",
+      to: "2026-10-01",
+      settlementOption: "gateway",
+      status: "failed",
+    })
+  );
+  assert.equal(wrongStatus.status, 200);
+  assert.deepEqual(wrongStatus.body, { records: [] });
+
+  const byStudent = await requestRecords(
+    coordinator,
+    filterQuery({ q: "64-12345", from: "2026-10-02", status: "refunded" })
+  );
+  assert.deepEqual(
+    byStudent.body.records.map((record) => record.requestReference),
+    ["EDGE-NEXT"]
+  );
+});
+
+test("a filter that matches nothing returns an empty list", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedDatedRecords();
+
+  const response = await requestRecords(
+    coordinator,
+    filterQuery({ from: "2020-01-01", to: "2020-01-01", status: "paid" })
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(response.body, { records: [] });
+});
+
+test("unsupported or repeated filter values are rejected", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+
+  const cases = [
+    [filterQuery({ status: "Paid" }), "status"],
+    [filterQuery({ settlementOption: "card" }), "settlementOption"],
+    [filterQuery({ status: ["paid", "failed"] }), "once"],
+    [filterQuery({ settlementOption: ["wallet", "gateway"] }), "once"],
+  ];
+
+  for (const [query, fragment] of cases) {
+    const response = await requestRecords(coordinator, query);
+    assert.equal(response.status, 400);
+    assert.match(response.body.error.message, new RegExp(fragment, "i"));
+    assert.equal(response.body.records, undefined);
+  }
+});
+
+test("a trimmed settlement option is accepted", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedDatedRecords();
+
+  const response = await requestRecords(
+    coordinator,
+    filterQuery({ settlementOption: " wallet " })
+  );
+
+  assert.equal(response.status, 200);
+  assert.ok(
+    response.body.records.every((record) => record.settlementOption === "wallet")
+  );
+});
+
+test("students and advisors cannot filter financial records", async () => {
+  const student = await createUser({
+    role: "student",
+    studentType: "advising",
+    studentId: "64-12345",
+  });
+  const advisor = await createUser({ role: "advisor" });
+
+  const studentResponse = await requestRecords(student, filterQuery({ status: "paid" }));
+  const advisorResponse = await requestRecords(advisor, filterQuery({ from: "2026-10-01" }));
+
+  assert.equal(studentResponse.status, 403);
+  assert.equal(advisorResponse.status, 403);
+});
+
+test("an administrator can filter the same records", async () => {
+  const administrator = await createUser({ role: "administrator" });
+  await seedDatedRecords();
+
+  const response = await requestRecords(
+    administrator,
+    filterQuery({ status: "deferred" })
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    response.body.records.map((record) => record.requestReference),
+    ["EDGE-LATER"]
+  );
+});
+
+test("filtering does not modify financial records or wallets", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  await seedDatedRecords();
+  await WalletTransaction.create({
+    student: (await User.findOne({ studentId: "64-12345" }))._id,
+    type: "credit",
+    amount: 900,
+    description: "Opening balance",
+    balanceAfter: 900,
+  });
+
+  const beforeRecords = storedSnapshot(
+    await ExtraHoursFinancialRecord.find().lean()
+  );
+  const beforeBalances = storedSnapshot(
+    await User.find().select("studentId walletBalance").lean()
+  );
+  const beforeTransactions = storedSnapshot(
+    await WalletTransaction.find().lean()
+  );
+
+  const response = await requestRecords(
+    coordinator,
+    filterQuery({
+      q: "64-12345",
+      from: "2026-10-01",
+      to: "2026-10-02",
+      settlementOption: "wallet",
+      status: "refunded",
+    })
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.records[0].origin, "payment");
+  assert.deepEqual(
+    storedSnapshot(await ExtraHoursFinancialRecord.find().lean()),
+    beforeRecords
+  );
+  assert.deepEqual(
+    storedSnapshot(await User.find().select("studentId walletBalance").lean()),
+    beforeBalances
+  );
+  assert.deepEqual(
+    storedSnapshot(await WalletTransaction.find().lean()),
+    beforeTransactions
+  );
+});
+
 test("a deferred record cannot be stored with a transaction reference", async () => {
   const student = await createUser({
     role: "student",

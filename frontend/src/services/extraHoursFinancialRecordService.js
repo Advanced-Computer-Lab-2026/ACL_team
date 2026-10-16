@@ -1,14 +1,11 @@
 import api from "./api.js";
+import { buildListParams } from "../utils/financialRecordFilters.js";
 
-export function listFinancialRecords(query = "") {
-  const params = {};
-
-  if (query) {
-    params.q = query;
-  }
+export function listFinancialRecords(params = {}) {
+  const filters = typeof params === "string" ? { q: params } : params;
 
   return api
-    .get("/extra-hours/financial-records", { params })
+    .get("/extra-hours/financial-records", { params: buildListParams(filters) })
     .then((response) => response.data);
 }
 

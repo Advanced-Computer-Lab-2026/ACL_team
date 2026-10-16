@@ -1,13 +1,29 @@
 import {
+  FinancialRecordQueryError,
   listExtraHoursFinancialRecords,
   listMyExtraHoursFinancialRecords,
 } from "../services/extraHoursFinancialRecordService.js";
 
 export async function getFinancialRecords(req, res) {
   try {
-    const records = await listExtraHoursFinancialRecords({ q: req.query.q });
+    const records = await listExtraHoursFinancialRecords({
+      q: req.query.q,
+      from: req.query.from,
+      to: req.query.to,
+      settlementOption: req.query.settlementOption,
+      status: req.query.status,
+    });
     return res.status(200).json({ records });
   } catch (error) {
+    if (error instanceof FinancialRecordQueryError) {
+      return res.status(400).json({
+        error: {
+          code: error.code,
+          message: error.message,
+        },
+      });
+    }
+
     console.error(error);
     return res.status(500).json({
       error: {
