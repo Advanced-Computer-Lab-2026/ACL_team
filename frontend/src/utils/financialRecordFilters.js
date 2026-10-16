@@ -220,6 +220,147 @@ export function hiddenFilterCount(state) {
   return [state.from, state.to, state.settlementOption].filter(Boolean).length;
 }
 
+const EXPORT_SETTLEMENT_LABELS = {
+  wallet: "Wallet",
+  gateway: "Payment gateway",
+  deferred: "Next installment",
+};
+
+const EXPORT_STATUS_LABELS = {
+  paid: "Paid",
+  deferred: "Deferred",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  refunded: "Refunded",
+};
+
+// Export uses the search that was submitted and the filters in the URL.
+export function exportParamsFromFilters(state) {
+  return paramsFromFilters(state);
+}
+
+export function searchTextIsUnsubmitted(state) {
+  return state.searchInput.trim() !== state.submittedQuery;
+}
+
+export function exportIsDisabled({ phase, count, rangeError, exporting }) {
+  return (
+    exporting === true ||
+    phase === "loading" ||
+    phase === "refreshing" ||
+    phase === "error" ||
+    Boolean(rangeError) ||
+    count === 0
+  );
+}
+
+export function describeAppliedFilters(applied) {
+  const parts = [];
+
+  if (applied.submittedQuery) {
+    parts.push(`search “${applied.submittedQuery}”`);
+  }
+
+  if (applied.from) {
+    parts.push(`from ${applied.from}`);
+  }
+
+  if (applied.to) {
+    parts.push(`to ${applied.to}`);
+  }
+
+  if (applied.settlementOption) {
+    parts.push(
+      `settlement ${
+        EXPORT_SETTLEMENT_LABELS[applied.settlementOption] ||
+        applied.settlementOption
+      }`
+    );
+  }
+
+  if (applied.status && applied.status !== "all") {
+    parts.push(
+      `status ${EXPORT_STATUS_LABELS[applied.status] || applied.status}`
+    );
+  }
+
+  return parts;
+}
+
+export function exportCaption({
+  phase,
+  count,
+  applied,
+  rangeError = "",
+  exporting = false,
+  searchPending = false,
+}) {
+  const pendingNote = searchPending
+    ? " Text in the search box is not included until you press Search."
+    : "";
+
+  if (phase === "loading") {
+    return "Export is available after the records finish loading.";
+  }
+
+  if (phase === "refreshing") {
+    return "Export waits until the updated results are shown.";
+  }
+
+  if (phase === "error") {
+    return "Export is unavailable because the records could not be loaded.";
+  }
+
+  if (rangeError) {
+    return "Fix the date range before exporting.";
+  }
+
+  if (exporting) {
+    const records = count === 1 ? "record" : "records";
+    return `Preparing the CSV for the ${count} ${records} shown when export started.${pendingNote}`;
+  }
+
+  if (count === 0) {
+    return filtersAreActive(applied)
+      ? "No records match the current search and filters, so there is nothing to export."
+      : "There are no extra-hours financial records to export.";
+  }
+
+  const records = count === 1 ? "record" : "records";
+  const scope = filtersAreActive(applied)
+    ? `the ${count} ${records} currently shown (${describeAppliedFilters(applied).join(", ")})`
+    : `all ${count} ${records} currently shown`;
+
+  return `Exports ${scope}. Demo rows are marked as sample data.${pendingNote}`;
+}
+
+// A finished export may be saved only when it still belongs to the list
+// request on screen. A new list request discards it even when the filters
+// are the same, because the rows may have changed.
+export function planExportDownload({
+  startedKey,
+  currentKey,
+  aborted,
+  startedGeneration,
+  currentGeneration,
+}) {
+  const filtersChanged = startedKey !== currentKey;
+  const resultsRefreshed =
+    startedGeneration !== undefined &&
+    currentGeneration !== undefined &&
+    startedGeneration !== currentGeneration;
+
+  if (aborted === true || filtersChanged || resultsRefreshed) {
+    const notice = !filtersChanged && resultsRefreshed
+      ? "The export was discarded because the results were refreshed."
+      : "The export was discarded because the filters changed.";
+
+    return { download: false, notice };
+  }
+
+  return { download: true, notice: "" };
+}
+
 export function createRequestGate() {
   let current = 0;
 
@@ -230,6 +371,9 @@ export function createRequestGate() {
     },
     isCurrent(id) {
       return id === current;
+    },
+    generation() {
+      return current;
     },
     invalidate() {
       current += 1;

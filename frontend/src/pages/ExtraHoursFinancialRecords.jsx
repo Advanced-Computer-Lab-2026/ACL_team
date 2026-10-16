@@ -5,23 +5,34 @@ import {
   ChevronDown,
   CircleCheck,
   Clock3,
+  Download,
   Search,
   SlidersHorizontal,
   TriangleAlert,
 } from "lucide-react";
 
-import { listFinancialRecords } from "../services/extraHoursFinancialRecordService.js";
+import { useToast } from "../components/feedbackContext.js";
 import {
+  exportFinancialRecords,
+  listFinancialRecords,
+} from "../services/extraHoursFinancialRecordService.js";
+import {
+  appliedQueryString,
   applyFilterChange,
   createRequestGate,
   dateRangeError,
+  exportCaption,
+  exportIsDisabled,
+  exportParamsFromFilters,
   filtersAreActive,
   filtersFromSearchParams,
   financialRecordDetailsPath,
   hiddenFilterCount,
   initialFilterState,
   paramsFromFilters,
+  planExportDownload,
   resultMessage,
+  searchTextIsUnsubmitted,
   shownCountLabel,
   submitSearch,
   summaryCaption,
@@ -65,26 +76,91 @@ function formatDate(iso) {
   });
 }
 
+function downloadCsvBlob(blob) {
+  const file = blob instanceof Blob
+    ? blob
+    : new Blob([blob], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = "extra-hours-financial-records.csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+async function messageFromExportError(error) {
+  const data = error?.response?.data;
+
+  if (data instanceof Blob) {
+    try {
+      const parsed = JSON.parse(await data.text());
+
+      if (parsed?.error?.message) {
+        return parsed.error.message;
+      }
+    } catch {
+      // The failure body was not JSON.
+    }
+  }
+
+  return (
+    data?.error?.message ||
+    "Extra-hours financial records could not be exported."
+  );
+}
+
 function ExtraHoursFinancialRecords() {
+  const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const appliedKey = searchParams.toString();
   const applied = useMemo(
     () => filtersFromSearchParams(searchParams),
     [appliedKey]
   );
+  const exportKey = appliedQueryString(applied);
   const [filters, setFilters] = useState(applied);
   const [showMore, setShowMore] = useState(() => hiddenFilterCount(applied) > 0);
   const [rangeError, setRangeError] = useState("");
   const [phase, setPhase] = useState("loading");
   const [records, setRecords] = useState([]);
   const [error, setError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
   const filtersRef = useRef(filters);
   const recordsRef = useRef([]);
   const gate = useRef(null);
+  const exportRequest = useRef(null);
+  const exportKeyRef = useRef(exportKey);
+  const pageMounted = useRef(true);
 
   if (!gate.current) {
     gate.current = createRequestGate();
   }
+
+  exportKeyRef.current = exportKey;
+
+  // A filter change makes an in-flight file belong to the previous results.
+  useEffect(() => {
+    setExportError("");
+    const request = exportRequest.current;
+
+    if (!request || request.startedKey === exportKey) {
+      return undefined;
+    }
+
+    request.controller.abort();
+    return undefined;
+  }, [exportKey]);
+
+  useEffect(() => {
+    return () => {
+      pageMounted.current = false;
+      exportRequest.current?.controller.abort();
+    };
+  }, []);
 
   // The list request follows the URL. Typing in the search box updates
   // filters.searchInput only, so it does not start a second request.
@@ -100,6 +176,12 @@ function ExtraHoursFinancialRecords() {
     }
 
     const id = gate.current.start();
+    const inFlightExport = exportRequest.current;
+
+    if (inFlightExport && inFlightExport.startedGeneration !== id) {
+      inFlightExport.controller.abort();
+    }
+
     const keepPrevious = recordsRef.current.length > 0;
     setPhase(keepPrevious ? "refreshing" : "loading");
     setError("");
@@ -169,6 +251,83 @@ function ExtraHoursFinancialRecords() {
     publish(initialFilterState());
   }
 
+  async function handleExport() {
+    const exportedCount = records.length;
+    const startedKey = exportKey;
+    const startedGeneration = gate.current.generation();
+
+    if (
+      exportIsDisabled({
+        phase,
+        count: exportedCount,
+        rangeError,
+        exporting,
+      })
+    ) {
+      return;
+    }
+
+    exportRequest.current?.controller.abort();
+    const controller = new AbortController();
+    const request = { controller, startedKey, startedGeneration };
+    exportRequest.current = request;
+    setExporting(true);
+    setExportError("");
+
+    function currentExportOutcome(aborted = controller.signal.aborted) {
+      return planExportDownload({
+        startedKey,
+        currentKey: exportKeyRef.current,
+        aborted,
+        startedGeneration,
+        currentGeneration: gate.current.generation(),
+      });
+    }
+
+    function reportDiscarded(outcome) {
+      if (outcome.download || !pageMounted.current || !outcome.notice) {
+        return outcome.download;
+      }
+
+      toast.info(outcome.notice);
+      return false;
+    }
+
+    try {
+      const response = await exportFinancialRecords(
+        exportParamsFromFilters(applied),
+        { signal: controller.signal }
+      );
+      const outcome = currentExportOutcome();
+
+      if (!reportDiscarded(outcome)) {
+        return;
+      }
+
+      downloadCsvBlob(response.data);
+      const recordsLabel = exportedCount === 1 ? "record" : "records";
+      toast.success(
+        `Downloaded ${exportedCount} extra-hours financial ${recordsLabel}. Demo rows are marked as sample data.`
+      );
+    } catch (requestError) {
+      const canceled = requestError.code === "ERR_CANCELED" || controller.signal.aborted;
+      const outcome = currentExportOutcome(canceled);
+
+      if (!reportDiscarded(outcome)) {
+        return;
+      }
+
+      const message = await messageFromExportError(requestError);
+      setExportError(message);
+      toast.error(message);
+    } finally {
+      if (exportRequest.current === request) {
+        exportRequest.current = null;
+        setExporting(false);
+      }
+    }
+  }
+
   const counts = records.reduce((acc, record) => {
     acc[record.status] = (acc[record.status] || 0) + 1;
     return acc;
@@ -185,6 +344,24 @@ function ExtraHoursFinancialRecords() {
   const message = resultMessage(phase, records.length, applied);
   const moreCount = hiddenFilterCount(filters);
   const busy = phase === "loading" || phase === "refreshing";
+  const searchPending = searchTextIsUnsubmitted({
+    searchInput: filters.searchInput,
+    submittedQuery: applied.submittedQuery,
+  });
+  const exportDisabled = exportIsDisabled({
+    phase,
+    count: records.length,
+    rangeError,
+    exporting,
+  });
+  const caption = exportCaption({
+    phase,
+    count: records.length,
+    applied,
+    rangeError,
+    exporting,
+    searchPending,
+  });
 
   return (
     <div className="fin-page">
@@ -196,6 +373,31 @@ function ExtraHoursFinancialRecords() {
             Payments and deferred charges for extra hours. Rows marked Demo
             are sample records and are not real payments.
           </p>
+        </div>
+        <div className="fin-export">
+          <button
+            type="button"
+            className="fin-export-button"
+            onClick={handleExport}
+            disabled={exportDisabled}
+            aria-busy={exporting}
+            aria-describedby="financial-record-export-caption"
+          >
+            <Download size={16} aria-hidden="true" />
+            {exporting ? "Exporting..." : "Export CSV"}
+          </button>
+          <p
+            id="financial-record-export-caption"
+            className="fin-export-caption"
+            role="status"
+          >
+            {caption}
+          </p>
+          {exportError && (
+            <p className="wallet-message wallet-error" role="alert">
+              {exportError}
+            </p>
+          )}
         </div>
       </div>
 

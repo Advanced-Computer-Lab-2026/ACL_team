@@ -10,7 +10,8 @@ import mongoose from "mongoose";
 //
 // Req 98 reads this collection. Req 97 reads one student's rows, Req 99
 // searches the list, Req 100 filters it, and Req 101 reads one record by id.
-// Req 127 (export) is not implemented here.
+// Req 127 exports that same filtered list as CSV. Export does not write
+// records, wallets, or payments.
 const SETTLEMENT_OPTIONS = ["wallet", "gateway", "deferred"];
 const STATUSES = ["paid", "deferred", "failed", "cancelled", "refunded"];
 

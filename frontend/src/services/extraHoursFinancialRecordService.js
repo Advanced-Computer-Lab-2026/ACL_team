@@ -9,6 +9,16 @@ export function listFinancialRecords(params = {}) {
     .then((response) => response.data);
 }
 
+export function exportFinancialRecords(params = {}, config = {}) {
+  const filters = typeof params === "string" ? { q: params } : params;
+
+  return api.get("/extra-hours/financial-records/export", {
+    ...config,
+    params: buildListParams(filters),
+    responseType: "blob",
+  });
+}
+
 export function getFinancialRecord(id) {
   return api
     .get(`/extra-hours/financial-records/${id}`)

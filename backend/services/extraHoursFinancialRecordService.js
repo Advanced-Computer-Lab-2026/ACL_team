@@ -247,6 +247,134 @@ export async function getExtraHoursFinancialRecord(id) {
   return serializeRecordDetails(record);
 }
 
+const CSV_HEADERS = [
+  "Student name",
+  "Student ID",
+  "Request",
+  "Amount (EGP)",
+  "Settlement option",
+  "Reference",
+  "Reference kind",
+  "Date (UTC ISO 8601)",
+  "Status",
+  "Sample data",
+];
+
+const SETTLEMENT_LABELS = {
+  wallet: "Wallet",
+  gateway: "Payment gateway",
+  deferred: "Next installment",
+};
+
+const STATUS_LABELS = {
+  paid: "Paid",
+  deferred: "Deferred",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  refunded: "Refunded",
+};
+
+const REFERENCE_LABELS = {
+  transaction: "Transaction",
+  deferredCharge: "Deferred charge",
+};
+
+const DEMO_SAMPLE_LABEL = "Demo — sample data, not a real payment";
+const RECORDED_SAMPLE_LABEL = "Not sample data";
+const ISO_UTC_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+const PLAIN_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/;
+// Spreadsheet apps treat a leading =, +, -, or @ as a formula. Whitespace or
+// control characters before those symbols do not make the cell safe.
+const FORMULA_START = /^[\s\u0000-\u001F]*[=+\-@]/;
+
+export function neutralizeSpreadsheetFormula(value) {
+  const text = value == null ? "" : String(value);
+
+  if (FORMULA_START.test(text)) {
+    return `'${text}`;
+  }
+
+  return text;
+}
+
+function escapeCsvField(value) {
+  const text = value == null ? "" : String(value);
+
+  if (/[",\r\n]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+
+  return text;
+}
+
+function csvText(value) {
+  return escapeCsvField(neutralizeSpreadsheetFormula(value ?? ""));
+}
+
+// Amounts are written as plain decimals. A real number such as 800 or -15
+// stays numeric; only non-numeric leftovers are treated as text.
+function csvAmount(amount) {
+  const number = Number(amount);
+
+  if (!Number.isFinite(number)) {
+    return "";
+  }
+
+  const text = Object.is(number, -0) ? "0" : number.toString();
+
+  if (PLAIN_NUMBER.test(text)) {
+    return text;
+  }
+
+  return csvText(text);
+}
+
+function csvDate(iso) {
+  if (typeof iso === "string" && ISO_UTC_DATE.test(iso)) {
+    return iso;
+  }
+
+  return csvText(iso ?? "");
+}
+
+function csvLabel(value, labels) {
+  return csvText(labels[value] || value || "");
+}
+
+function financialRecordCsvRow(record) {
+  const student = record.student ?? {};
+
+  return [
+    csvText(student.fullName ?? ""),
+    csvText(student.studentId ?? ""),
+    csvText(record.requestReference ?? ""),
+    csvAmount(record.amount),
+    csvLabel(record.settlementOption, SETTLEMENT_LABELS),
+    csvText(record.reference ?? ""),
+    csvLabel(record.referenceKind, REFERENCE_LABELS),
+    csvDate(record.date),
+    csvLabel(record.status, STATUS_LABELS),
+    csvText(record.origin === "demo" ? DEMO_SAMPLE_LABEL : RECORDED_SAMPLE_LABEL),
+  ];
+}
+
+// Req 127. Rows come from the list query, so search, filters, and order match
+// the table. demoKey and database ids are not columns.
+export function buildFinancialRecordsCsv(records) {
+  const lines = [CSV_HEADERS.map(escapeCsvField).join(",")];
+
+  for (const record of records) {
+    lines.push(financialRecordCsvRow(record).join(","));
+  }
+
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
+}
+
+export async function exportExtraHoursFinancialRecordsCsv(options = {}) {
+  const records = await listExtraHoursFinancialRecords(options);
+  return buildFinancialRecordsCsv(records);
+}
+
 // Req 97: only the signed-in student's rows. The caller passes req.user._id.
 // A student id from the request URL or query string is never used here.
 export async function listMyExtraHoursFinancialRecords(studentId) {

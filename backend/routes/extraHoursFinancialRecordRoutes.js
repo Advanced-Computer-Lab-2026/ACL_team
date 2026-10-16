@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import {
+  exportFinancialRecords,
   getFinancialRecord,
   getFinancialRecords,
 } from "../controllers/extraHoursFinancialRecordController.js";
@@ -18,6 +19,13 @@ router.get(
   "/",
   requireRole("coordinator", "administrator"),
   getFinancialRecords
+);
+
+// Req 127. Registered before /:id so "export" is not read as a record id.
+router.get(
+  "/export",
+  requireRole("coordinator", "administrator"),
+  exportFinancialRecords
 );
 
 // Req 101: one record by id. List search and filters are not applied here.

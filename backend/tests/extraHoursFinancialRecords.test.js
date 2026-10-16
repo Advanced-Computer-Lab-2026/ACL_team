@@ -13,6 +13,10 @@ import {
   DEMO_FINANCIAL_RECORDS,
   seedDemoFinancialRecords,
 } from "../seedFinancialRecords.js";
+import {
+  buildFinancialRecordsCsv,
+  neutralizeSpreadsheetFormula,
+} from "../services/extraHoursFinancialRecordService.js";
 
 let memoryServer;
 let sequence = 0;
@@ -62,6 +66,108 @@ async function requestRecord(user, id, search = "") {
       status: response.status,
       cacheControl: response.headers.get("cache-control"),
       body,
+    };
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+}
+
+const CSV_HEADERS = [
+  "Student name",
+  "Student ID",
+  "Request",
+  "Amount (EGP)",
+  "Settlement option",
+  "Reference",
+  "Reference kind",
+  "Date (UTC ISO 8601)",
+  "Status",
+  "Sample data",
+];
+
+function parseCsv(text) {
+  const source = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const rows = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+
+    if (inQuotes) {
+      if (char === '"') {
+        if (source[index + 1] === '"') {
+          field += '"';
+          index += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += char;
+      }
+      continue;
+    }
+
+    if (char === '"') {
+      inQuotes = true;
+    } else if (char === ",") {
+      row.push(field);
+      field = "";
+    } else if (char === "\n") {
+      row.push(field);
+
+      if (row.length > 1 || row[0] !== "") {
+        rows.push(row);
+      }
+
+      row = [];
+      field = "";
+    } else if (char !== "\r") {
+      field += char;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  return rows;
+}
+
+function csvColumn(row, name) {
+  return row[CSV_HEADERS.indexOf(name)];
+}
+
+async function requestExport(user, search = "") {
+  const server = buildApp(user).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+
+  try {
+    const response = await fetch(
+      `http://127.0.0.1:${port}/api/extra-hours/financial-records/export${search}`
+    );
+    const bytes = Buffer.from(await response.arrayBuffer());
+    const text = bytes.toString("utf8");
+    const contentType = response.headers.get("content-type") || "";
+    let body = text;
+
+    if (contentType.includes("application/json")) {
+      body = JSON.parse(text);
+    }
+
+    return {
+      status: response.status,
+      cacheControl: response.headers.get("cache-control"),
+      contentType,
+      disposition: response.headers.get("content-disposition"),
+      body,
+      text,
+      bytes,
     };
   } finally {
     await new Promise((resolve, reject) => {
@@ -1309,6 +1415,287 @@ test("viewing one record does not modify financial records or wallets", async ()
   assert.equal(response.status, 200);
   assert.equal(response.body.record.origin, "demo");
   assert.equal(Object.hasOwn(response.body.record, "demoKey"), false);
+  assert.deepEqual(
+    storedSnapshot(await ExtraHoursFinancialRecord.find().lean()),
+    beforeRecords
+  );
+  assert.deepEqual(
+    storedSnapshot(await User.find().select("studentId walletBalance").lean()),
+    beforeBalances
+  );
+  assert.deepEqual(
+    storedSnapshot(await WalletTransaction.find().lean()),
+    beforeTransactions
+  );
+});
+
+const DEMO_SAMPLE_LABEL = "Demo — sample data, not a real payment";
+
+test("an unauthenticated caller cannot export financial records", async () => {
+  const response = await requestExport(undefined);
+
+  assert.equal(response.status, 401);
+  assert.equal(response.body.error.code, "UNAUTHENTICATED");
+  assert.equal(response.cacheControl, "no-store");
+});
+
+test("students and advisors cannot export financial records", async () => {
+  const normal = await createUser({ role: "student", studentType: "normal" });
+  const advising = await createUser({
+    role: "student",
+    studentType: "advising",
+  });
+  const advisor = await createUser({ role: "advisor" });
+
+  for (const user of [normal, advising, advisor]) {
+    const response = await requestExport(user);
+    assert.equal(response.status, 403);
+    assert.equal(response.body.error.code, "FORBIDDEN");
+  }
+});
+
+test("a coordinator receives a header-only CSV when no records exist", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  const response = await requestExport(coordinator);
+
+  assert.equal(response.status, 200);
+  assert.match(response.contentType, /^text\/csv/);
+  assert.match(
+    response.disposition,
+    /attachment;\s*filename="extra-hours-financial-records\.csv"/
+  );
+  assert.equal(response.cacheControl, "no-store");
+  assert.deepEqual([...response.bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
+  assert.equal(response.text.charCodeAt(0), 0xfeff);
+
+  const rows = parseCsv(response.text);
+  assert.deepEqual(rows, [CSV_HEADERS]);
+});
+
+test("an administrator can export the same filtered rows in list order", async () => {
+  await seedSharedDemoRecords();
+  const administrator = await createUser({ role: "administrator" });
+  const queries = [
+    "",
+    "?q=64-12345",
+    "?from=2026-10-01&to=2026-10-08",
+    "?settlementOption=deferred&status=deferred",
+    "?q=DEMO&from=2026-09-01&to=2026-10-12&settlementOption=wallet&status=paid",
+    "?q=missing-record",
+  ];
+
+  for (const search of queries) {
+    const list = await requestRecords(administrator, search);
+    const exported = await requestExport(administrator, search);
+    const rows = parseCsv(exported.text);
+
+    assert.equal(list.status, 200);
+    assert.equal(exported.status, 200);
+    assert.deepEqual(rows[0], CSV_HEADERS);
+    assert.equal(rows.length, list.body.records.length + 1);
+
+    list.body.records.forEach((record, index) => {
+      const row = rows[index + 1];
+      assert.equal(csvColumn(row, "Request"), record.requestReference);
+      assert.equal(csvColumn(row, "Student ID"), record.student.studentId);
+      assert.equal(csvColumn(row, "Date (UTC ISO 8601)"), record.date);
+      assert.equal(exported.text.includes(record.id), false);
+      assert.equal(
+        csvColumn(row, "Sample data"),
+        record.origin === "demo" ? DEMO_SAMPLE_LABEL : "Not sample data"
+      );
+    });
+  }
+
+  const full = parseCsv((await requestExport(administrator)).text);
+  const paidWallet = full.find((row) => csvColumn(row, "Request") === "DEMO-REQ-WALLET-PAID");
+  const deferred = full.find((row) => csvColumn(row, "Request") === "DEMO-REQ-DEFERRED");
+
+  assert.equal(csvColumn(paidWallet, "Amount (EGP)"), "800");
+  assert.equal(csvColumn(paidWallet, "Settlement option"), "Wallet");
+  assert.equal(csvColumn(paidWallet, "Reference kind"), "Transaction");
+  assert.equal(csvColumn(paidWallet, "Status"), "Paid");
+  assert.equal(csvColumn(paidWallet, "Date (UTC ISO 8601)"), "2026-09-05T10:00:00.000Z");
+  assert.equal(csvColumn(deferred, "Settlement option"), "Next installment");
+  assert.equal(csvColumn(deferred, "Reference kind"), "Deferred charge");
+  assert.equal(full[1][2], "DEMO-REQ-REFUNDED");
+  assert.equal((await requestExport(administrator)).text.includes("demo-req98"), false);
+  assert.equal(
+    (await requestExport(administrator)).text.includes("Next university installment"),
+    false
+  );
+});
+
+test("an empty filter match is a header-only CSV", async () => {
+  await seedSharedDemoRecords();
+  const coordinator = await createUser({ role: "coordinator" });
+  const response = await requestExport(coordinator, "?q=missing-record");
+  const rows = parseCsv(response.text);
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(rows, [CSV_HEADERS]);
+});
+
+test("invalid export filters return 400 and no file", async () => {
+  const coordinator = await createUser({ role: "coordinator" });
+  const reversed = await requestExport(
+    coordinator,
+    "?from=2026-10-02&to=2026-10-01"
+  );
+  const repeated = await requestExport(coordinator, "?status=paid&status=deferred");
+  const unknown = await requestExport(coordinator, "?settlementOption=cash");
+
+  assert.equal(reversed.status, 400);
+  assert.equal(reversed.body.error.code, "VALIDATION_ERROR");
+  assert.equal(repeated.status, 400);
+  assert.equal(unknown.status, 400);
+  assert.equal(String(reversed.contentType).includes("text/csv"), false);
+});
+
+test("exported text escapes commas and quotes and neutralizes formulas", async () => {
+  const formulaStudent = await createUser({
+    role: "student",
+    studentType: "advising",
+    studentId: "+99-00001",
+    walletBalance: 900,
+  });
+  formulaStudent.fullName = '=HYPERLINK("http://evil.test")';
+  await formulaStudent.save();
+  await createRecord(formulaStudent, {
+    requestReference: "-cmd|calc",
+    amount: 800,
+    settlementOption: "wallet",
+    transactionReference: "@SUM(A1)",
+    occurredAt: new Date("2026-11-01T00:00:00.000Z"),
+    status: "paid",
+    origin: "payment",
+  });
+
+  const quotedStudent = await createUser({
+    role: "student",
+    studentType: "advising",
+    studentId: "99-00002",
+    walletBalance: 400,
+  });
+  quotedStudent.fullName = 'Ada, "Love\nlace"';
+  await quotedStudent.save();
+  await createRecord(quotedStudent, {
+    requestReference: "=1+2,3",
+    amount: 1234.5,
+    settlementOption: "gateway",
+    transactionReference: "SAFE-TXN",
+    occurredAt: new Date("2026-11-02T00:00:00.000Z"),
+    status: "failed",
+    origin: "payment",
+  });
+
+  const coordinator = await createUser({ role: "coordinator" });
+  const response = await requestExport(coordinator);
+  const rows = parseCsv(response.text);
+  const quoted = rows[1];
+  const formula = rows[2];
+
+  assert.equal(csvColumn(quoted, "Student name"), 'Ada, "Love\nlace"');
+  assert.equal(csvColumn(quoted, "Request"), "'=1+2,3");
+  assert.equal(csvColumn(quoted, "Amount (EGP)"), "1234.5");
+  assert.equal(csvColumn(quoted, "Date (UTC ISO 8601)"), "2026-11-02T00:00:00.000Z");
+  assert.equal(csvColumn(quoted, "Sample data"), "Not sample data");
+  assert.equal(csvColumn(formula, "Student name"), `'=HYPERLINK("http://evil.test")`);
+  assert.equal(csvColumn(formula, "Student ID"), "'+99-00001");
+  assert.equal(csvColumn(formula, "Request"), "'-cmd|calc");
+  assert.equal(csvColumn(formula, "Reference"), "'@SUM(A1)");
+  assert.equal(csvColumn(formula, "Amount (EGP)"), "800");
+  assert.equal(csvColumn(formula, "Date (UTC ISO 8601)"), "2026-11-01T00:00:00.000Z");
+  assert.equal(response.text.includes("demoKey"), false);
+});
+
+test("spreadsheet formula text is neutralized without changing amounts or dates", () => {
+  assert.equal(neutralizeSpreadsheetFormula("\u0001=1"), "'\u0001=1");
+  assert.equal(neutralizeSpreadsheetFormula("  +SUM(A1)"), "'  +SUM(A1)");
+  assert.equal(
+    neutralizeSpreadsheetFormula("2026-09-05T10:00:00.000Z"),
+    "2026-09-05T10:00:00.000Z"
+  );
+
+  const csv = buildFinancialRecordsCsv([
+    {
+      id: "507f1f77bcf86cd799439011",
+      demoKey: "demo-secret",
+      installmentLabel: "Next university installment",
+      student: { fullName: "\t=cmd", studentId: " @hidden" },
+      requestReference: "\r+SUM(A1)",
+      amount: 800,
+      settlementOption: "wallet",
+      reference: " -1+1",
+      referenceKind: "transaction",
+      date: "2026-09-05T10:00:00.000Z",
+      status: "paid",
+      origin: "payment",
+    },
+    {
+      student: { fullName: "Plain", studentId: "64-1" },
+      requestReference: "REQ",
+      amount: -15,
+      settlementOption: "deferred",
+      reference: "CHG",
+      referenceKind: "deferredCharge",
+      date: "2026-10-01T10:00:00.000Z",
+      status: "deferred",
+      origin: "demo",
+    },
+  ]);
+  const rows = parseCsv(csv);
+
+  assert.equal(csv.charCodeAt(0), 0xfeff);
+  assert.equal(csv.includes("507f1f77bcf86cd799439011"), false);
+  assert.equal(csv.includes("demo-secret"), false);
+  assert.equal(csv.includes("Next university installment"), false);
+  assert.equal(rows[1][0], "'\t=cmd");
+  assert.equal(rows[1][1], "' @hidden");
+  assert.equal(rows[1][2], "'\r+SUM(A1)");
+  assert.equal(rows[1][3], "800");
+  assert.equal(rows[1][5], "' -1+1");
+  assert.equal(rows[1][7], "2026-09-05T10:00:00.000Z");
+  assert.equal(rows[1][9], "Not sample data");
+  assert.equal(rows[2][3], "-15");
+  assert.equal(rows[2][4], "Next installment");
+  assert.equal(rows[2][9], DEMO_SAMPLE_LABEL);
+});
+
+test("exporting does not modify financial records or wallets", async () => {
+  const student = await createUser({
+    role: "student",
+    studentType: "advising",
+    studentId: "64-12345",
+    walletBalance: 1600,
+  });
+  const coordinator = await createUser({ role: "coordinator" });
+  await createRecord(student, {
+    requestReference: "REQ-EXPORT-READONLY",
+    amount: 800,
+    settlementOption: "wallet",
+    transactionReference: "TXN-EXPORT-READONLY",
+    occurredAt: new Date("2026-10-03T10:00:00.000Z"),
+    status: "paid",
+    origin: "demo",
+  });
+  await WalletTransaction.create({
+    student: student._id,
+    type: "credit",
+    amount: 500,
+    description: "Opening balance",
+    balanceAfter: 500,
+  });
+
+  const beforeRecords = storedSnapshot(await ExtraHoursFinancialRecord.find().lean());
+  const beforeBalances = storedSnapshot(
+    await User.find().select("studentId walletBalance").lean()
+  );
+  const beforeTransactions = storedSnapshot(await WalletTransaction.find().lean());
+  const response = await requestExport(coordinator, "?status=paid");
+
+  assert.equal(response.status, 200);
+  assert.equal(parseCsv(response.text).length, 2);
   assert.deepEqual(
     storedSnapshot(await ExtraHoursFinancialRecord.find().lean()),
     beforeRecords
