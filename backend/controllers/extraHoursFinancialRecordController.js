@@ -1,4 +1,5 @@
 import {
+  exportExtraHoursFinancialRecordsCsv,
   FinancialRecordNotFoundError,
   FinancialRecordQueryError,
   getExtraHoursFinancialRecord,
@@ -31,6 +32,44 @@ export async function getFinancialRecords(req, res) {
       error: {
         code: "FINANCIAL_RECORDS_FAILED",
         message: "Extra-hours financial records could not be loaded.",
+      },
+    });
+  }
+}
+
+const EXPORT_FILENAME = "extra-hours-financial-records.csv";
+
+export async function exportFinancialRecords(req, res) {
+  try {
+    const csv = await exportExtraHoursFinancialRecordsCsv({
+      q: req.query.q,
+      from: req.query.from,
+      to: req.query.to,
+      settlementOption: req.query.settlementOption,
+      status: req.query.status,
+    });
+
+    res.set("Content-Type", "text/csv; charset=utf-8");
+    res.set(
+      "Content-Disposition",
+      `attachment; filename="${EXPORT_FILENAME}"`
+    );
+    return res.status(200).send(Buffer.from(csv, "utf8"));
+  } catch (error) {
+    if (error instanceof FinancialRecordQueryError) {
+      return res.status(400).json({
+        error: {
+          code: error.code,
+          message: error.message,
+        },
+      });
+    }
+
+    console.error(error);
+    return res.status(500).json({
+      error: {
+        code: "FINANCIAL_RECORDS_EXPORT_FAILED",
+        message: "Extra-hours financial records could not be exported.",
       },
     });
   }
