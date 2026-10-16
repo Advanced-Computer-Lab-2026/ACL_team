@@ -10,7 +10,7 @@ router.use((req, res, next) => {
   next();
 });
 
-// Req 98 and Req 99: coordinators and administrators list and search records.
+// Req 98, 99 and 100: coordinators and administrators list, search and filter records.
 router.get(
   "/",
   requireRole("coordinator", "administrator"),

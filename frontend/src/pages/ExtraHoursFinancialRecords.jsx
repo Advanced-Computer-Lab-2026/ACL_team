@@ -1,7 +1,28 @@
 import { useEffect, useRef, useState } from "react";
-import { Banknote, CircleCheck, Clock3, Search, TriangleAlert } from "lucide-react";
+import {
+  Banknote,
+  ChevronDown,
+  CircleCheck,
+  Clock3,
+  Search,
+  SlidersHorizontal,
+  TriangleAlert,
+} from "lucide-react";
 
 import { listFinancialRecords } from "../services/extraHoursFinancialRecordService.js";
+import {
+  applyFilterChange,
+  createRequestGate,
+  dateRangeError,
+  filtersAreActive,
+  hiddenFilterCount,
+  initialFilterState,
+  paramsFromFilters,
+  resultMessage,
+  shownCountLabel,
+  submitSearch,
+  summaryCaption,
+} from "../utils/financialRecordFilters.js";
 
 const SETTLEMENT_LABELS = {
   wallet: "Wallet",
@@ -42,62 +63,87 @@ function formatDate(iso) {
 }
 
 function ExtraHoursFinancialRecords() {
-  const [status, setStatus] = useState("loading");
+  const [filters, setFilters] = useState(initialFilterState);
+  const [applied, setApplied] = useState(initialFilterState);
+  const [showMore, setShowMore] = useState(false);
+  const [rangeError, setRangeError] = useState("");
+  const [phase, setPhase] = useState("loading");
   const [records, setRecords] = useState([]);
   const [error, setError] = useState("");
-  const [searchInput, setSearchInput] = useState("");
-  const [activeQuery, setActiveQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const requestId = useRef(0);
+  const filtersRef = useRef(filters);
+  const recordsRef = useRef([]);
+  const gate = useRef(null);
 
-  function loadRecords(query) {
-    const id = requestId.current + 1;
-    requestId.current = id;
-    setStatus("loading");
+  if (!gate.current) {
+    gate.current = createRequestGate();
+  }
+
+  function load(nextFilters) {
+    const id = gate.current.start();
+    const keepPrevious = recordsRef.current.length > 0;
+    setPhase(keepPrevious ? "refreshing" : "loading");
     setError("");
 
-    listFinancialRecords(query)
+    listFinancialRecords(paramsFromFilters(nextFilters))
       .then((data) => {
-        if (requestId.current !== id) {
+        if (!gate.current.isCurrent(id)) {
           return;
         }
 
-        setRecords(data.records);
-        setStatus("ready");
+        const nextRecords = data.records ?? [];
+        recordsRef.current = nextRecords;
+        setRecords(nextRecords);
+        setApplied(nextFilters);
+        setPhase("ready");
       })
       .catch((requestError) => {
-        if (requestId.current !== id) {
+        if (!gate.current.isCurrent(id)) {
           return;
         }
 
+        recordsRef.current = [];
+        setRecords([]);
         setError(
           requestError.response?.data?.error?.message ||
             "Extra-hours financial records could not be loaded."
         );
-        setStatus("error");
+        setPhase("error");
       });
   }
 
   useEffect(() => {
-    loadRecords("");
+    load(initialFilterState());
 
     return () => {
-      requestId.current += 1;
+      gate.current.invalidate();
     };
   }, []);
 
+  function commitFilters(nextFilters) {
+    filtersRef.current = nextFilters;
+    setFilters(nextFilters);
+    const problem = dateRangeError(nextFilters.from, nextFilters.to);
+    setRangeError(problem ? `${problem} The list has not been updated.` : "");
+
+    if (problem) {
+      return;
+    }
+
+    load(nextFilters);
+  }
+
   function handleSearch(event) {
     event.preventDefault();
-    const nextQuery = searchInput.trim();
-    setSearchInput(nextQuery);
-    setActiveQuery(nextQuery);
-    loadRecords(nextQuery);
+    commitFilters(submitSearch(filtersRef.current));
+  }
+
+  function handleFilterChange(patch) {
+    commitFilters(applyFilterChange(filtersRef.current, patch));
   }
 
   function handleClear() {
-    setSearchInput("");
-    setActiveQuery("");
-    loadRecords("");
+    setShowMore(false);
+    commitFilters(initialFilterState());
   }
 
   const counts = records.reduce((acc, record) => {
@@ -110,11 +156,12 @@ function ExtraHoursFinancialRecords() {
   const deferredTotal = records
     .filter((record) => record.status === "deferred")
     .reduce((sum, record) => sum + Number(record.amount || 0), 0);
-  const problems = (counts.failed || 0) + (counts.cancelled || 0) + (counts.refunded || 0);
-  const visible =
-    statusFilter === "all"
-      ? records
-      : records.filter((record) => record.status === statusFilter);
+  const problems =
+    (counts.failed || 0) + (counts.cancelled || 0) + (counts.refunded || 0);
+  const showRecords = phase === "ready" || phase === "refreshing";
+  const message = resultMessage(phase, records.length, applied);
+  const moreCount = hiddenFilterCount(filters);
+  const busy = phase === "loading" || phase === "refreshing";
 
   return (
     <div className="fin-page">
@@ -129,8 +176,9 @@ function ExtraHoursFinancialRecords() {
         </div>
       </div>
 
-      {status === "ready" && records.length > 0 && (
-        <div className="fin-summary">
+      {showRecords && records.length > 0 && (
+        <div className={`fin-summary${phase === "refreshing" ? " fin-results-pending" : ""}`}>
+          <p className="fin-summary-caption">{summaryCaption(phase, applied)}</p>
           <div className="fin-tile">
             <span className="fin-tile-icon tone-green"><Banknote size={20} /></span>
             <div>
@@ -161,78 +209,159 @@ function ExtraHoursFinancialRecords() {
           <div className="fin-tile">
             <span className="fin-tile-icon tone-blue"><CircleCheck size={20} /></span>
             <div>
-              <small>All records</small>
+              <small>{shownCountLabel(phase, applied)}</small>
               <strong>{records.length}</strong>
-              <em>in this list</em>
+              <em>
+                {phase === "refreshing"
+                  ? "still on screen"
+                  : filtersAreActive(applied)
+                    ? "match these filters"
+                    : "in this list"}
+              </em>
             </div>
           </div>
         </div>
       )}
 
-      <section className="wallet-panel fin-panel">
+      <section className="wallet-panel fin-panel" aria-busy={busy}>
         <form className="search-row" onSubmit={handleSearch}>
           <div className="search-field">
             <Search size={18} />
+            <label className="sr-only" htmlFor="financial-record-search">
+              Search financial records
+            </label>
             <input
+              id="financial-record-search"
               type="search"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
+              value={filters.searchInput}
+              onChange={(event) => {
+                const next = applyFilterChange(filtersRef.current, {
+                  searchInput: event.target.value,
+                });
+                filtersRef.current = next;
+                setFilters(next);
+              }}
               placeholder="Student ID, request ID, or reference"
-              aria-label="Search financial records"
             />
           </div>
           <button type="submit">Search</button>
           <button
             type="button"
             className="secondary-button"
+            aria-expanded={showMore}
+            aria-controls="financial-record-filters"
+            onClick={() => setShowMore((open) => !open)}
+          >
+            <SlidersHorizontal size={16} />
+            {showMore
+              ? "Fewer filters"
+              : moreCount
+                ? `More filters (${moreCount})`
+                : "More filters"}
+            <ChevronDown size={16} className={showMore ? "flip" : ""} />
+          </button>
+          <button
+            type="button"
+            className="secondary-button"
             onClick={handleClear}
           >
-            Clear
+            Clear all
           </button>
         </form>
 
-        {status === "ready" && records.length > 0 && (
-          <div className="fin-chips" role="group" aria-label="Filter by status">
-            {["all", ...Object.keys(STATUS_LABELS)].map((key) => (
-              <button
-                key={key}
-                type="button"
-                className={statusFilter === key ? "active" : ""}
-                onClick={() => setStatusFilter(key)}
+        {showMore && (
+          <div id="financial-record-filters" className="filter-grid">
+            <label htmlFor="financial-record-from">
+              From
+              <input
+                id="financial-record-from"
+                type="date"
+                value={filters.from}
+                onChange={(event) => handleFilterChange({ from: event.target.value })}
+              />
+            </label>
+            <label htmlFor="financial-record-to">
+              To
+              <input
+                id="financial-record-to"
+                type="date"
+                value={filters.to}
+                onChange={(event) => handleFilterChange({ to: event.target.value })}
+              />
+            </label>
+            <label htmlFor="financial-record-settlement">
+              Settlement option
+              <select
+                id="financial-record-settlement"
+                value={filters.settlementOption}
+                onChange={(event) =>
+                  handleFilterChange({ settlementOption: event.target.value })
+                }
               >
-                {key === "all" ? "All" : STATUS_LABELS[key]}
-                <span>{key === "all" ? records.length : counts[key] || 0}</span>
-              </button>
-            ))}
+                <option value="">All</option>
+                {Object.entries(SETTLEMENT_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+            <label htmlFor="financial-record-status">
+              Status
+              <select
+                id="financial-record-status"
+                value={filters.status}
+                onChange={(event) => handleFilterChange({ status: event.target.value })}
+              >
+                <option value="all">All statuses</option>
+                {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </label>
           </div>
         )}
 
-        {status === "loading" && (
-          <p className="wallet-message" role="status">
-            Loading financial records...
+        <div className="fin-chips" role="group" aria-label="Filter by status">
+          <button
+            type="button"
+            className={filters.status === "all" ? "active" : ""}
+            aria-pressed={filters.status === "all"}
+            onClick={() => handleFilterChange({ status: "all" })}
+          >
+            All
+          </button>
+          {Object.entries(STATUS_LABELS).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={filters.status === value ? "active" : ""}
+              aria-pressed={filters.status === value}
+              onClick={() => handleFilterChange({ status: value })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {rangeError && (
+          <p className="wallet-message wallet-error" role="alert">
+            {rangeError}
           </p>
         )}
 
-        {status === "error" && (
+        {message && (
+          <p className="wallet-message" role="status">
+            {message}
+          </p>
+        )}
+
+        {phase === "error" && (
           <p className="wallet-message wallet-error" role="alert">
             {error}
           </p>
         )}
 
-        {status === "ready" && records.length === 0 && (
-          <p className="wallet-message">
-            {activeQuery
-              ? `No extra-hours financial records match "${activeQuery}".`
-              : "No extra-hours financial records yet."}
-          </p>
-        )}
-
-        {status === "ready" && records.length > 0 && visible.length === 0 && (
-          <p className="wallet-message">No records have this status.</p>
-        )}
-
-        {status === "ready" && visible.length > 0 && (
-          <div className="wallet-table-wrap">
+        {showRecords && records.length > 0 && (
+          <div className={`wallet-table-wrap${phase === "refreshing" ? " fin-results-pending" : ""}`}>
             <table className="wallet-table financial-records-table">
               <thead>
                 <tr>
@@ -246,7 +375,7 @@ function ExtraHoursFinancialRecords() {
                 </tr>
               </thead>
               <tbody>
-                {visible.map((record) => (
+                {records.map((record) => (
                   <tr key={record.id}>
                     <td>
                       <div className="student-cell">
