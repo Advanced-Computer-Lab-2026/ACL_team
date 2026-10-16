@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useConfirm } from "../components/feedbackContext.js";
 import { getTerms, createTerm, updateTerm } from "../services/termsService";
 
 const SEASONS = ["Winter", "Spring", "Summer"];
@@ -37,6 +38,7 @@ function formatDate(isoString) {
 }
 
 export default function Terms() {
+  const confirm = useConfirm();
   const formRef = useRef(null);
 
   const [terms, setTerms] = useState([]);
@@ -85,6 +87,18 @@ export default function Terms() {
   async function handleSubmit(e) {
     e.preventDefault();
 
+    if (editingId) {
+      const confirmed = await confirm({
+        title: "Update this term?",
+        message: "Changing term dates also changes deadlines that students and staff see.",
+        confirmLabel: "Update term",
+      });
+
+      if (!confirmed) {
+        return;
+      }
+    }
+
     try {
       setError("");
       setMessage("");
@@ -132,20 +146,20 @@ export default function Terms() {
       {message && <div className="assign-feedback success">{message}</div>}
       {error && <div className="assign-feedback error">{error}</div>}
 
-      <section className="courses-panel" ref={formRef}>
-        <div className="section-heading">
-          <h2>{editingId ? "Edit Term" : "Add Term"}</h2>
-          <p>
-            {editingId
-              ? "Academic year and season can't be changed once a term exists — only its dates."
-              : "Academic year must be in the form YYYY/YYYY, e.g. 2026/2027."}
-          </p>
-        </div>
+      <div className="terms-layout">
+        <section className="courses-panel" ref={formRef}>
+          <div className="section-heading">
+            <h2>{editingId ? "Edit Term" : "Add Term"}</h2>
+            <p>
+              {editingId
+                ? "Academic year and season can't be changed once a term exists — only its dates."
+                : "Academic year must be in the form YYYY/YYYY, e.g. 2026/2027."}
+            </p>
+          </div>
 
-        <form onSubmit={handleSubmit}>
-          <div className="lookup-form">
-            <label>Academic Year</label>
-            <div className="lookup-row">
+          <form onSubmit={handleSubmit} className="term-form">
+            <div className="field">
+              <label>Academic Year</label>
               <input
                 value={form.academicYear}
                 onChange={(e) => setForm({ ...form, academicYear: e.target.value })}
@@ -156,8 +170,8 @@ export default function Terms() {
               />
             </div>
 
-            <label style={{ marginTop: "14px" }}>Season</label>
-            <div className="lookup-row">
+            <div className="field">
+              <label>Season</label>
               <select
                 value={form.season}
                 onChange={(e) => setForm({ ...form, season: e.target.value })}
@@ -170,20 +184,18 @@ export default function Terms() {
             </div>
 
             {DATE_FIELDS.map(([field, label]) => (
-              <div key={field}>
-                <label style={{ marginTop: "14px" }}>{label}</label>
-                <div className="lookup-row">
-                  <input
-                    type="date"
-                    value={form[field]}
-                    onChange={(e) => setForm({ ...form, [field]: e.target.value })}
-                    required
-                  />
-                </div>
+              <div key={field} className="field">
+                <label>{label}</label>
+                <input
+                  type="date"
+                  value={form[field]}
+                  onChange={(e) => setForm({ ...form, [field]: e.target.value })}
+                  required
+                />
               </div>
             ))}
 
-            <div className="lookup-row" style={{ marginTop: "18px" }}>
+            <div className="term-form-actions">
               <button type="submit" className="button primary">
                 {editingId ? "Update Term" : "Create Term"}
               </button>
@@ -194,50 +206,59 @@ export default function Terms() {
                 </button>
               )}
             </div>
+          </form>
+        </section>
+
+        <section className="courses-panel">
+          <div className="section-heading">
+            <h2>All Terms</h2>
+            <p>{terms.length} academic term{terms.length === 1 ? "" : "s"}</p>
           </div>
-        </form>
-      </section>
 
-      <section className="courses-panel" style={{ marginTop: "22px" }}>
-        <div className="section-heading">
-          <h2>All Terms</h2>
-        </div>
+          {terms.length === 0 ? (
+            <p className="courses-message">No terms found.</p>
+          ) : (
+            <div className="term-cards">
+              {terms.map((term) => {
+                const now = Date.now();
+                const phase =
+                  now < new Date(term.termStart) ? "Upcoming" : now > new Date(term.termEnd) ? "Ended" : "In progress";
 
-        {terms.length === 0 ? (
-          <p className="courses-message">No terms found.</p>
-        ) : (
-          <div className="courses-table-wrap">
-            <table className="courses-table">
-              <thead>
-                <tr>
-                  <th>Term</th>
-                  <th>Term Period</th>
-                  <th>Teaching Period</th>
-                  <th>Advising Deadline</th>
-                  <th>Swap Deadline</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {terms.map((term) => (
-                  <tr key={term._id}>
-                    <td>{term.season} {term.academicYear}</td>
-                    <td>{formatDate(term.termStart)} – {formatDate(term.termEnd)}</td>
-                    <td>{formatDate(term.teachingStart)} – {formatDate(term.teachingEnd)}</td>
-                    <td>{formatDate(term.advisingDeadline)}</td>
-                    <td>{formatDate(term.swapDeadline)}</td>
-                    <td>
+                return (
+                  <article key={term._id} className={`term-card phase-${phase.toLowerCase().replace(" ", "-")}`}>
+                    <header>
+                      <h3>{term.season} {term.academicYear}</h3>
+                      <span className="term-phase">{phase}</span>
                       <button type="button" className="button secondary" onClick={() => startEdit(term)}>
                         Edit
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                    </header>
+
+                    <dl>
+                      <div>
+                        <dt>Term period</dt>
+                        <dd>{formatDate(term.termStart)} – {formatDate(term.termEnd)}</dd>
+                      </div>
+                      <div>
+                        <dt>Teaching period</dt>
+                        <dd>{formatDate(term.teachingStart)} – {formatDate(term.teachingEnd)}</dd>
+                      </div>
+                      <div>
+                        <dt>Advising deadline</dt>
+                        <dd>{formatDate(term.advisingDeadline)}</dd>
+                      </div>
+                      <div>
+                        <dt>Swap deadline</dt>
+                        <dd>{formatDate(term.swapDeadline)}</dd>
+                      </div>
+                    </dl>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

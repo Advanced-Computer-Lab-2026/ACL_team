@@ -6,7 +6,7 @@ import { getAdvisorStudents } from "../services/advisingService.js";
 
 // Advisors may only open advising students; coordinators and administrators
 // see every student (the same rule the backend applies).
-async function loadStudentsFor(role) {
+export async function loadStudentsFor(role) {
   if (role === "advisor") {
     const data = await getAdvisorStudents("");
     return (data.students || []).map((s) => ({ ...s, studentType: "advising" }));

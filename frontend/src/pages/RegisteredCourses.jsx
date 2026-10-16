@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ArrowRight } from 'lucide-react'
 import { getMyRegisteredCourses } from '../services/registeredCoursesService.js'
 
 function RegisteredCourses() {
@@ -75,29 +76,21 @@ function RegisteredCourses() {
         )}
 
         {status === 'ready' && courses.courses.length > 0 && (
-          <div className="courses-table-wrap">
-            <table className="courses-table">
-              <thead>
-                <tr>
-                  <th scope="col">Course code</th>
-                  <th scope="col">Course name</th>
-                  <th scope="col">Credit hours</th>
-                </tr>
-              </thead>
-              <tbody>
-                {courses.courses.map((course) => (
-                  <tr key={course.id}>
-                    <td>
-                      <Link to={`/courses/${course.id}`}>{course.code}</Link>
-                    </td>
-                    <td>
-                      <Link to={`/courses/${course.id}`}>{course.name}</Link>
-                    </td>
-                    <td>{course.creditHours}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="registered-grid">
+            {courses.courses.map((course) => (
+              <Link key={course.id} to={`/courses/${course.id}`} className="registered-card">
+                <span className="registered-code">{course.code}</span>
+
+                <strong className="registered-name">{course.name}</strong>
+
+                <span className="registered-meta">
+                  <span className="registered-hours">{course.creditHours} credit hours</span>
+                  <span className="registered-go">
+                    View slots <ArrowRight size={15} />
+                  </span>
+                </span>
+              </Link>
+            ))}
           </div>
         )}
       </section>

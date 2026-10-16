@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Download, Printer } from "lucide-react";
+import { ArrowLeft, Download, Printer, Search } from "lucide-react";
+
+import { useAuth } from "../context/useAuth.js";
 
 import Timetable from "../components/Timetable";
 import ScheduleState from "../components/ScheduleState";
-import StudentSelect from "../components/StudentSelect";
+import StudentSelect, { loadStudentsFor } from "../components/StudentSelect";
 import { getMySchedule, getStudentSchedule } from "../services/scheduleService";
 import { canExportSchedule, downloadScheduleHtml } from "../utils/scheduleExport";
 
@@ -51,6 +53,95 @@ function useSchedule(studentId) {
   };
 }
 
+// Every student the user may open, as clickable cards with a quick search
+function StudentBrowser() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [students, setStudents] = useState([]);
+  const [status, setStatus] = useState("loading");
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    loadStudentsFor(user?.role)
+      .then((list) => {
+        if (cancelled) return;
+        setStudents(
+          list
+            .filter((s) => s.studentId)
+            .sort((a, b) => a.fullName.localeCompare(b.fullName))
+        );
+        setStatus("ready");
+      })
+      .catch(() => {
+        if (!cancelled) setStatus("error");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.role]);
+
+  const needle = search.trim().toLowerCase();
+  const visible = needle
+    ? students.filter((s) =>
+        `${s.fullName} ${s.studentId} ${s.major ?? ""}`.toLowerCase().includes(needle)
+      )
+    : students;
+
+  return (
+    <section className="schedule-section browse-card">
+      <div className="section-heading">
+        <h2>Browse students</h2>
+        <p>
+          {status === "ready"
+            ? `${visible.length} of ${students.length} students. Click one to open their week.`
+            : status === "error"
+              ? "The student list could not be loaded."
+              : "Loading students..."}
+        </p>
+      </div>
+
+      <div className="search-field browse-search">
+        <Search size={18} />
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search by name, ID or major..."
+          aria-label="Search students"
+        />
+      </div>
+
+      <div className="student-cards">
+        {visible.map((student) => (
+          <button
+            key={student.studentId}
+            type="button"
+            className="student-card"
+            onClick={() => navigate(`/students/${student.studentId}/schedule`)}
+          >
+            <span className="student-avatar">{(student.fullName || "?").slice(0, 1)}</span>
+
+            <span className="student-card-text">
+              <strong>{student.fullName}</strong>
+              <small>
+                {student.studentId}
+                {student.major ? ` · ${student.major}` : ""}
+                {student.currentSemester ? ` · Sem ${student.currentSemester}` : ""}
+              </small>
+            </span>
+
+            <span className={`status-badge ${student.studentType ?? ""}`}>
+              {student.studentType ?? "student"}
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function StudentLookup({ message }) {
   const navigate = useNavigate();
   const [value, setValue] = useState("");
@@ -69,6 +160,7 @@ function StudentLookup({ message }) {
   }
 
   return (
+    <div className="lookup-layout">
     <section className="schedule-section lookup-card">
       <div className="section-heading">
         <h2>View a student's schedule</h2>
@@ -101,6 +193,9 @@ function StudentLookup({ message }) {
         )}
       </form>
     </section>
+
+    <StudentBrowser />
+    </div>
   );
 }
 

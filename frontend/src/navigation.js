@@ -16,6 +16,7 @@ const STAFF = ["advisor", "coordinator", "administrator"];
 const ROUTE_ACCESS = [
   // Students see their own schedule here; staff get the "View a student's
   // schedule" lookup (Req 31)
+  { path: "/dashboard", roles: ALL },
   { path: "/", roles: ALL },
   { path: "/students/:studentId/schedule", roles: STAFF },
 
@@ -57,10 +58,10 @@ const ROUTE_ACCESS = [
 
 // The first page each role sees after logging in
 const HOME_BY_ROLE = {
-  student: "/",
-  advisor: "/advisor/students",
-  coordinator: "/students",
-  administrator: "/students",
+  student: "/dashboard",
+  advisor: "/dashboard",
+  coordinator: "/dashboard",
+  administrator: "/dashboard",
 };
 
 export function homePathFor(user) {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 
 import { getStudents } from "../services/studentManagementService.js";
 
@@ -25,6 +26,7 @@ function StudentDirectory() {
   });
 
   const [advisors, setAdvisors] = useState([]);
+  const [showMore, setShowMore] = useState(false);
 
   async function loadStudents(filtersToUse = filters) {
   try {
@@ -123,13 +125,16 @@ function StudentDirectory() {
         onSubmit={handleSearch}
       >
         <div className="search-row">
-          <input
-            type="text"
-            name="q"
-            value={filters.q}
-            onChange={handleFilterChange}
-            placeholder="Search by student ID, name, or GUC email..."
-          />
+          <div className="search-field">
+            <Search size={18} />
+            <input
+              type="text"
+              name="q"
+              value={filters.q}
+              onChange={handleFilterChange}
+              placeholder="Search by student ID, name, or GUC email..."
+            />
+          </div>
 
           <button type="submit">
             Search
@@ -137,11 +142,24 @@ function StudentDirectory() {
 
           <button
             type="button"
-            onClick={clearFilters}
+            onClick={() => setShowMore((value) => !value)}
             className="secondary-button"
+            aria-expanded={showMore}
           >
-            Clear Filters
+            <SlidersHorizontal size={16} />
+            {showMore ? "Fewer filters" : "More filters"}
+            <ChevronDown size={16} className={showMore ? "flip" : ""} />
           </button>
+
+          {Object.values(filters).some(Boolean) && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="secondary-button"
+            >
+              <X size={16} /> Clear
+            </button>
+          )}
         </div>
 
         <div className="filter-grid">
@@ -188,6 +206,8 @@ function StudentDirectory() {
            
           </select>
 
+          {showMore && (
+            <>
           <select
             name="currentSemester"
             value={filters.currentSemester}
@@ -312,6 +332,8 @@ function StudentDirectory() {
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
           </select>
+            </>
+          )}
         </div>
       </form>
 
@@ -352,12 +374,20 @@ function StudentDirectory() {
               {students.map((student) => (
                 <tr key={student.id}>
                   <td>
-                    <div className="student-name">
-                      {student.fullName}
-                    </div>
+                    <div className="student-cell">
+                      <span className="student-avatar">
+                        {(student.fullName || "?").slice(0, 1)}
+                      </span>
 
-                    <div className="student-email">
-                      {student.email}
+                      <div>
+                        <div className="student-name">
+                          {student.fullName}
+                        </div>
+
+                        <div className="student-email">
+                          {student.email}
+                        </div>
+                      </div>
                     </div>
                   </td>
 

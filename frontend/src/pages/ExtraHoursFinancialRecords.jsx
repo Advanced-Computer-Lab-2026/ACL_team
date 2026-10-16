@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Banknote, CircleCheck, Clock3, Search, TriangleAlert } from "lucide-react";
 
 import { listFinancialRecords } from "../services/extraHoursFinancialRecordService.js";
 
@@ -46,6 +47,7 @@ function ExtraHoursFinancialRecords() {
   const [error, setError] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [activeQuery, setActiveQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const requestId = useRef(0);
 
   function loadRecords(query) {
@@ -98,8 +100,24 @@ function ExtraHoursFinancialRecords() {
     loadRecords("");
   }
 
+  const counts = records.reduce((acc, record) => {
+    acc[record.status] = (acc[record.status] || 0) + 1;
+    return acc;
+  }, {});
+  const paidTotal = records
+    .filter((record) => record.status === "paid")
+    .reduce((sum, record) => sum + Number(record.amount || 0), 0);
+  const deferredTotal = records
+    .filter((record) => record.status === "deferred")
+    .reduce((sum, record) => sum + Number(record.amount || 0), 0);
+  const problems = (counts.failed || 0) + (counts.cancelled || 0) + (counts.refunded || 0);
+  const visible =
+    statusFilter === "all"
+      ? records
+      : records.filter((record) => record.status === statusFilter);
+
   return (
-    <div>
+    <div className="fin-page">
       <div className="page-heading wallet-heading">
         <div>
           <p className="eyebrow">COORDINATOR / ADMINISTRATOR</p>
@@ -111,15 +129,58 @@ function ExtraHoursFinancialRecords() {
         </div>
       </div>
 
-      <section className="wallet-panel">
+      {status === "ready" && records.length > 0 && (
+        <div className="fin-summary">
+          <div className="fin-tile">
+            <span className="fin-tile-icon tone-green"><Banknote size={20} /></span>
+            <div>
+              <small>Paid</small>
+              <strong>{formatEgp(paidTotal)}</strong>
+              <em>{counts.paid || 0} payments</em>
+            </div>
+          </div>
+
+          <div className="fin-tile">
+            <span className="fin-tile-icon tone-orange"><Clock3 size={20} /></span>
+            <div>
+              <small>Deferred</small>
+              <strong>{formatEgp(deferredTotal)}</strong>
+              <em>{counts.deferred || 0} charges</em>
+            </div>
+          </div>
+
+          <div className="fin-tile">
+            <span className="fin-tile-icon tone-red"><TriangleAlert size={20} /></span>
+            <div>
+              <small>Failed, cancelled or refunded</small>
+              <strong>{problems}</strong>
+              <em>need a look</em>
+            </div>
+          </div>
+
+          <div className="fin-tile">
+            <span className="fin-tile-icon tone-blue"><CircleCheck size={20} /></span>
+            <div>
+              <small>All records</small>
+              <strong>{records.length}</strong>
+              <em>in this list</em>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <section className="wallet-panel fin-panel">
         <form className="search-row" onSubmit={handleSearch}>
-          <input
-            type="search"
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Student ID, request ID, or reference"
-            aria-label="Search financial records"
-          />
+          <div className="search-field">
+            <Search size={18} />
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Student ID, request ID, or reference"
+              aria-label="Search financial records"
+            />
+          </div>
           <button type="submit">Search</button>
           <button
             type="button"
@@ -129,6 +190,22 @@ function ExtraHoursFinancialRecords() {
             Clear
           </button>
         </form>
+
+        {status === "ready" && records.length > 0 && (
+          <div className="fin-chips" role="group" aria-label="Filter by status">
+            {["all", ...Object.keys(STATUS_LABELS)].map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={statusFilter === key ? "active" : ""}
+                onClick={() => setStatusFilter(key)}
+              >
+                {key === "all" ? "All" : STATUS_LABELS[key]}
+                <span>{key === "all" ? records.length : counts[key] || 0}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {status === "loading" && (
           <p className="wallet-message" role="status">
@@ -150,7 +227,11 @@ function ExtraHoursFinancialRecords() {
           </p>
         )}
 
-        {status === "ready" && records.length > 0 && (
+        {status === "ready" && records.length > 0 && visible.length === 0 && (
+          <p className="wallet-message">No records have this status.</p>
+        )}
+
+        {status === "ready" && visible.length > 0 && (
           <div className="wallet-table-wrap">
             <table className="wallet-table financial-records-table">
               <thead>
@@ -165,12 +246,17 @@ function ExtraHoursFinancialRecords() {
                 </tr>
               </thead>
               <tbody>
-                {records.map((record) => (
+                {visible.map((record) => (
                   <tr key={record.id}>
                     <td>
-                      {record.student.fullName}
-                      <div className="wallet-message">
-                        {record.student.studentId}
+                      <div className="student-cell">
+                        <span className="student-avatar">
+                          {(record.student.fullName || "?").slice(0, 1)}
+                        </span>
+                        <div>
+                          <div className="student-name">{record.student.fullName}</div>
+                          <div className="student-email">{record.student.studentId}</div>
+                        </div>
                       </div>
                     </td>
                     <td>
@@ -181,14 +267,14 @@ function ExtraHoursFinancialRecords() {
                         </div>
                       )}
                     </td>
-                    <td>{formatEgp(record.amount)}</td>
+                    <td className="fin-amount">{formatEgp(record.amount)}</td>
                     <td>
                       {SETTLEMENT_LABELS[record.settlementOption] ||
                         record.settlementOption}
                     </td>
                     <td>
                       {record.reference}
-                      <div className="wallet-message">
+                      <div className="student-email">
                         {REFERENCE_LABELS[record.referenceKind] ||
                           record.referenceKind}
                       </div>
