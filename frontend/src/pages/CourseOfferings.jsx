@@ -1352,17 +1352,23 @@ function CourseOfferings() {
       </div>
 
       <div className="co-stats">
-        <span>
-          <b>{offerings.length}</b> offerings
-        </span>
-        <span>·</span>
-        <span>
-          <b>{publishedCount}</b> published
-        </span>
-        <span>·</span>
-        <span>
-          <b>{offerings.length - publishedCount}</b> unpublished
-        </span>
+        <div className="co-stat">
+          <small>Offerings</small>
+          <strong>{offerings.length}</strong>
+          <i style={{ width: "100%" }} />
+        </div>
+
+        <div className="co-stat co-stat-green">
+          <small>Published</small>
+          <strong>{publishedCount}</strong>
+          <i style={{ width: `${offerings.length ? (publishedCount / offerings.length) * 100 : 0}%` }} />
+        </div>
+
+        <div className="co-stat co-stat-orange">
+          <small>Not published</small>
+          <strong>{offerings.length - publishedCount}</strong>
+          <i style={{ width: `${offerings.length ? ((offerings.length - publishedCount) / offerings.length) * 100 : 0}%` }} />
+        </div>
       </div>
 
       {conflicts.length > 0 && (

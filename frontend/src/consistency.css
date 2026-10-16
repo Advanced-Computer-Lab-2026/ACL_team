@@ -1,0 +1,839 @@
+/*
+| Consistency layer, loaded last. One page layout for the whole site:
+| the same page rhythm, headings, cards, tables, buttons and fields.
+*/
+
+/* ------------------------------------------------------------ page rhythm */
+
+.main-content {
+  padding: 32px 36px 48px 24px;
+}
+
+/* Every page stacks its blocks with the same gap instead of its own margins */
+.main-content > div,
+.main-content > section {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.main-content > div > *,
+.main-content > section > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+/* ------------------------------------------------------------ headings */
+
+.page-heading,
+.student-directory-header,
+.schedule-template-header,
+.student-details-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.main-content .page-heading h1,
+.student-directory-header h1,
+.schedule-template-header h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 2.2rem;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  background: linear-gradient(120deg, var(--text), var(--blue));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.page-heading .eyebrow,
+.student-directory-header .eyebrow {
+  margin: 0 0 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.page-description,
+.page-heading p:not(.eyebrow),
+.student-directory-header p,
+.schedule-template-header p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  max-width: 70ch;
+}
+
+.section-heading h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  letter-spacing: -0.01em;
+}
+
+.section-heading p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.section-heading {
+  margin-bottom: 14px;
+}
+
+/* ------------------------------------------------------------ cards */
+
+.courses-panel,
+.wallet-panel,
+.assign-panel,
+.profile-card,
+.schedule-section,
+.notification-panel,
+.ag-card,
+.schedule-template-card,
+.slot-card,
+.placeholder-card {
+  padding: 22px 24px;
+  border-radius: var(--radius-card);
+  box-sizing: border-box;
+}
+
+/* ------------------------------------------------------------ tables: one look everywhere */
+
+.main-content table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.9rem;
+}
+
+.main-content table th {
+  padding: 12px 14px;
+  text-align: left;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--glass-bg-strong);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.main-content table td {
+  padding: 12px 14px;
+  vertical-align: middle;
+  border-bottom: 1px solid rgba(109, 41, 50, 0.07);
+}
+
+.main-content table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.main-content table tbody tr:hover {
+  background: rgba(109, 41, 50, 0.05);
+}
+
+.main-content table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.wallet-table-wrap,
+.courses-table-wrap,
+.template-table-wrapper,
+.student-table-container,
+.acad-table {
+  border-radius: 14px;
+}
+
+/* ------------------------------------------------------------ buttons: one pill style */
+
+.edit-button,
+.secondary-button,
+.link-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--primary-ink);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+[data-theme="dark"] .edit-button,
+[data-theme="dark"] .secondary-button,
+[data-theme="dark"] .link-button {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.edit-button:hover,
+.secondary-button:hover,
+.link-button:hover {
+  background: var(--blue);
+  color: var(--on-primary);
+  transform: translateY(-1px);
+}
+
+.primary-button {
+  padding: 10px 20px;
+  border-radius: 999px;
+  border: 0;
+  background: linear-gradient(135deg, #8a3340, #561c24);
+  color: var(--on-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(109, 41, 50, 0.3);
+}
+
+.delete-button {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--red);
+  background: var(--red-soft);
+  color: var(--red);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.delete-button:hover:not(:disabled) {
+  background: var(--red);
+  color: #fff;
+}
+
+.delete-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------ fields */
+
+.main-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+.main-content select {
+  min-height: 46px;
+  padding-left: 14px;
+  border-radius: 14px;
+  font: inherit;
+}
+
+.main-content select {
+  padding-right: 40px;
+}
+
+.main-content textarea {
+  border-radius: 14px;
+  padding: 12px 14px;
+  font: inherit;
+}
+
+/* ------------------------------------------------------------ the weekly timetable: light and airy */
+
+.timetable-wrapper {
+  background: var(--glass-bg);
+}
+
+.timetable-day {
+  background-color: rgba(255, 255, 255, 0.34);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--hour-height) - 1px),
+    rgba(109, 41, 50, 0.1) calc(var(--hour-height) - 1px),
+    rgba(109, 41, 50, 0.1) var(--hour-height)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.55);
+}
+
+[data-theme="dark"] .timetable-day {
+  background-color: rgba(255, 255, 255, 0.04);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--hour-height) - 1px),
+    rgba(255, 235, 220, 0.1) calc(var(--hour-height) - 1px),
+    rgba(255, 235, 220, 0.1) var(--hour-height)
+  );
+  border-color: rgba(255, 235, 220, 0.1);
+}
+
+.timetable-day-header {
+  background: transparent;
+}
+
+.timetable-event.lecture {
+  color: #5a1d27;
+}
+
+.timetable-event.lecture::before {
+  background: linear-gradient(135deg, #fbdde0, #f1b6be);
+  border: 1px solid rgba(138, 51, 64, 0.35);
+  box-shadow: inset 4px 0 0 #b84b5a;
+}
+
+.timetable-event.tutorial {
+  color: #4a2f0e;
+}
+
+.timetable-event.tutorial::before {
+  background: linear-gradient(135deg, #fbefd2, #f0d28f);
+  border: 1px solid rgba(180, 130, 50, 0.4);
+  box-shadow: inset 4px 0 0 #d49a4e;
+}
+
+.timetable-event.lab {
+  color: #3f2d4d;
+}
+
+.timetable-event.lab::before {
+  background: linear-gradient(135deg, #f1e6f7, #dcc8ec);
+  border: 1px solid rgba(120, 80, 150, 0.35);
+  box-shadow: inset 4px 0 0 #9a73bd;
+}
+
+.timetable-event::before {
+  box-shadow-offset: 0;
+}
+
+[data-theme="dark"] .timetable-event.lecture {
+  color: #ffe6ea;
+}
+
+[data-theme="dark"] .timetable-event.lecture::before {
+  background: linear-gradient(135deg, rgba(207, 101, 116, 0.55), rgba(176, 78, 89, 0.4));
+  border-color: rgba(243, 188, 195, 0.4);
+  box-shadow: inset 4px 0 0 #f3bcc3;
+}
+
+[data-theme="dark"] .timetable-event.tutorial {
+  color: #fff1d6;
+}
+
+[data-theme="dark"] .timetable-event.tutorial::before {
+  background: linear-gradient(135deg, rgba(230, 178, 110, 0.5), rgba(200, 150, 80, 0.36));
+  border-color: rgba(240, 201, 138, 0.4);
+  box-shadow: inset 4px 0 0 #f0c98a;
+}
+
+[data-theme="dark"] .timetable-event.lab {
+  color: #f1e3ff;
+}
+
+[data-theme="dark"] .timetable-event.lab::before {
+  background: linear-gradient(135deg, rgba(195, 162, 230, 0.48), rgba(150, 110, 190, 0.36));
+  border-color: rgba(195, 162, 230, 0.4);
+  box-shadow: inset 4px 0 0 #c3a2e6;
+}
+
+/* ------------------------------------------------------------ academic record: one list at a time */
+
+.acad-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  align-self: flex-start;
+}
+
+.acad-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.acad-switch button span {
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  background: var(--blue-soft);
+  color: var(--primary-ink);
+}
+
+.acad-switch button.active {
+  background: linear-gradient(135deg, #8a3340, #561c24);
+  color: var(--on-primary);
+  box-shadow: 0 6px 16px rgba(109, 41, 50, 0.3);
+}
+
+.acad-switch button.active span {
+  background: rgba(255, 255, 255, 0.22);
+  color: var(--on-primary);
+}
+
+.history-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.transcript-paper-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.transcript-paper-head h3 {
+  margin: 0;
+}
+
+.transcript-paper .transcript-season {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.acad-table {
+  max-height: 52vh;
+}
+
+/* ------------------------------------------------------------ small info tiles: glass everywhere */
+
+.wallet-balance,
+.courses-total,
+.schedule-summary div {
+  background: var(--glass-bg) !important;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: var(--glass-shadow);
+  border-radius: 18px;
+}
+
+.wallet-balance strong,
+.courses-total strong {
+  font-family: var(--font-display);
+}
+
+.template-tabs {
+  align-self: flex-start;
+}
+
+/* Panels are glass on every page, even where an older rule is more specific */
+.courses-panel,
+.wallet-panel,
+.assign-panel,
+.profile-card,
+.schedule-section,
+.notification-panel,
+.ag-card,
+.schedule-template-card,
+.slot-card,
+.placeholder-card,
+.timetable-wrapper {
+  background: var(--glass-bg) !important;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: var(--glass-shadow) !important;
+}
+
+/* ------------------------------------------------------------ student details */
+
+.student-details-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.student-details-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.student-details-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.student-details-actions a {
+  text-decoration: none;
+}
+
+.danger-button {
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--red);
+  background: var(--red-soft);
+  color: var(--red);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.danger-button:hover {
+  background: var(--red);
+  color: #fff;
+}
+
+.success-button {
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--green);
+  background: var(--green-soft);
+  color: var(--green);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.success-button:hover {
+  background: var(--green);
+  color: #fff;
+}
+
+.student-details-header {
+  align-items: center;
+  padding: 22px 26px;
+  border-radius: var(--radius-card);
+  color: var(--sidebar-text);
+  background-image: radial-gradient(520px 220px at 100% 0%, rgba(222, 172, 104, 0.4), transparent 70%),
+    linear-gradient(120deg, #7a2d38 0%, #561c24 55%, #3f1219 100%);
+  box-shadow: 0 18px 40px rgba(86, 28, 36, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.student-details-header h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  color: #fbf2e7;
+}
+
+.student-details-header p {
+  margin: 4px 0 0;
+  color: rgba(251, 242, 231, 0.8);
+}
+
+.student-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+
+.student-details-card {
+  padding: 22px 24px;
+  border-radius: var(--radius-card);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.student-details-card h2 {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.details-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-bottom: 1px solid rgba(109, 41, 50, 0.08);
+}
+
+.details-row:last-of-type {
+  border-bottom: 0;
+}
+
+.details-row span {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.details-row strong {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.student-details-card > p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.advisor-history {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.advisor-history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.4);
+  border: 1px solid var(--glass-border);
+  border-left: 4px solid var(--accent);
+}
+
+[data-theme="dark"] .advisor-history-item {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.advisor-history-item span,
+.advisor-history-item small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 1000px) {
+  .student-details-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ------------------------------------------------------------ course offerings */
+
+.main-content .co-toolbar {
+  padding: 12px;
+  border-radius: var(--radius-card);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.main-content .co-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  font-size: inherit;
+}
+
+.main-content .co-stat {
+  position: relative;
+  overflow: hidden;
+  padding: 16px 20px 20px;
+  border-radius: var(--radius-card);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.co-stat small,
+.co-stat strong {
+  display: block;
+}
+
+.co-stat small {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.co-stat strong {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  line-height: 1.15;
+}
+
+.co-stat i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #8a3340, #d9a35a);
+  transition: width 0.5s ease;
+}
+
+.co-stat-green i {
+  background: var(--green);
+}
+
+.co-stat-orange i {
+  background: var(--orange);
+}
+
+.main-content .co-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.main-content .co-row {
+  padding: 16px 20px;
+  border-radius: 18px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-left: 5px solid var(--green);
+  box-shadow: var(--glass-shadow);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.main-content .co-row:not(.published) {
+  border-left-color: var(--orange);
+}
+
+.main-content .co-row:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--glow);
+}
+
+.co-code {
+  display: inline-block;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: linear-gradient(135deg, #8a3340, #561c24);
+  color: var(--on-primary);
+}
+
+.co-name {
+  margin-top: 4px;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.co-cell-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+@media (max-width: 700px) {
+  .main-content .co-stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ------------------------------------------------------------ academic terms summary */
+
+.terms-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.terms-tile {
+  padding: 16px 20px;
+  border-radius: var(--radius-card);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.terms-tile small,
+.terms-tile strong,
+.terms-tile span {
+  display: block;
+}
+
+.terms-tile small {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.terms-tile strong {
+  margin: 2px 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.terms-tile span {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+@media (max-width: 800px) {
+  .terms-summary {
+    grid-template-columns: 1fr;
+  }
+}
+
+.main-content .co-code {
+  color: var(--on-primary) !important;
+  background: linear-gradient(135deg, #8a3340, #561c24) !important;
+}
+
+/* ------------------------------------------------------------ academic terms: one view at a time */
+
+.terms-layout.terms-layout-one {
+  grid-template-columns: 1fr;
+}
+
+.terms-layout-one .term-form {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.terms-layout-one .term-cards {
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+}
+
+@media (max-width: 1000px) {
+  .terms-layout-one .term-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.terms-layout-one .term-cards {
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+}
+
+@media (min-width: 1100px) {
+  .terms-layout-one .term-card:only-child dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

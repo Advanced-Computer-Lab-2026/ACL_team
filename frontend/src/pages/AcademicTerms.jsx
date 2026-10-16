@@ -44,6 +44,8 @@ export default function Terms() {
   const [terms, setTerms] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
+  // One job at a time, like the course catalogue: browse the terms or add/edit one
+  const [view, setView] = useState("list");
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -63,6 +65,7 @@ export default function Terms() {
   }, []);
 
   function startEdit(term) {
+    setView("form");
     setEditingId(term._id);
     setForm({
       academicYear: term.academicYear,
@@ -82,6 +85,7 @@ export default function Terms() {
   function cancelEdit() {
     setEditingId(null);
     setForm(emptyForm);
+    setView("list");
   }
 
   async function handleSubmit(e) {
@@ -146,7 +150,62 @@ export default function Terms() {
       {message && <div className="assign-feedback success">{message}</div>}
       {error && <div className="assign-feedback error">{error}</div>}
 
-      <div className="terms-layout">
+      {terms.length > 0 && (() => {
+        const now = Date.now();
+        const sorted = [...terms].sort((a, b) => new Date(a.termStart) - new Date(b.termStart));
+        const current =
+          sorted.find((t) => new Date(t.termStart) <= now && now <= new Date(t.termEnd)) ??
+          sorted.find((t) => new Date(t.termStart) > now) ??
+          sorted[sorted.length - 1];
+        const dates = [
+          current.advisingDeadline && { label: "Advising deadline", date: current.advisingDeadline },
+          current.swapDeadline && { label: "Group swap deadline", date: current.swapDeadline },
+        ]
+          .filter(Boolean)
+          .sort((a, b) => new Date(a.date) - new Date(b.date));
+        const next = dates.find((d) => new Date(d.date) > now) ?? dates[dates.length - 1];
+        const daysLeft = Math.max(Math.ceil((new Date(current.termEnd) - now) / 86400000), 0);
+
+        return (
+          <div className="terms-summary">
+            <div className="terms-tile">
+              <small>Current term</small>
+              <strong>{current.season} {current.academicYear}</strong>
+              <span>
+                {new Date(current.termStart) > now
+                  ? `Starts ${formatDate(current.termStart)}`
+                  : now > new Date(current.termEnd)
+                    ? `Ended ${formatDate(current.termEnd)}`
+                    : `${daysLeft} days left`}
+              </span>
+            </div>
+
+            <div className="terms-tile">
+              <small>{next ? next.label : "Deadlines"}</small>
+              <strong>{next ? formatDate(next.date) : "—"}</strong>
+              <span>{next && new Date(next.date) < now ? "Already passed" : "Next deadline"}</span>
+            </div>
+
+            <div className="terms-tile">
+              <small>All terms</small>
+              <strong>{terms.length}</strong>
+              <span>academic term{terms.length === 1 ? "" : "s"} created</span>
+            </div>
+          </div>
+        );
+      })()}
+
+      <div className="template-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={view === "list"} className={view === "list" ? "active" : ""} onClick={() => setView("list")}>
+          All terms <span>{terms.length}</span>
+        </button>
+        <button type="button" role="tab" aria-selected={view === "form"} className={view === "form" ? "active" : ""} onClick={() => setView("form")}>
+          {editingId ? "Editing term" : "Add term"}
+        </button>
+      </div>
+
+      <div className="terms-layout terms-layout-one">
+        {view === "form" && (
         <section className="courses-panel" ref={formRef}>
           <div className="section-heading">
             <h2>{editingId ? "Edit Term" : "Add Term"}</h2>
@@ -208,7 +267,9 @@ export default function Terms() {
             </div>
           </form>
         </section>
+        )}
 
+        {view === "list" && (
         <section className="courses-panel">
           <div className="section-heading">
             <h2>All Terms</h2>
@@ -258,6 +319,7 @@ export default function Terms() {
             </div>
           )}
         </section>
+        )}
       </div>
     </div>
   );
