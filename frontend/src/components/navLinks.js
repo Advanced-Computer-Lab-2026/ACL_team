@@ -7,6 +7,7 @@ import {
   FileText,
   GraduationCap,
   LayoutDashboard,
+  ListChecks,
   Receipt,
   SlidersHorizontal,
   UserCog,
@@ -97,6 +98,13 @@ export const NAV_LINKS = [
     label: "Financial Records",
     icon: Receipt,
     roles: ["coordinator", "administrator"],
+  },
+
+  {
+    to: "/pending-work",
+    label: "Pending Work",
+    icon: ListChecks,
+    roles: ["coordinator"],
   },
 
   {
