@@ -37,6 +37,7 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 
 // Course / academic pages
 import CourseOfferings from "./pages/CourseOfferings.jsx";
+import DuplicateOfferings from "./pages/DuplicateOfferings.jsx";
 import Courses from "./pages/Courses.jsx";
 import Terms from "./pages/AcademicTerms.jsx";
 import Notifications from "./pages/Notifications.jsx";
@@ -253,6 +254,11 @@ function App() {
                           COURSE OFFERINGS
                           Member 5
                       ========================== */}
+
+                      <Route
+                        path="/offerings/copy"
+                        element={<DuplicateOfferings />}
+                      />
 
                       <Route
                         path="/offerings"
