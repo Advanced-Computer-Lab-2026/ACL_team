@@ -7,7 +7,9 @@ import {
   FileText,
   GraduationCap,
   LayoutDashboard,
+  ListChecks,
   Receipt,
+  Repeat,
   SlidersHorizontal,
   UserCog,
   UserRound,
@@ -62,6 +64,14 @@ export const NAV_LINKS = [
   },
 
   {
+    to: "/slot-changes",
+    label: "Slot changes",
+    icon: Repeat,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
     to: "/swap-groups",
     label: "Swap groups",
     icon: ArrowLeftRight,
@@ -97,6 +107,20 @@ export const NAV_LINKS = [
     label: "Financial Records",
     icon: Receipt,
     roles: ["coordinator", "administrator"],
+  },
+
+  {
+    to: "/slot-change-requests",
+    label: "Slot-change requests",
+    icon: Repeat,
+    roles: ["advisor", "coordinator"],
+  },
+
+  {
+    to: "/pending-work",
+    label: "Pending Work",
+    icon: ListChecks,
+    roles: ["coordinator"],
   },
 
   {

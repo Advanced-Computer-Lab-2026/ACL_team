@@ -27,6 +27,9 @@ const ROUTE_ACCESS = [
   { path: "/courses", roles: ["student"] },
   { path: "/courses/:courseId", roles: ["student"] },
   { path: "/swap-groups", roles: ["student"], studentTypes: ["normal"] },
+  { path: "/slot-changes", roles: ["student"], studentTypes: ["advising"] },
+  { path: "/slot-change-requests", roles: ["advisor", "coordinator"] },
+  { path: "/slot-change-requests/:requestId", roles: ["advisor", "coordinator"] },
   { path: "/wallet", roles: ["student"], studentTypes: ["advising"] },
   { path: "/my/financial-history", roles: ["student"], studentTypes: ["advising"] },
   { path: "/preferences", roles: ["student"], studentTypes: ["advising"] },
@@ -42,6 +45,7 @@ const ROUTE_ACCESS = [
   // Coordinators
   { path: "/advising", roles: ["coordinator"] },
   { path: "/assign-group", roles: ["coordinator"] },
+  { path: "/pending-work", roles: ["coordinator"] },
   { path: "/schedule-templates", roles: ["coordinator"] },
   { path: "/coordinator/students/:studentId/academic", roles: ["coordinator"] },
 
