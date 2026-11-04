@@ -37,10 +37,14 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 
 // Course / academic pages
 import CourseOfferings from "./pages/CourseOfferings.jsx";
+<<<<<<< HEAD
 import PendingWork from "./pages/PendingWork.jsx";
 import SlotChanges from "./pages/SlotChanges.jsx";
 import StaffSlotChanges from "./pages/StaffSlotChanges.jsx";
 import StaffSlotChangeDetail from "./pages/StaffSlotChangeDetail.jsx";
+=======
+import DuplicateOfferings from "./pages/DuplicateOfferings.jsx";
+>>>>>>> feat/req24-duplicate-offerings
 import Courses from "./pages/Courses.jsx";
 import Terms from "./pages/AcademicTerms.jsx";
 import Notifications from "./pages/Notifications.jsx";
@@ -277,6 +281,11 @@ function App() {
                           COURSE OFFERINGS
                           Member 5
                       ========================== */}
+
+                      <Route
+                        path="/offerings/copy"
+                        element={<DuplicateOfferings />}
+                      />
 
                       <Route
                         path="/offerings"

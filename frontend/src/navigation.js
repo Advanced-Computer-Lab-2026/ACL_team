@@ -57,6 +57,7 @@ const ROUTE_ACCESS = [
 
   // Administrators
   { path: "/offerings", roles: ["administrator"] },
+  { path: "/offerings/copy", roles: ["administrator"] },
   { path: "/course-catalogue", roles: ["administrator"] },
   { path: "/terms", roles: ["administrator"] },
 ];
