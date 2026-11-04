@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import { showOptions, submitRequest } from "../controllers/slotChangeRequestController.js";
+import { showMyRequests, showOptions, submitRequest, withdrawRequest } from "../controllers/slotChangeRequestController.js";
 import devCurrentUser from "../middleware/devCurrentUser.js";
 
 const router = Router();
@@ -29,5 +29,11 @@ router.get("/options", requireAdvisingStudent, showOptions);
 
 // Requirement 40: request a change to one assigned slot
 router.post("/", requireAdvisingStudent, submitRequest);
+
+// Requirement 41: my requests, their statuses and the responses
+router.get("/mine", requireAdvisingStudent, showMyRequests);
+
+// Requirement 42: withdraw one of my pending requests
+router.post("/:id/withdraw", requireAdvisingStudent, withdrawRequest);
 
 export default router;

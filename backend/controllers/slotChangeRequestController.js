@@ -2,6 +2,8 @@ import {
   SlotChangeError,
   createSlotChangeRequest,
   getSlotChangeOptions,
+  listMySlotChangeRequests,
+  withdrawSlotChangeRequest,
 } from "../services/slotChangeRequestService.js";
 
 function sendError(res, error, label) {
@@ -31,5 +33,25 @@ export async function submitRequest(req, res) {
     return res.status(201).json({ message: "Your slot-change request was sent to your advisor.", request });
   } catch (error) {
     return sendError(res, error, "submitRequest");
+  }
+}
+
+// GET /api/slot-change-requests/mine   (Requirement 41)
+export async function showMyRequests(req, res) {
+  try {
+    return res.status(200).json({ requests: await listMySlotChangeRequests(req.user) });
+  } catch (error) {
+    return sendError(res, error, "showMyRequests");
+  }
+}
+
+// POST /api/slot-change-requests/:id/withdraw   (Requirement 42)
+export async function withdrawRequest(req, res) {
+  try {
+    const request = await withdrawSlotChangeRequest(req.user, req.params.id);
+
+    return res.status(200).json({ message: "Your request was withdrawn.", request });
+  } catch (error) {
+    return sendError(res, error, "withdrawRequest");
   }
 }

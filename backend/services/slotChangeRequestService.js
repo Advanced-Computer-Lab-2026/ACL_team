@@ -169,3 +169,93 @@ export async function createSlotChangeRequest(user, { slotId, note } = {}, now =
     currentSlot: slotView(slot, null),
   };
 }
+
+/* ------------------------------------------------------------------ *
+ * REQUIREMENTS 41 AND 42 - THE STUDENT'S OWN REQUESTS
+ * ------------------------------------------------------------------ */
+
+const plainSlot = (slot) =>
+  slot
+    ? {
+        slotId: String(slot._id),
+        type: slot.type,
+        groupNumber: slot.groupNumber,
+        day: slot.day,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        room: slot.room,
+      }
+    : null;
+
+// Requirement 41: the student's requests with their status and the Advisor or Coordinator response.
+// An approved request names the replacement slot.
+export async function listMySlotChangeRequests(user) {
+  const requests = await SlotChangeRequest.find({ student: user._id })
+    .sort({ submittedAt: -1 })
+    .populate("course", "code name")
+    .populate("currentSlot", "type groupNumber day startTime endTime room")
+    .populate("replacementSlot", "type groupNumber day startTime endTime room")
+    .populate("resolvedBy", "fullName role")
+    .lean();
+
+  return requests.map((request) => ({
+    id: String(request._id),
+    status: request.status,
+    submittedAt: request.submittedAt,
+    note: request.note ?? "",
+    course: request.course ? { id: String(request.course._id), code: request.course.code, name: request.course.name } : null,
+    slotType: request.slotType,
+    currentSlot: plainSlot(request.currentSlot),
+    response:
+      request.status === "Approved" || request.status === "Rejected"
+        ? {
+            note: request.responseNote ?? "",
+            answeredAt: request.resolvedAt ?? null,
+            answeredBy: request.resolvedBy ? { fullName: request.resolvedBy.fullName, role: request.resolvedBy.role } : null,
+            replacementSlot: plainSlot(request.replacementSlot),
+          }
+        : null,
+    withdrawnAt: request.status === "Withdrawn" ? request.resolvedAt ?? null : null,
+  }));
+}
+
+// Requirement 42: withdraw my own request, but only while it is still Pending
+export async function withdrawSlotChangeRequest(user, requestId, now = new Date()) {
+  if (!mongoose.isValidObjectId(requestId)) {
+    throw new SlotChangeError(404, "REQUEST_NOT_FOUND", "That request could not be found.");
+  }
+
+  // The status check and the update are one step, so an answer arriving at the same moment cannot be undone
+  const withdrawn = await SlotChangeRequest.findOneAndUpdate(
+    { _id: requestId, student: user._id, status: "Pending" },
+    { $set: { status: "Withdrawn", resolvedAt: now, resolvedBy: user._id } },
+    { returnDocument: "after" }
+  );
+
+  if (!withdrawn) {
+    const existing = await SlotChangeRequest.findOne({ _id: requestId, student: user._id }).select("status").lean();
+
+    // Somebody else's request looks exactly like one that does not exist
+    if (!existing) {
+      throw new SlotChangeError(404, "REQUEST_NOT_FOUND", "That request could not be found.");
+    }
+
+    throw new SlotChangeError(
+      409,
+      "REQUEST_NOT_PENDING",
+      `Only a pending request can be withdrawn. This request is already ${existing.status.toLowerCase()}.`
+    );
+  }
+
+  // With no open request left, the schedule goes back to waiting for the student's review
+  const stillPending = await SlotChangeRequest.exists({ schedule: withdrawn.schedule, status: "Pending" });
+
+  if (!stillPending) {
+    await StudentSchedule.updateOne(
+      { _id: withdrawn.schedule, status: "Change Request Pending" },
+      { $set: { status: "Ready for Student Review", blockingStep: "Student to review the schedule" } }
+    );
+  }
+
+  return { id: String(withdrawn._id), status: withdrawn.status, withdrawnAt: withdrawn.resolvedAt };
+}

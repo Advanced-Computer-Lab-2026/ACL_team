@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarClock, CircleAlert, Clock3, Lock, MapPin, RefreshCw, Send } from "lucide-react";
+import { ArrowRight, CalendarClock, CircleAlert, Clock3, Lock, MapPin, RefreshCw, Send, Undo2 } from "lucide-react";
 
-import { useToast } from "../components/feedbackContext.js";
-import { getSlotChangeOptions, requestSlotChange } from "../services/slotChangeService.js";
+import { useConfirm, useToast } from "../components/feedbackContext.js";
+import {
+  getMySlotChangeRequests,
+  getSlotChangeOptions,
+  requestSlotChange,
+  withdrawSlotChangeRequest,
+} from "../services/slotChangeService.js";
 
 const NOTE_MAX = 500;
 
@@ -80,11 +85,83 @@ function SlotCard({ slot, open, canRequest, busy, onOpen, onClose, onSend }) {
   );
 }
 
+const STATUS_FILTERS = ["All", "Pending", "Approved", "Rejected", "Withdrawn"];
+
+const slotText = (slot) => `${slot.type} group ${slot.groupNumber} · ${slot.day} ${slot.startTime}–${slot.endTime} · ${slot.room}`;
+
+const formatDateTime = (value) =>
+  value
+    ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Cairo" })
+    : "—";
+
+// Requirement 41: one of my requests, its status, and the response
+function RequestCard({ request, busy, onWithdraw }) {
+  return (
+    <article className={`sc-request status-${request.status.toLowerCase()}`}>
+      <header>
+        <div>
+          <span className="sc-code">{request.course?.code}</span>
+          <h3>{request.course?.name}</h3>
+        </div>
+
+        <span className={`sc-status ${request.status.toLowerCase()}`}>{request.status}</span>
+      </header>
+
+      <p className="sc-current">
+        <small>Current {request.slotType.toLowerCase()}</small>
+        {request.currentSlot ? slotText(request.currentSlot) : "This slot is no longer in your schedule"}
+      </p>
+
+      {request.note && (
+        <p className="sc-note">
+          <small>Your note</small>
+          {request.note}
+        </p>
+      )}
+
+      {request.response && (
+        <div className="sc-response">
+          <small>
+            {request.status === "Approved" ? "Approved" : "Rejected"}
+            {request.response.answeredBy ? ` by ${request.response.answeredBy.fullName}` : ""}
+            {request.response.answeredAt ? ` on ${formatDateTime(request.response.answeredAt)}` : ""}
+          </small>
+
+          {request.response.replacementSlot && (
+            <p className="sc-replacement">
+              <ArrowRight size={16} /> New slot: {slotText(request.response.replacementSlot)}
+            </p>
+          )}
+
+          {request.response.note && <p>{request.response.note}</p>}
+        </div>
+      )}
+
+      <footer>
+        <span>
+          Sent {formatDateTime(request.submittedAt)}
+          {request.withdrawnAt ? ` · withdrawn ${formatDateTime(request.withdrawnAt)}` : ""}
+        </span>
+
+        {request.status === "Pending" && (
+          <button type="button" className="button secondary" disabled={busy} onClick={() => onWithdraw(request)}>
+            <Undo2 size={15} /> Withdraw
+          </button>
+        )}
+      </footer>
+    </article>
+  );
+}
+
 // Requirement 40: an advising student asks for a change to one assigned slot.
 // The student cannot change the slot directly; an advisor or coordinator decides.
 function SlotChanges() {
   const toast = useToast();
+  const confirm = useConfirm();
 
+  const [tab, setTab] = useState("request");
+  const [requests, setRequests] = useState([]);
+  const [statusFilter, setStatusFilter] = useState("All");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -96,7 +173,10 @@ function SlotChanges() {
     setError("");
 
     try {
-      setData(await getSlotChangeOptions());
+      const [options, mine] = await Promise.all([getSlotChangeOptions(), getMySlotChangeRequests()]);
+
+      setData(options);
+      setRequests(mine);
     } catch (err) {
       setError(err.response?.data?.message || "Your schedule could not be loaded.");
     } finally {
@@ -128,6 +208,42 @@ function SlotChanges() {
     }
   }
 
+  // Requirement 42: withdraw a pending request, after asking
+  async function withdraw(request) {
+    const confirmed = await confirm({
+      title: "Withdraw this request?",
+      message: `Your request to change ${request.course?.code} ${request.slotType.toLowerCase()} will be cancelled. You can send a new one later.`,
+      confirmLabel: "Withdraw request",
+      tone: "danger",
+    });
+
+    if (!confirmed) return;
+
+    setSending(true);
+
+    try {
+      const result = await withdrawSlotChangeRequest(request.id);
+
+      toast.success(result.message, "Request withdrawn");
+      await load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "The request could not be withdrawn.", "Could not withdraw");
+      await load();
+    } finally {
+      setSending(false);
+    }
+  }
+
+  const counts = useMemo(() => {
+    const result = { All: requests.length };
+
+    for (const request of requests) result[request.status] = (result[request.status] ?? 0) + 1;
+
+    return result;
+  }, [requests]);
+
+  const shownRequests = statusFilter === "All" ? requests : requests.filter((r) => r.status === statusFilter);
+
   // One section per course, so a course's lecture, tutorial and lab sit together
   const courses = useMemo(() => {
     const groups = new Map();
@@ -150,7 +266,7 @@ function SlotChanges() {
       <div className="page-heading">
         <div>
           <p className="eyebrow">Advising student{data?.term ? ` · ${data.term.label}` : ""}</p>
-          <h1>Request a slot change</h1>
+          <h1>Slot changes</h1>
           <p className="page-description">
             Choose the lecture, tutorial or lab you want changed. Your advisor decides and picks the new slot.
           </p>
@@ -175,6 +291,48 @@ function SlotChanges() {
       )}
 
       {data && (
+        <div className="template-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === "request"} className={tab === "request" ? "active" : ""} onClick={() => setTab("request")}>
+            Request a change
+          </button>
+          <button type="button" role="tab" aria-selected={tab === "mine"} className={tab === "mine" ? "active" : ""} onClick={() => setTab("mine")}>
+            My requests <span>{requests.length}</span>
+          </button>
+        </div>
+      )}
+
+      {data && tab === "mine" && (
+        <>
+          <div className="acad-switch" role="tablist" aria-label="Filter by status">
+            {STATUS_FILTERS.map((name) => (
+              <button
+                key={name}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === name}
+                className={statusFilter === name ? "active" : ""}
+                onClick={() => setStatusFilter(name)}
+              >
+                {name} <span>{counts[name] ?? 0}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="sc-requests">
+            {shownRequests.map((request) => (
+              <RequestCard key={request.id} request={request} busy={sending} onWithdraw={withdraw} />
+            ))}
+          </div>
+
+          {shownRequests.length === 0 && (
+            <p className="sc-empty">
+              {requests.length === 0 ? "You have not asked for any slot change yet." : `No ${statusFilter.toLowerCase()} requests.`}
+            </p>
+          )}
+        </>
+      )}
+
+      {data && tab === "request" && (
         <>
           {data.eligible ? (
             <div className="sc-banner open">
