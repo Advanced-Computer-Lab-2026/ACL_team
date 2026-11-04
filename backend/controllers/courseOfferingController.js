@@ -2159,3 +2159,170 @@ export async function createOverflowGroupForOffering(req, res) {
     return sendError(res, error, "createOverflowGroupForOffering", "Failed to create the new group.");
   }
 }
+
+/* ------------------------------------------------------------------ *
+ * REQUIREMENT 24 - DUPLICATE OFFERINGS FROM AN EARLIER TERM
+ * ------------------------------------------------------------------ */
+
+const termLabelOf = (term) => `${term.season} ${term.academicYear}`;
+
+// POST /api/course-offerings/duplicate  { sourceTerm, targetTerm, dryRun? }
+// With dryRun: true nothing is written; the response previews what would be copied or skipped.
+// Copies the offered courses, instructors, eligible groups and every lecture,
+// tutorial and lab group (day, time, room, max capacity) as unpublished drafts.
+// Students, seat counts, schedules, requests, publication and history are not copied.
+export async function duplicateCourseOfferings(req, res) {
+  try {
+    const { sourceTerm, targetTerm } = req.body || {};
+    const dryRun = req.body?.dryRun === true;
+
+    if (!HEX24.test(String(sourceTerm || "")) || !HEX24.test(String(targetTerm || ""))) {
+      return res.status(400).json({ message: "Choose both the source term and the target term." });
+    }
+
+    if (String(sourceTerm) === String(targetTerm)) {
+      return res.status(400).json({ message: "The source and target terms must be different." });
+    }
+
+    const [source, target] = await Promise.all([
+      AcademicTerm.findById(sourceTerm),
+      AcademicTerm.findById(targetTerm),
+    ]);
+
+    if (!source || !target) {
+      return res.status(404).json({ message: "The source or target term does not exist." });
+    }
+
+    if (new Date(source.termStart) >= new Date(target.termStart)) {
+      return res.status(400).json({
+        message: `${termLabelOf(source)} is not before ${termLabelOf(target)}. Choose an earlier term to copy from.`,
+      });
+    }
+
+    const started = checkTermNotStarted(target);
+
+    if (started) {
+      return res.status(409).json({ message: started });
+    }
+
+    const sourceOfferings = await CourseOffering.find({ term: source._id }).populate("course").lean();
+
+    if (sourceOfferings.length === 0) {
+      return res.status(404).json({ message: `${termLabelOf(source)} has no course offerings to copy.` });
+    }
+
+    const existing = new Set(
+      (await CourseOffering.find({ term: target._id }).select("course").lean()).map((o) => String(o.course))
+    );
+
+    const created = [];
+    const skipped = [];
+
+    for (const offering of sourceOfferings) {
+      const label = courseLabel(offering.course);
+
+      // Never overwrite an offering the target term already has
+      if (existing.has(String(offering.course?._id))) {
+        skipped.push({ course: label, reason: "Already has an offering in the target term." });
+        continue;
+      }
+
+      const misfit = checkCourseFitsTerm(offering.course, target, offering.eligibleGroups);
+
+      if (misfit) {
+        skipped.push({ course: label, reason: misfit });
+        continue;
+      }
+
+      if (dryRun) {
+        created.push({
+          offeringId: String(offering._id),
+          course: label,
+          instructors: offering.instructors,
+          slots: await Slot.countDocuments({ offering: offering._id }),
+        });
+        continue;
+      }
+
+      let copy = null;
+
+      try {
+        copy = await CourseOffering.create({
+          course: offering.course._id,
+          term: target._id,
+          instructors: offering.instructors,
+          eligibleGroups: offering.eligibleGroups,
+          published: false,
+        });
+
+        const sourceSlots = await Slot.find({ offering: offering._id }).lean();
+
+        await Slot.insertMany(
+          sourceSlots.map((slot) => ({
+            offering: copy._id,
+            course: copy.course,
+            term: target._id,
+            type: slot.type,
+            groupNumber: slot.groupNumber,
+            lectureGroup: slot.lectureGroup,
+            day: slot.day,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+            room: slot.room,
+            maxCapacity: slot.maxCapacity,
+            // The copy starts empty: remaining capacity is recalculated from maxCapacity
+            assignedCount: 0,
+          }))
+        );
+
+        existing.add(String(copy.course));
+        created.push({
+          offeringId: String(copy._id),
+          course: label,
+          instructors: offering.instructors,
+          slots: sourceSlots.length,
+        });
+      } catch (error) {
+        // All or nothing per course: remove a half-copied offering
+        if (copy) {
+          await Slot.deleteMany({ offering: copy._id });
+          await CourseOffering.deleteOne({ _id: copy._id });
+        }
+
+        skipped.push({ course: label, reason: `Could not be copied (${error.message}).` });
+      }
+    }
+
+    if (dryRun) {
+      return res.status(200).json({
+        dryRun: true,
+        message: `${created.length} offering${created.length === 1 ? "" : "s"} would be copied; ${skipped.length} would be skipped.`,
+        source: { id: String(source._id), label: termLabelOf(source) },
+        target: { id: String(target._id), label: termLabelOf(target) },
+        created,
+        skipped,
+        conflictCount: 0,
+        conflicts: [],
+      });
+    }
+
+    // Flag room, instructor and student clashes that involve a copied offering
+    const copiedIds = new Set(created.map((c) => c.offeringId));
+    const conflicts = (await findTermConflicts(target._id)).filter(
+      (c) => copiedIds.has(c.a.offeringId) || copiedIds.has(c.b.offeringId)
+    );
+
+    return res.status(201).json({
+      dryRun: false,
+      message: `${created.length} offering${created.length === 1 ? "" : "s"} copied from ${termLabelOf(source)} into ${termLabelOf(target)} as unpublished drafts; ${skipped.length} skipped.`,
+      source: { id: String(source._id), label: termLabelOf(source) },
+      target: { id: String(target._id), label: termLabelOf(target) },
+      created,
+      skipped,
+      conflictCount: conflicts.length,
+      conflicts: conflicts.slice(0, 50),
+    });
+  } catch (error) {
+    return sendError(res, error, "duplicateCourseOfferings", "Failed to duplicate the course offerings.");
+  }
+}

@@ -136,3 +136,12 @@ export async function deleteCourseOffering(offeringId) {
   const response = await api.delete(`/course-offerings/${offeringId}`);
   return response.data;
 }
+
+/** Req 24: copy an earlier term's offerings into a target term as unpublished drafts. */
+export async function duplicateCourseOfferings(sourceTerm, targetTerm, { dryRun = false } = {}) {
+  requireValue(sourceTerm, "Choose the term to copy from.");
+  requireValue(targetTerm, "Choose the term to copy into.");
+
+  const response = await api.post("/course-offerings/duplicate", { sourceTerm, targetTerm, dryRun });
+  return response.data;
+}

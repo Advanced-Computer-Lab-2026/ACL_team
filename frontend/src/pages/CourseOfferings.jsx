@@ -9,6 +9,7 @@ import {
   ArrowRight,
   BookOpen,
   Clock,
+  Copy,
   Eye,
   EyeOff,
   MapPin,
@@ -20,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 
+import { useLocation, useNavigate } from "react-router-dom";
 import api from "../services/api.js";
 
 import {
@@ -779,6 +781,8 @@ function CapacityBar({ assigned, max }) {
 
 function CourseOfferings() {
   const { toasts, push, dismiss } = useToasts();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const [terms, setTerms] = useState([]);
   const [courses, setCourses] = useState([]);
@@ -917,7 +921,9 @@ function CourseOfferings() {
 
         setTerms(loaded);
 
-        const firstId = loaded[0]?._id || "";
+        // Coming back from "Copy from term" opens the term that was just filled
+        const wanted = location.state?.termId;
+        const firstId = loaded.some((t) => t._id === wanted) ? wanted : loaded[0]?._id || "";
         setSelectedTermId(firstId);
         setForm((c) => ({ ...c, term: firstId }));
       } catch (err) {
@@ -1274,15 +1280,28 @@ function CourseOfferings() {
           </p>
         </div>
 
-        <button
-          type="button"
-          className="co-btn primary"
-          onClick={openWizard}
-          disabled={!selectedTermId}
-        >
-          <Plus size={16} />
-          New offering
-        </button>
+        <div className="co-header-actions">
+          <button
+            type="button"
+            className="co-btn"
+            onClick={() => navigate("/offerings/copy", { state: { termId: selectedTermId } })}
+            disabled={loadingTerms || terms.length < 2}
+            title="Copy the offerings of an earlier term into an upcoming term"
+          >
+            <Copy size={16} />
+            Copy from term
+          </button>
+
+          <button
+            type="button"
+            className="co-btn primary"
+            onClick={openWizard}
+            disabled={!selectedTermId}
+          >
+            <Plus size={16} />
+            New offering
+          </button>
+        </div>
       </div>
 
       <div className="co-toolbar">
