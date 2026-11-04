@@ -1,6 +1,14 @@
 import { Router } from "express";
 
-import { showMyRequests, showOptions, submitRequest, withdrawRequest } from "../controllers/slotChangeRequestController.js";
+import {
+  showMyRequests,
+  showOptions,
+  staffDetail,
+  staffFilters,
+  staffList,
+  submitRequest,
+  withdrawRequest,
+} from "../controllers/slotChangeRequestController.js";
 import devCurrentUser from "../middleware/devCurrentUser.js";
 
 const router = Router();
@@ -23,6 +31,24 @@ function requireAdvisingStudent(req, res, next) {
 
   return next();
 }
+
+function requireAdvisorOrCoordinator(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ code: "UNAUTHENTICATED", message: "You need to be signed in." });
+  }
+
+  if (!["advisor", "coordinator"].includes(req.user.role)) {
+    return res.status(403).json({ code: "FORBIDDEN", message: "Only advisors and coordinators can review slot-change requests." });
+  }
+
+  return next();
+}
+
+// Requirements 43-46: an Advisor sees their own students' requests, a Coordinator sees all.
+// These must stay above "/:id/withdraw" so "staff" is never read as a request id.
+router.get("/staff", requireAdvisorOrCoordinator, staffList);
+router.get("/staff/filters", requireAdvisorOrCoordinator, staffFilters);
+router.get("/staff/:id", requireAdvisorOrCoordinator, staffDetail);
 
 // The student's own page: is it open, and which slots can be changed
 router.get("/options", requireAdvisingStudent, showOptions);

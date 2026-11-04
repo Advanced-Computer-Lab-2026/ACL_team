@@ -110,6 +110,13 @@ export const NAV_LINKS = [
   },
 
   {
+    to: "/slot-change-requests",
+    label: "Slot-change requests",
+    icon: Repeat,
+    roles: ["advisor", "coordinator"],
+  },
+
+  {
     to: "/pending-work",
     label: "Pending Work",
     icon: ListChecks,

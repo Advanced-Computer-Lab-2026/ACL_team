@@ -5,6 +5,11 @@ import {
   listMySlotChangeRequests,
   withdrawSlotChangeRequest,
 } from "../services/slotChangeRequestService.js";
+import {
+  getSlotChangeRequestDetail,
+  listSlotChangeRequests,
+  slotChangeFilterOptions,
+} from "../services/staffSlotChangeService.js";
 
 function sendError(res, error, label) {
   if (error instanceof SlotChangeError) {
@@ -53,5 +58,34 @@ export async function withdrawRequest(req, res) {
     return res.status(200).json({ message: "Your request was withdrawn.", request });
   } catch (error) {
     return sendError(res, error, "withdrawRequest");
+  }
+}
+
+/* ----------------------------------------------------------- Advisor / Coordinator (Reqs 43-46) */
+
+// GET /api/slot-change-requests/staff?q=&status=&advisorId=&courseId=&from=&to=
+export async function staffList(req, res) {
+  try {
+    return res.status(200).json(await listSlotChangeRequests(req.user, req.query));
+  } catch (error) {
+    return sendError(res, error, "staffList");
+  }
+}
+
+// GET /api/slot-change-requests/staff/filters
+export async function staffFilters(req, res) {
+  try {
+    return res.status(200).json(await slotChangeFilterOptions(req.user));
+  } catch (error) {
+    return sendError(res, error, "staffFilters");
+  }
+}
+
+// GET /api/slot-change-requests/staff/:id
+export async function staffDetail(req, res) {
+  try {
+    return res.status(200).json({ request: await getSlotChangeRequestDetail(req.user, req.params.id) });
+  } catch (error) {
+    return sendError(res, error, "staffDetail");
   }
 }

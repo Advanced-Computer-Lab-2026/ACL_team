@@ -1768,3 +1768,132 @@ html {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* ------------------------------------------------------------ staff slot-change requests (Reqs 43-46) */
+
+.ss-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: var(--radius-card);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.ss-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.ss-tools .search-field {
+  flex: 1 1 340px;
+}
+
+.ss-filters {
+  align-items: flex-end;
+}
+
+.ss-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 170px;
+  flex: 1 1 170px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.ss-filters select,
+.ss-filters input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 46px;
+}
+
+.ss-clear {
+  height: 46px;
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: var(--blue-soft);
+  color: var(--primary-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ss-results {
+  padding: 8px 12px 12px;
+  border-radius: var(--radius-card);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.ss-table {
+  max-height: 62vh;
+  overflow: auto;
+  border-radius: 14px;
+}
+
+.ss-table tbody tr {
+  cursor: pointer;
+}
+
+.ss-table td {
+  vertical-align: middle;
+}
+
+.ss-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ss-detail > div:first-child {
+  display: flex;
+}
+
+.ss-note {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.4);
+  border: 1px solid var(--glass-border);
+}
+
+[data-theme="dark"] .ss-note {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.ss-note small {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.ss-note p {
+  margin: 4px 0 0;
+}
+
+.ss-detail .student-details-header .sc-status {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fbf2e7;
+}
+
+.ss-detail a.button,
+.ss-detail a.button:hover {
+  text-decoration: none;
+}
