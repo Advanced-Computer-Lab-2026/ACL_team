@@ -2892,6 +2892,17 @@ input[aria-invalid="true"] {
   margin: 0;
 }
 
+.save-draft {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.save-draft textarea {
+  width: 100%;
+}
+
 .mandatory-select .acad-table {
   margin-bottom: 12px;
 }

@@ -550,3 +550,52 @@ test("Req 73: hours above the allowance are extra; unapproved extra hours are sh
   assert.equal(after.body.hours.unapprovedExtraHours, 1);
   assert.equal(after.body.hours.remainingHours, 0);
 });
+
+/* ---------------- Requirement 74 ---------------- */
+
+const savePath = (student) => `${draftPath(student)}/save`;
+
+test("Req 74: an incomplete draft is saved with notes and stays editable", async () => {
+  const { advisor, student, term } = await setup();
+  await call(advisor, "POST", draftPath(student), { termId: term._id });
+
+  const { status, body } = await call(advisor, "PUT", savePath(student), {
+    termId: term._id,
+    notes: "  Waiting for the CSEN 301 offering  ",
+  });
+
+  assert.equal(status, 200);
+  assert.equal(body.draft.status, "Draft");
+  assert.equal(body.draft.editable, true);
+  assert.equal(body.draft.notes, "Waiting for the CSEN 301 offering");
+  assert.ok(body.draft.savedAt);
+  assert.equal(body.draft.savedBy.fullName, "advisor");
+});
+
+test("Req 74: a saved draft is loaded again and editing continues", async () => {
+  const context = await setupEligible();
+  const { advisor, coordinator, student, term, db1 } = context;
+  await selectAllMandatory(context);
+  await call(advisor, "PUT", savePath(student), { termId: term._id, notes: "Half done" });
+
+  const later = await call(coordinator, "GET", `${draftPath(student)}?termId=${term._id}`);
+  assert.equal(later.body.draft.notes, "Half done");
+  assert.equal(later.body.draft.courses.length, 2);
+
+  const added = await call(coordinator, "POST", coursesPath(student), { termId: term._id, courseId: db1._id });
+  assert.equal(added.status, 200);
+  assert.equal(added.body.draft.notes, "Half done");
+});
+
+test("Req 74: saving needs an editable draft and text notes", async () => {
+  const { advisor, student, term } = await setup();
+
+  const missing = await call(advisor, "PUT", savePath(student), { termId: term._id });
+  assert.equal(missing.status, 404);
+  assert.equal(missing.body.error.code, "DRAFT_NOT_FOUND");
+
+  await call(advisor, "POST", draftPath(student), { termId: term._id });
+  const invalid = await call(advisor, "PUT", savePath(student), { termId: term._id, notes: 5 });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.body.error.code, "INVALID_NOTES");
+});

@@ -70,6 +70,10 @@ const studentScheduleSchema = new mongoose.Schema(
     // Advising drafts: who opened the draft and who last saved a change
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    // Advising drafts: an incomplete draft saved to continue later (Req 74)
+    draftNotes: { type: String, trim: true, maxlength: 2000 },
+    savedAt: { type: Date },
+    savedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }
 );

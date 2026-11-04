@@ -114,6 +114,9 @@ function draftSummary(schedule) {
     mandatorySelectedAt: schedule.mandatorySelectedAt || null,
     createdBy: schedule.createdBy || null,
     updatedBy: schedule.updatedBy || null,
+    notes: schedule.draftNotes || "",
+    savedAt: schedule.savedAt || null,
+    savedBy: schedule.savedBy || null,
     createdAt: schedule.createdAt,
     updatedAt: schedule.updatedAt,
   };
@@ -277,6 +280,7 @@ async function findSchedule(studentId, termId) {
     .populate("courses", "code name creditHours courseType")
     .populate("createdBy", "fullName")
     .populate("updatedBy", "fullName")
+    .populate("savedBy", "fullName")
     .lean();
 }
 
@@ -483,6 +487,34 @@ export async function removeCourse({ viewer, studentId, termId, courseId }) {
   );
   schedule.courses = schedule.courses.filter((id) => String(id) !== String(courseId));
   schedule.slots = schedule.slots.filter((id) => !courseSlots.has(String(id)));
+  schedule.updatedBy = viewer._id;
+  await schedule.save();
+
+  return draftView(student, term);
+}
+
+/*
+ * Requirement 74
+ * Saves the draft as it is, complete or not, with optional notes, so the
+ * Advisor / Coordinator can continue later. Nothing is validated and the
+ * status stays Draft (or Reopened); every course change is already stored.
+ */
+export async function saveDraft({ viewer, studentId, termId, notes }) {
+  if (notes !== undefined && notes !== null && typeof notes !== "string") {
+    throw new DraftScheduleError(400, "INVALID_NOTES", "Notes must be text.");
+  }
+  if (typeof notes === "string" && notes.trim().length > 2000) {
+    throw new DraftScheduleError(400, "INVALID_NOTES", "Notes can be at most 2000 characters.");
+  }
+
+  const student = await loadStudent(studentId);
+  ensureCanBuild(viewer, student);
+  const term = await loadTerm(termId);
+  const schedule = await loadEditableDraft(student, term);
+
+  if (typeof notes === "string") schedule.draftNotes = notes.trim();
+  schedule.savedAt = new Date();
+  schedule.savedBy = viewer._id;
   schedule.updatedBy = viewer._id;
   await schedule.save();
 

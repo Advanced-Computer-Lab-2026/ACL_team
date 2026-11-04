@@ -9,6 +9,7 @@ import {
   selectStudentMandatoryCourses,
   addStudentDraftCourse,
   removeStudentDraftCourse,
+  saveStudentDraft,
 } from "../controllers/draftScheduleController.js";
 
 const router = express.Router();
@@ -106,5 +107,21 @@ DELETE /api/drafts/students/:studentId/courses/:courseId?termId=...
 ============================================================
 */
 router.delete("/students/:studentId/courses/:courseId", removeStudentDraftCourse);
+
+/*
+============================================================
+REQUIREMENT 74
+Save an incomplete draft (with optional notes) to continue later.
+
+PUT /api/drafts/students/:studentId/save
+
+Body:
+{
+  "termId": "...",
+  "notes": "..."
+}
+============================================================
+*/
+router.put("/students/:studentId/save", saveStudentDraft);
 
 export default router;

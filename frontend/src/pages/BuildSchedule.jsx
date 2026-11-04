@@ -6,12 +6,14 @@ import {
   getDraftTerms,
   getStudentDraft,
   removeDraftCourse,
+  saveDraft,
   selectMandatoryCourses,
 } from "../services/draftScheduleService";
 import AdvisingSummary from "../components/AdvisingSummary";
 import MandatoryCourses from "../components/MandatoryCourses";
 import EligibleCourses from "../components/EligibleCourses";
 import DraftHoursSummary from "../components/DraftHoursSummary";
+import SaveDraftPanel from "../components/SaveDraftPanel";
 import StudentPreferences from "./StudentPreferences";
 
 function errorMessage(err, fallback) {
@@ -34,6 +36,7 @@ function statusClass(status) {
  * Requirement 71: add an eligible non-mandatory course.
  * Requirement 72: remove a non-mandatory course.
  * Requirement 73: selected, allowed, extra and remaining credit hours.
+ * Requirement 74: save an incomplete draft and continue editing later.
  * Route: /students/:studentId/draft
  */
 function BuildSchedule() {
@@ -116,6 +119,15 @@ function BuildSchedule() {
       setData(await addDraftCourse(studentId, termId, courseId));
     } catch (err) {
       setError(errorMessage(err, "Failed to add the course."));
+    }
+  }
+
+  async function handleSaveDraft(notes) {
+    try {
+      setError("");
+      setData(await saveDraft(studentId, termId, notes));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to save the draft."));
     }
   }
 
@@ -263,6 +275,8 @@ function BuildSchedule() {
                 </table>
               </div>
             )}
+
+            <SaveDraftPanel key={`${draft._id}-${draft.savedAt}`} draft={draft} onSave={handleSaveDraft} />
           </div>
         )}
       </section>

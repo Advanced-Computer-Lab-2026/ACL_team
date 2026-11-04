@@ -6,6 +6,7 @@ import {
   selectMandatoryCourses,
   addCourse,
   removeCourse,
+  saveDraft,
 } from "../services/draftScheduleService.js";
 
 function handleError(res, error) {
@@ -123,6 +124,25 @@ export async function removeStudentDraftCourse(req, res) {
       studentId: req.params.studentId,
       termId: req.query.termId,
       courseId: req.params.courseId,
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 74
+ * Save an incomplete draft to continue later.
+ */
+export async function saveStudentDraft(req, res) {
+  try {
+    const result = await saveDraft({
+      viewer: req.user,
+      studentId: req.params.studentId,
+      termId: req.body?.termId,
+      notes: req.body?.notes,
     });
 
     return res.status(200).json(result);

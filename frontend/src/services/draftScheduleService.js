@@ -57,3 +57,11 @@ export async function removeDraftCourse(studentId, termId, courseId) {
   });
   return response.data;
 }
+
+/**
+ * Requirement 74: save an incomplete draft (with optional notes) to continue later.
+ */
+export async function saveDraft(studentId, termId, notes) {
+  const response = await api.put(`/drafts/students/${studentId}/save`, { termId, notes });
+  return response.data;
+}
