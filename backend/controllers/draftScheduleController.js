@@ -1,0 +1,72 @@
+import {
+  DraftScheduleError,
+  listDraftTerms,
+  getDraft,
+  createDraft,
+} from "../services/draftScheduleService.js";
+
+function handleError(res, error) {
+  if (error instanceof DraftScheduleError) {
+    return res.status(error.status).json({
+      error: {
+        code: error.code,
+        message: error.message,
+      },
+    });
+  }
+
+  console.error("Draft schedule error:", error);
+
+  return res.status(500).json({
+    error: {
+      code: "INTERNAL_SERVER_ERROR",
+      message: "An unexpected error occurred.",
+    },
+  });
+}
+
+/*
+ * Terms whose advising deadline has not passed.
+ */
+export async function getDraftTerms(req, res) {
+  try {
+    return res.status(200).json(await listDraftTerms());
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * The student's draft for ?termId= (draft is null when none exists).
+ */
+export async function getStudentDraft(req, res) {
+  try {
+    const result = await getDraft({
+      viewer: req.user,
+      studentId: req.params.studentId,
+      termId: req.query.termId,
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 62
+ * Create an open draft schedule.
+ */
+export async function createStudentDraft(req, res) {
+  try {
+    const result = await createDraft({
+      viewer: req.user,
+      studentId: req.params.studentId,
+      termId: req.body?.termId,
+    });
+
+    return res.status(201).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}

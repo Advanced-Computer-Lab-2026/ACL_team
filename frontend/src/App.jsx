@@ -45,6 +45,7 @@ import StudentPreferencesList from "./pages/StudentPreferencesList.jsx";
 // Advisor pages
 import AdvisorStudents from "./pages/AdvisorStudents";
 import StudentAdvisingDetails from "./pages/StudentAdvisingDetails";
+import BuildSchedule from "./pages/BuildSchedule";
 
 // Schedule Templates - Req 28 + Req 29
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
@@ -340,6 +341,11 @@ function App() {
                         element={
                           <StudentAdvisingDetails mode="advisor" />
                         }
+                      />
+
+                      <Route
+                        path="/students/:studentId/draft"
+                        element={<BuildSchedule />}
                       />
 
                       <Route

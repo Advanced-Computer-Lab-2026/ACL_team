@@ -2864,6 +2864,26 @@ input[aria-invalid="true"] {
   font-size: 1.05rem;
 }
 
+/* Build schedule page (Requirements 60, 62, 63, 70-74, 79) */
+.build-schedule-term {
+  margin-bottom: 16px;
+}
+
+.build-schedule-empty h2,
+.build-schedule-draft h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.build-schedule-empty p {
+  margin: 0 0 14px;
+  color: var(--muted);
+}
+
 .page-container .template-tabs {
   align-self: flex-start;
   margin-bottom: 0;

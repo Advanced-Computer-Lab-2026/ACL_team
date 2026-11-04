@@ -22,6 +22,7 @@ import academicTermRoutes from "./routes/academicTermRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
+import draftScheduleRoutes from "./routes/draftScheduleRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
 import currentTermRoutes from "./routes/currentTermRoutes.js";
 
@@ -87,6 +88,11 @@ app.use("/api/student-management", studentDirectoryRoutes);
 // Advising
 // =========================
 app.use("/api/advising", advisingRoutes);
+
+// =========================
+// Advising Drafts (building an advising student's schedule)
+// =========================
+app.use("/api/drafts", draftScheduleRoutes);
 
 // =========================
 // Academic Terms

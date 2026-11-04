@@ -59,6 +59,9 @@ const studentScheduleSchema = new mongoose.Schema(
     processedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     // True when the system placed the student in a random template with free seats
     autoAssigned: { type: Boolean, default: false },
+    // Advising drafts: who opened the draft and who last saved a change
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }
 );

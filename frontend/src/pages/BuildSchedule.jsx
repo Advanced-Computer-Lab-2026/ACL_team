@@ -1,0 +1,202 @@
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import {
+  createStudentDraft,
+  getDraftTerms,
+  getStudentDraft,
+} from "../services/draftScheduleService";
+import AdvisingSummary from "../components/AdvisingSummary";
+import StudentPreferences from "./StudentPreferences";
+
+function errorMessage(err, fallback) {
+  return err?.response?.data?.error?.message || fallback;
+}
+
+function formatDateTime(value) {
+  return value ? new Date(value).toLocaleString() : "—";
+}
+
+function statusClass(status) {
+  return String(status || "").toLowerCase().replace(/\s+/g, "-");
+}
+
+/*
+ * Building an advising student's schedule (Advisor / Coordinator).
+ * Requirement 62: create an open draft while the student's preferences are shown.
+ * Route: /students/:studentId/draft
+ */
+function BuildSchedule() {
+  const { studentId } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const backTarget = location.state?.backTo || `/students/${studentId}/advising`;
+
+  const [terms, setTerms] = useState([]);
+  const [termId, setTermId] = useState("");
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  // Terms still open for advising; the earliest one is selected first
+  useEffect(() => {
+    getDraftTerms()
+      .then(({ terms: open }) => {
+        setTerms(open);
+        setTermId(open[0]?._id || "");
+        if (!open.length) setLoading(false);
+      })
+      .catch((err) => {
+        setError(errorMessage(err, "Failed to load academic terms."));
+        setLoading(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!termId) return;
+    let cancelled = false;
+
+    setLoading(true);
+    setError("");
+    getStudentDraft(studentId, termId)
+      .then((result) => {
+        if (!cancelled) setData(result);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setData(null);
+          setError(errorMessage(err, "Failed to load the draft schedule."));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [studentId, termId]);
+
+  async function handleCreate() {
+    try {
+      setCreating(true);
+      setError("");
+      setData(await createStudentDraft(studentId, termId));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to create the draft schedule."));
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  const student = data?.student;
+  const draft = data?.draft;
+
+  return (
+    <div className="page-container build-schedule">
+      <div className="page-heading">
+        <div>
+          <button className="button secondary" onClick={() => navigate(backTarget)}>
+            ← Back to student
+          </button>
+          <p className="eyebrow">ADVISING</p>
+          <h1>Build schedule</h1>
+          {student && (
+            <p className="page-description">
+              {student.fullName} ({student.studentId}) · {student.major} · Semester{" "}
+              {student.currentSemester ?? "—"}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <AdvisingSummary studentId={studentId} />
+
+      <section className="acad-card">
+        <div className="transcript-controls build-schedule-term">
+          <label htmlFor="draft-term">Academic term</label>
+          <select
+            id="draft-term"
+            value={termId}
+            onChange={(e) => setTermId(e.target.value)}
+            disabled={!terms.length}
+          >
+            {terms.map((term) => (
+              <option key={term._id} value={term._id}>
+                {term.season} {term.academicYear} (advising until{" "}
+                {new Date(term.advisingDeadline).toLocaleDateString()})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {!loading && !terms.length && !error && (
+          <p className="acad-empty">No academic term is open for advising right now.</p>
+        )}
+        {error && <p className="error-message">{error}</p>}
+        {loading && termId && <p className="acad-empty">Loading draft...</p>}
+
+        {!loading && data && !draft && (
+          <div className="build-schedule-empty">
+            <h2>No schedule yet</h2>
+            <p>
+              Create an open draft for {data.term.season} {data.term.academicYear}. The student's
+              preferences below are optional and never block the draft.
+            </p>
+            <button className="button primary" onClick={handleCreate} disabled={creating}>
+              {creating ? "Creating..." : "Create draft schedule"}
+            </button>
+          </div>
+        )}
+
+        {!loading && draft && (
+          <div className="build-schedule-draft">
+            <h2>
+              Schedule for {data.term.season} {data.term.academicYear}{" "}
+              <span className={`status-badge ${statusClass(draft.status)}`}>{draft.status}</span>
+            </h2>
+            <p className="acad-empty">
+              Created by {draft.createdBy?.fullName || "—"} on {formatDateTime(draft.createdAt)} ·
+              Last saved {formatDateTime(draft.updatedAt)}
+              {draft.updatedBy?.fullName ? ` by ${draft.updatedBy.fullName}` : ""}
+            </p>
+
+            {draft.courses.length === 0 ? (
+              <p className="acad-empty">No courses selected yet.</p>
+            ) : (
+              <div className="acad-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Course</th>
+                      <th>Hours</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {draft.courses.map((course) => (
+                      <tr key={course._id}>
+                        <td><strong>{course.code}</strong></td>
+                        <td>{course.name}</td>
+                        <td>{course.creditHours}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {termId && (
+        <section>
+          <h2>Scheduling preferences</h2>
+          <StudentPreferences studentId={studentId} termId={termId} embedded />
+        </section>
+      )}
+    </div>
+  );
+}
+
+export default BuildSchedule;

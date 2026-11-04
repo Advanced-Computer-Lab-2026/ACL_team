@@ -432,6 +432,21 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
 
       {!isSelf && <AdvisingSummary studentId={studentId} />}
 
+      {!isSelf && (
+        <div>
+          <button
+            className="button primary"
+            onClick={() =>
+              navigate(`/students/${studentId}/draft`, {
+                state: { backTo: location.pathname },
+              })
+            }
+          >
+            Build schedule
+          </button>
+        </div>
+      )}
+
       <div className="template-tabs" role="tablist">
         {tabs.map((tab) => (
           <button

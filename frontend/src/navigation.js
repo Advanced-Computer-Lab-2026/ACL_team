@@ -36,6 +36,7 @@ const ROUTE_ACCESS = [
   // Advisors and coordinators
   { path: "/advisor/students", roles: ["advisor"] },
   { path: "/students/:studentId/advising", roles: ["advisor", "coordinator"] },
+  { path: "/students/:studentId/draft", roles: ["advisor", "coordinator"] },
   { path: "/student-preferences", roles: ["advisor", "coordinator"] },
   { path: "/students/:studentId/preferences", roles: ["advisor", "coordinator"] },
 

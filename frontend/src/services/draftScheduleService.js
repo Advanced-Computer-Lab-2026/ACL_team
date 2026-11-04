@@ -1,0 +1,27 @@
+import api from "./api";
+
+/**
+ * Terms whose advising deadline has not passed (Advisor / Coordinator).
+ */
+export async function getDraftTerms() {
+  const response = await api.get("/drafts/terms");
+  return response.data;
+}
+
+/**
+ * The advising student's draft for one term; draft is null when none exists.
+ */
+export async function getStudentDraft(studentId, termId) {
+  const response = await api.get(`/drafts/students/${studentId}`, {
+    params: { termId },
+  });
+  return response.data;
+}
+
+/**
+ * Requirement 62: create an open draft schedule.
+ */
+export async function createStudentDraft(studentId, termId) {
+  const response = await api.post(`/drafts/students/${studentId}`, { termId });
+  return response.data;
+}
