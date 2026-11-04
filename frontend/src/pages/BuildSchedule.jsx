@@ -8,6 +8,7 @@ import {
 } from "../services/draftScheduleService";
 import AdvisingSummary from "../components/AdvisingSummary";
 import MandatoryCourses from "../components/MandatoryCourses";
+import EligibleCourses from "../components/EligibleCourses";
 import StudentPreferences from "./StudentPreferences";
 
 function errorMessage(err, fallback) {
@@ -26,6 +27,7 @@ function statusClass(status) {
  * Building an advising student's schedule (Advisor / Coordinator).
  * Requirement 62: create an open draft while the student's preferences are shown.
  * Requirement 63: select the mandatory courses first.
+ * Requirement 70: view the other courses the student is eligible for.
  * Route: /students/:studentId/draft
  */
 function BuildSchedule() {
@@ -180,6 +182,8 @@ function BuildSchedule() {
               editable={draft.editable}
               onSave={handleSaveMandatory}
             />
+
+            <EligibleCourses eligible={data.eligible} />
 
             <h3>Courses in this draft</h3>
             {draft.courses.length === 0 ? (

@@ -669,14 +669,14 @@ function recordOrder(record) {
   return startYear * 10 + SEASON_ORDER.indexOf(record.season);
 }
 
-function belongsToMajor(course, major) {
+export function belongsToMajor(course, major) {
   if (course.curriculum && course.curriculum.length) {
     return course.curriculum.some((c) => c.major === major);
   }
   return course.major === major || course.major === "both";
 }
 
-function semesterForMajor(course, major) {
+export function semesterForMajor(course, major) {
   const entry = (course.curriculum || []).find((c) => c.major === major);
   return entry ? entry.semester : course.recommendedSemester;
 }

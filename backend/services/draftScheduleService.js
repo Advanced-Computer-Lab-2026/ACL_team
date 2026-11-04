@@ -4,9 +4,12 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import Course from "../models/Course.js";
 import CourseOffering from "../models/CourseOffering.js";
 import StudentSchedule from "../models/StudentSchedule.js";
+import AcademicRecord from "../models/AcademicRecord.js";
 import {
+  belongsToMajor,
   calculateCreditHourAllowance,
   getStudentAcademicHistory,
+  semesterForMajor,
 } from "./advisingService.js";
 
 /*
@@ -156,16 +159,63 @@ async function mandatoryView(student, term, schedule) {
   };
 }
 
+/*
+ * Requirement 70: the other courses the student may take in the term. A course
+ * qualifies when it has a published offering in the term, belongs to the
+ * student's major, is offered in the term's season, sits at or before the
+ * student's current semester and has every prerequisite passed. Completed,
+ * in-progress and mandatory courses are left out (mandatory ones are chosen
+ * in Req 63).
+ */
+async function eligibleView(student, term, schedule, mandatory) {
+  const records = await AcademicRecord.find({ student: student._id }).select("courseCode status").lean();
+  const passed = new Set(records.filter((r) => r.status === "passed").map((r) => r.courseCode));
+  const inProgress = new Set(records.filter((r) => r.status === "inProgress").map((r) => r.courseCode));
+  const mandatoryCodes = new Set(mandatory.candidates.map((c) => c.code));
+  const inDraft = new Set((schedule?.courses || []).map((c) => String(c._id || c)));
+
+  const offerings = await CourseOffering.find({ term: term._id, published: true })
+    .populate("course")
+    .lean();
+
+  const courses = offerings
+    .map((offering) => offering.course)
+    .filter((course) => {
+      if (!course || course.active === false) return false;
+      if (passed.has(course.code) || inProgress.has(course.code)) return false;
+      if (mandatoryCodes.has(course.code)) return false;
+      if (!belongsToMajor(course, student.major)) return false;
+      if (course.offeringSeason?.length && !course.offeringSeason.includes(term.season)) return false;
+      const semester = semesterForMajor(course, student.major);
+      if (semester && semester > (student.currentSemester || 0)) return false;
+      return (course.prerequisites || []).every((code) => passed.has(code));
+    })
+    .map((course) => ({
+      courseId: String(course._id),
+      code: course.code,
+      name: course.name,
+      creditHours: course.creditHours,
+      courseType: course.courseType,
+      semester: semesterForMajor(course, student.major) ?? null,
+      inDraft: inDraft.has(String(course._id)),
+    }))
+    .sort((a, b) => (a.semester || 99) - (b.semester || 99) || a.code.localeCompare(b.code));
+
+  return { courses };
+}
+
 // Everything the Build Schedule page needs for one student and term
 async function draftView(student, term) {
   const schedule = await findSchedule(student._id, term._id);
+  const mandatory = await mandatoryView(student, term, schedule);
 
   return {
     student,
     term: termSummary(term),
     allowance: calculateCreditHourAllowance(student),
     draft: draftSummary(schedule),
-    mandatory: await mandatoryView(student, term, schedule),
+    mandatory,
+    eligible: await eligibleView(student, term, schedule, mandatory),
   };
 }
 

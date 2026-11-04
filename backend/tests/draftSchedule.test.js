@@ -308,3 +308,83 @@ test("Req 63: selecting needs an editable draft", async () => {
   assert.equal(status, 409);
   assert.equal(body.error.code, "DRAFT_NOT_EDITABLE");
 });
+
+/* ---------------- Requirement 70 ---------------- */
+
+async function pass(student, course) {
+  return AcademicRecord.create({
+    student: student._id,
+    course: course._id,
+    courseCode: course.code,
+    academicYear: "2025/2026",
+    season: "Winter",
+    status: "passed",
+    grade: "B",
+    gradePoints: 2.3,
+    creditHours: course.creditHours,
+  });
+}
+
+// Mandatory setup plus a mix of other semester 5 / 6 courses
+async function setupEligible() {
+  const context = await setupMandatory();
+  const { student, term } = context;
+
+  const db1 = await createCourse("CSEN 501", 5);
+  const networks = await Course.create({
+    code: "CSEN 503", name: "Networks", creditHours: 4,
+    curriculum: [{ major: "CS", semester: 5 }], prerequisites: ["CSEN 301"],
+  });
+  const math = await createCourse("MATH 501", 5);
+  const os = await createCourse("CSEN 602", 6);
+  const winterOnly = await Course.create({
+    code: "CSEN 502", name: "Theory", creditHours: 6,
+    curriculum: [{ major: "CS", semester: 5 }], offeringSeason: ["Winter"],
+  });
+  const dmetOnly = await Course.create({
+    code: "DMET 501", name: "Media", creditHours: 4, curriculum: [{ major: "DMET", semester: 5 }],
+  });
+  const unpublished = await createCourse("CSEN 605", 5);
+  const english = await createCourse("RPW 401", 4, 2);
+
+  await pass(student, math);
+  await pass(student, english);
+  for (const course of [db1, networks, math, os, winterOnly, dmetOnly]) await offer(course, term);
+  await offer(unpublished, term, false);
+
+  return { ...context, db1, networks, math, os, winterOnly };
+}
+
+const eligibleCodes = (body) => body.eligible.courses.map((c) => c.code);
+
+test("Req 70: eligible courses follow progression, prerequisites, season and offerings", async () => {
+  const { advisor, student, term } = await setupEligible();
+
+  const { status, body } = await call(advisor, "GET", `${draftPath(student)}?termId=${term._id}`);
+
+  assert.equal(status, 200);
+  // CSEN 503 needs the failed CSEN 301, MATH 501 is passed, CSEN 602 is semester 6,
+  // CSEN 502 is Winter only, DMET 501 is another major, CSEN 605 is unpublished and
+  // CSEN 301 / 401 are mandatory courses
+  assert.deepEqual(eligibleCodes(body), ["CSEN 501"]);
+});
+
+test("Req 70: a course becomes eligible once its prerequisite is passed", async () => {
+  const { advisor, student, term, failed } = await setupEligible();
+  await pass(student, failed);
+
+  const { body } = await call(advisor, "GET", `${draftPath(student)}?termId=${term._id}`);
+
+  assert.ok(eligibleCodes(body).includes("CSEN 503"));
+  assert.ok(!body.mandatory.candidates.some((c) => c.code === "CSEN 301"));
+});
+
+test("Req 70: the Winter-only course is eligible in a Winter term", async () => {
+  const { advisor, student, winterOnly } = await setupEligible();
+  const winter = await createTerm({ season: "Winter" });
+  await offer(winterOnly, winter);
+
+  const { body } = await call(advisor, "GET", `${draftPath(student)}?termId=${winter._id}`);
+
+  assert.deepEqual(eligibleCodes(body), ["CSEN 502"]);
+});
