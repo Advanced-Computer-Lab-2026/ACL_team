@@ -361,3 +361,63 @@ export async function selectMandatoryCourses({ viewer, studentId, termId, course
 
   return draftView(student, term);
 }
+
+// Total credit hours of the courses currently in the draft
+async function selectedHours(schedule) {
+  const courses = await Course.find({ _id: { $in: schedule.courses } }).select("creditHours").lean();
+  return courses.reduce((sum, c) => sum + (c.creditHours || 0), 0);
+}
+
+/*
+ * Requirement 71
+ * Adds one eligible (Req 70) non-mandatory course. Mandatory courses must be
+ * selected first (Req 63), and once the allowance is used up no other course
+ * can be added unless extra hours were approved for the draft.
+ */
+export async function addCourse({ viewer, studentId, termId, courseId }) {
+  const student = await loadStudent(studentId);
+  ensureCanBuild(viewer, student);
+  const term = await loadTerm(termId);
+  const schedule = await loadEditableDraft(student, term);
+
+  if (!schedule.mandatorySelectedAt) {
+    throw new DraftScheduleError(
+      409,
+      "MANDATORY_NOT_SELECTED",
+      "Save the mandatory course selection before adding other courses."
+    );
+  }
+
+  if (schedule.courses.some((id) => String(id) === String(courseId))) {
+    throw new DraftScheduleError(409, "ALREADY_IN_DRAFT", "This course is already in the draft.");
+  }
+
+  const mandatory = await mandatoryView(student, term, schedule);
+  const { courses } = await eligibleView(student, term, schedule, mandatory);
+  const course = courses.find((c) => c.courseId === String(courseId));
+  if (!course) {
+    throw new DraftScheduleError(
+      400,
+      "NOT_ELIGIBLE",
+      "The student is not eligible for this course in this term."
+    );
+  }
+
+  const { allowedHours } = calculateCreditHourAllowance(student);
+  const limit = allowedHours + (schedule.approvedExtraHours || 0);
+  const hours = await selectedHours(schedule);
+  if (hours + course.creditHours > limit) {
+    throw new DraftScheduleError(
+      409,
+      "EXTRA_HOURS_NOT_APPROVED",
+      `Adding ${course.code} makes ${hours + course.creditHours} hours, above the ${limit} allowed. ` +
+        "Approved extra hours are needed first."
+    );
+  }
+
+  schedule.courses.push(course.courseId);
+  schedule.updatedBy = viewer._id;
+  await schedule.save();
+
+  return draftView(student, term);
+}

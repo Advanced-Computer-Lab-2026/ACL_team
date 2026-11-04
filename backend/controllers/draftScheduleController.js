@@ -4,6 +4,7 @@ import {
   getDraft,
   createDraft,
   selectMandatoryCourses,
+  addCourse,
 } from "../services/draftScheduleService.js";
 
 function handleError(res, error) {
@@ -83,6 +84,25 @@ export async function selectStudentMandatoryCourses(req, res) {
       studentId: req.params.studentId,
       termId: req.body?.termId,
       courseIds: req.body?.courseIds,
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 71
+ * Add an eligible non-mandatory course.
+ */
+export async function addStudentDraftCourse(req, res) {
+  try {
+    const result = await addCourse({
+      viewer: req.user,
+      studentId: req.params.studentId,
+      termId: req.body?.termId,
+      courseId: req.body?.courseId,
     });
 
     return res.status(200).json(result);

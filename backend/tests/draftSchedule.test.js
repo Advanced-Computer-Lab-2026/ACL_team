@@ -388,3 +388,77 @@ test("Req 70: the Winter-only course is eligible in a Winter term", async () => 
 
   assert.deepEqual(eligibleCodes(body), ["CSEN 502"]);
 });
+
+/* ---------------- Requirement 71 ---------------- */
+
+const coursesPath = (student) => `${draftPath(student)}/courses`;
+
+async function selectAllMandatory({ advisor, student, term, failed, unattended }) {
+  return call(advisor, "PUT", mandatoryPath(student), {
+    termId: term._id,
+    courseIds: [failed._id, unattended._id],
+  });
+}
+
+test("Req 71: other courses can only be added after the mandatory selection", async () => {
+  const { advisor, student, term, db1 } = await setupEligible();
+
+  const { status, body } = await call(advisor, "POST", coursesPath(student), {
+    termId: term._id,
+    courseId: db1._id,
+  });
+
+  assert.equal(status, 409);
+  assert.equal(body.error.code, "MANDATORY_NOT_SELECTED");
+});
+
+test("Req 71: an eligible course is added as a non-mandatory course", async () => {
+  const context = await setupEligible();
+  const { advisor, student, term, db1 } = context;
+  await selectAllMandatory(context);
+
+  const { status, body } = await call(advisor, "POST", coursesPath(student), {
+    termId: term._id,
+    courseId: db1._id,
+  });
+
+  assert.equal(status, 200);
+  const added = body.draft.courses.find((c) => c.code === "CSEN 501");
+  assert.equal(added.mandatory, false);
+  assert.equal(body.eligible.courses.find((c) => c.code === "CSEN 501").inDraft, true);
+
+  const again = await call(advisor, "POST", coursesPath(student), { termId: term._id, courseId: db1._id });
+  assert.equal(again.status, 409);
+  assert.equal(again.body.error.code, "ALREADY_IN_DRAFT");
+});
+
+test("Req 71: courses the student is not eligible for are rejected", async () => {
+  const context = await setupEligible();
+  const { advisor, student, term, os, networks } = context;
+  await selectAllMandatory(context);
+
+  for (const course of [os, networks]) {
+    const { status, body } = await call(advisor, "POST", coursesPath(student), {
+      termId: term._id,
+      courseId: course._id,
+    });
+    assert.equal(status, 400, course.code);
+    assert.equal(body.error.code, "NOT_ELIGIBLE");
+  }
+});
+
+test("Req 71: going over the allowance needs approved extra hours", async () => {
+  const context = await setupEligible();
+  const { advisor, student, term } = context;
+  await selectAllMandatory(context); // 10 of 30 hours
+  const big = await createCourse("CSEN 510", 5, 21);
+  await offer(big, term);
+
+  const denied = await call(advisor, "POST", coursesPath(student), { termId: term._id, courseId: big._id });
+  assert.equal(denied.status, 409);
+  assert.equal(denied.body.error.code, "EXTRA_HOURS_NOT_APPROVED");
+
+  await StudentSchedule.updateOne({ student: student._id }, { approvedExtraHours: 1 });
+  const allowed = await call(advisor, "POST", coursesPath(student), { termId: term._id, courseId: big._id });
+  assert.equal(allowed.status, 200);
+});

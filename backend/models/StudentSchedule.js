@@ -64,6 +64,9 @@ const studentScheduleSchema = new mongoose.Schema(
     mandatoryCourses: [{ type: mongoose.Schema.Types.ObjectId, ref: "Course" }],
     // Set once the mandatory selection is saved; other courses come after it
     mandatorySelectedAt: { type: Date },
+    // Hours above the allowance approved through the extra-hours flow
+    // (Requirements 64-69). Other courses may only go over the allowance by this much.
+    approvedExtraHours: { type: Number, default: 0, min: 0 },
     // Advising drafts: who opened the draft and who last saved a change
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },

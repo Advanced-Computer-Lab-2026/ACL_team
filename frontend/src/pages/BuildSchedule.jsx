@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
+  addDraftCourse,
   createStudentDraft,
   getDraftTerms,
   getStudentDraft,
@@ -28,6 +29,7 @@ function statusClass(status) {
  * Requirement 62: create an open draft while the student's preferences are shown.
  * Requirement 63: select the mandatory courses first.
  * Requirement 70: view the other courses the student is eligible for.
+ * Requirement 71: add an eligible non-mandatory course.
  * Route: /students/:studentId/draft
  */
 function BuildSchedule() {
@@ -100,6 +102,15 @@ function BuildSchedule() {
       setData(await selectMandatoryCourses(studentId, termId, courseIds));
     } catch (err) {
       setError(errorMessage(err, "Failed to save the mandatory courses."));
+    }
+  }
+
+  async function handleAddCourse(courseId) {
+    try {
+      setError("");
+      setData(await addDraftCourse(studentId, termId, courseId));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to add the course."));
     }
   }
 
@@ -183,7 +194,12 @@ function BuildSchedule() {
               onSave={handleSaveMandatory}
             />
 
-            <EligibleCourses eligible={data.eligible} />
+            <EligibleCourses
+              eligible={data.eligible}
+              editable={draft.editable}
+              mandatorySelected={Boolean(draft.mandatorySelectedAt)}
+              onAdd={handleAddCourse}
+            />
 
             <h3>Courses in this draft</h3>
             {draft.courses.length === 0 ? (

@@ -36,3 +36,14 @@ export async function selectMandatoryCourses(studentId, termId, courseIds) {
   });
   return response.data;
 }
+
+/**
+ * Requirement 71: add an eligible non-mandatory course to the draft.
+ */
+export async function addDraftCourse(studentId, termId, courseId) {
+  const response = await api.post(`/drafts/students/${studentId}/courses`, {
+    termId,
+    courseId,
+  });
+  return response.data;
+}
