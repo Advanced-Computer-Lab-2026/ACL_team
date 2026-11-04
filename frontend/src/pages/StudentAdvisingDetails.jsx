@@ -10,6 +10,7 @@ import {
 } from "../services/advisingService";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import AdvisingSummary from "../components/AdvisingSummary";
 
 function errorMessage(err, fallback) {
   return (
@@ -428,6 +429,8 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
           </div>
         </div>
       </div>
+
+      {!isSelf && <AdvisingSummary studentId={studentId} />}
 
       <div className="template-tabs" role="tablist">
         {tabs.map((tab) => (

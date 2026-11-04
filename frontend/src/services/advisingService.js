@@ -72,6 +72,15 @@ export async function getStudentAcademicHistory(studentId) {
 }
 
 /**
+ * Requirement 59 (Advisor / Coordinator / Administrator): advising reason,
+ * credit-hour allowance, schedule status and bachelor-project eligibility.
+ */
+export async function getStudentAdvisingOverview(studentId) {
+  const response = await api.get(`/advising/students/${studentId}/overview`);
+  return response.data;
+}
+
+/**
  * Requirement 55 (Advisor / Coordinator): years the student attended.
  */
 export async function getStudentYears(studentId) {

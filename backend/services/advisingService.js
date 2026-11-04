@@ -648,7 +648,9 @@ async function loadAdvisingStudent(studentId, { includeNormal = false } = {}) {
   if (!includeNormal) query.studentType = "advising";
 
   const student = await User.findOne(query)
-    .select("fullName email studentId major currentSemester gpa academicStanding assignedAdvisor")
+    .select(
+      "fullName email studentId major currentSemester gpa academicStanding advisingReason assignedAdvisor updatedAt"
+    )
     .populate("assignedAdvisor", "fullName email")
     .lean();
 
@@ -871,4 +873,122 @@ export async function getStudentAcademicHistory(studentId, options = {}) {
  */
 async function getApprovedRemovals(studentId) {
   return [];
+}
+
+/*
+============================================================
+M1 – REQUIREMENT 59
+Advising reason, credit-hour allowance, schedule status and
+bachelor-project eligibility.
+============================================================
+*/
+
+const ADVISING_REASON_LABELS = {
+  probation: "Probation",
+  failedCourses: "More than two failed courses in a season",
+  unattendedCourses: "Unattended courses",
+  undeclaredMajor: "Undeclared CS or DMET major",
+  transfer: "Transfer from another major or university",
+};
+
+// GUC scale: 0.7 is the best grade, so a HIGHER GPA is worse
+export const PROBATION_GPA = 3.7;
+
+// English courses are identified by their code prefix (AS, SM, CPS, RPW)
+const ENGLISH_COURSE = /^(AS|SM|CPS|RPW)\s/;
+
+/*
+ * Standard allowance: 34 hours for semesters 3-4, 30 for 5-6, 28 for 7 and
+ * 24 from 8 onward. The sheet gives no figure for semesters 1-2, so they get
+ * the semester 3-4 allowance. Probation students get 25% fewer hours, rounded
+ * up, and cannot receive an increase.
+ */
+export function calculateCreditHourAllowance({ currentSemester, gpa }) {
+  const semester = currentSemester || 1;
+  const standardHours = semester <= 4 ? 34 : semester <= 6 ? 30 : semester === 7 ? 28 : 24;
+  const onProbation = typeof gpa === "number" && gpa >= PROBATION_GPA;
+  const allowedHours = onProbation ? Math.ceil(standardHours * 0.75) : standardHours;
+
+  return {
+    standardHours,
+    onProbation,
+    reductionHours: standardHours - allowedHours,
+    allowedHours,
+    canRequestIncrease: !onProbation,
+  };
+}
+
+/*
+ * Eligible when every course from semesters 1-6 and every English course
+ * (including RPW) is passed. Up to two FAILED courses from semesters 1-6 are
+ * tolerated as long as all English courses are complete; any other missing
+ * course (unattended, never taken or still in progress) blocks eligibility.
+ */
+async function calculateBachelorEligibility(student) {
+  const records = await AcademicRecord.find({ student: student._id })
+    .select("courseCode status")
+    .lean();
+
+  const passedCodes = new Set(records.filter((r) => r.status === "passed").map((r) => r.courseCode));
+  const failedCodes = new Set(records.filter((r) => r.status === "failed").map((r) => r.courseCode));
+
+  const courses = await Course.find({ courseType: { $ne: "elective" }, active: { $ne: false } })
+    .select("code name curriculum major recommendedSemester")
+    .lean();
+  const majorCourses = courses.filter((c) => belongsToMajor(c, student.major));
+
+  const missing = (filter) =>
+    majorCourses
+      .filter((c) => filter(c) && !passedCodes.has(c.code))
+      .map((c) => ({ code: c.code, name: c.name }));
+
+  const missingEnglish = missing((c) => ENGLISH_COURSE.test(c.code));
+  const missingCore = missing(
+    (c) => !ENGLISH_COURSE.test(c.code) && (semesterForMajor(c, student.major) || 99) <= 6
+  );
+  const failedCourses = missingCore.filter((c) => failedCodes.has(c.code));
+  const otherMissing = missingCore.filter((c) => !failedCodes.has(c.code));
+
+  const reasons = [];
+  if (missingEnglish.length) {
+    reasons.push(`English courses not complete: ${missingEnglish.map((c) => c.code).join(", ")}`);
+  }
+  if (otherMissing.length) {
+    reasons.push(
+      `Semester 1-6 courses not complete: ${otherMissing.map((c) => c.code).join(", ")}`
+    );
+  }
+  if (failedCourses.length > 2) {
+    reasons.push(
+      `More than two failed semester 1-6 courses: ${failedCourses.map((c) => c.code).join(", ")}`
+    );
+  }
+
+  return {
+    eligible: reasons.length === 0,
+    reasons,
+    failedCourses,
+    missingEnglish,
+    otherMissing,
+  };
+}
+
+export async function getAdvisingOverview(studentId) {
+  const student = await loadAdvisingStudent(studentId);
+
+  const schedule = await StudentSchedule.findOne({ student: student._id, studentType: "advising" })
+    .sort({ updatedAt: -1 })
+    .lean();
+  const { workflowStatus, blockingStep, lastUpdateTime } = calculateWorkflow(student, schedule);
+
+  return {
+    student: studentSummary(student),
+    advisingReason: {
+      code: student.advisingReason || null,
+      label: ADVISING_REASON_LABELS[student.advisingReason] || "Not recorded",
+    },
+    creditHourAllowance: calculateCreditHourAllowance(student),
+    scheduleStatus: { status: workflowStatus, blockingStep, lastUpdateTime },
+    bachelorProject: await calculateBachelorEligibility(student),
+  };
 }

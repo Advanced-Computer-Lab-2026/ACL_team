@@ -9,6 +9,7 @@ import {
   searchAndFilterAdvisingStudents,
   getStudentAcademicHistory,
   getStudentTranscriptByYear,
+  getAdvisingOverview,
 } from "../services/advisingService.js";
 
 function handleError(res, error) {
@@ -191,6 +192,21 @@ export async function getTranscript(req, res) {
 
     const { year } = req.params;
     const result = await getStudentTranscriptByYear(studentId, year);
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 59
+ * Advising reason, credit-hour allowance, schedule status and
+ * bachelor-project eligibility.
+ */
+export async function getStudentAdvisingOverview(req, res) {
+  try {
+    const result = await getAdvisingOverview(req.params.studentId);
 
     return res.status(200).json(result);
   } catch (error) {
