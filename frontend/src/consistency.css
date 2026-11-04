@@ -838,7 +838,6 @@
   }
 }
 
-<<<<<<< HEAD
 /* ------------------------------------------------------------ pending work (Req 122) */
 
 .pw-tiles {
@@ -853,44 +852,10 @@
   gap: 16px;
   padding: 20px 24px;
   border-radius: var(--radius-card);
-=======
-/* ------------------------------------------------------------ course offerings header */
-
-.co-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-/* ------------------------------------------------------------ copy offerings: full-page flow (Req 24) */
-
-.dupx-page {
-  padding-bottom: 8px;
-}
-
-.dupx-steps {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.dupx-steps li {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 18px 8px 8px;
-  border-radius: 999px;
->>>>>>> feat/req24-duplicate-offerings
   background: var(--glass-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
-<<<<<<< HEAD
   box-shadow: var(--glass-shadow);
 }
 
@@ -993,40 +958,10 @@
 }
 
 .pw-badge.ok {
-=======
-  color: var(--muted);
-  font-size: 0.88rem;
-  font-weight: 700;
-}
-
-.dupx-steps li span {
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  font-size: 0.78rem;
-}
-
-.dupx-steps li.now {
-  color: var(--text);
-  box-shadow: var(--glass-shadow);
-}
-
-.dupx-steps li.now span {
-  background: linear-gradient(135deg, #8a3340, #561c24);
-  color: var(--on-primary);
-}
-
-.dupx-steps li.done span {
->>>>>>> feat/req24-duplicate-offerings
   background: var(--green-soft);
   color: var(--green);
 }
 
-<<<<<<< HEAD
 .pw-bar {
   height: 8px;
   border-radius: 999px;
@@ -1524,22 +1459,6 @@ html {
   align-items: center;
   gap: 14px;
   padding: 16px 22px;
-=======
-.dupx-pick {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: stretch;
-  gap: 18px;
-}
-
-.dupx-card {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 22px 24px;
->>>>>>> feat/req24-duplicate-offerings
   border-radius: var(--radius-card);
   background: var(--glass-bg);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -1548,7 +1467,6 @@ html {
   box-shadow: var(--glass-shadow);
 }
 
-<<<<<<< HEAD
 .sc-banner p {
   margin: 0;
   color: var(--muted);
@@ -1642,42 +1560,12 @@ html {
 }
 
 .sc-slot dl {
-=======
-.dupx-card::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 5px;
-  background: linear-gradient(90deg, #d9a35a, #e8c98f);
-}
-
-.dupx-card.dupx-to::before {
-  background: linear-gradient(90deg, #8a3340, #561c24);
-}
-
-.dupx-role {
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.dupx-card select {
-  min-height: 52px;
-  font-size: 1.05rem;
-  font-weight: 700;
-}
-
-.dupx-card dl {
->>>>>>> feat/req24-duplicate-offerings
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin: 0;
 }
 
-<<<<<<< HEAD
 .sc-slot dt {
   display: flex;
   align-items: center;
@@ -1769,63 +1657,12 @@ html {
   flex-direction: column;
   gap: 14px;
   padding: 20px 22px;
-=======
-.dupx-card dt {
-  font-size: 0.7rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.dupx-card dd {
-  margin: 2px 0 0;
-  font-weight: 600;
-  font-size: 0.9rem;
-}
-
-.dupx-empty {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.dupx-arrow {
-  align-self: center;
-  width: 54px;
-  height: 54px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--on-primary);
-  background: linear-gradient(135deg, #8a3340, #561c24);
-  box-shadow: 0 10px 24px rgba(109, 41, 50, 0.35);
-}
-
-.dupx-hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.92rem;
-}
-
-.dupx-rules {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.dupx-rules section,
-.dupx-panel,
-.dupx-review {
-  padding: 18px 22px;
->>>>>>> feat/req24-duplicate-offerings
   border-radius: var(--radius-card);
   background: var(--glass-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
-<<<<<<< HEAD
   border-left: 5px solid var(--accent);
 }
 
@@ -1891,107 +1728,10 @@ html {
 .sc-note small,
 .sc-response small {
   color: var(--muted);
-=======
-}
-
-.dupx-rules h2,
-.dupx-panel h2,
-.dupx-review h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 10px;
-  font-family: var(--font-display);
-  font-size: 1.05rem;
-}
-
-.dupx-rules section:nth-child(1) h2 {
-  color: var(--green);
-}
-
-.dupx-rules section:nth-child(2) h2 {
-  color: var(--muted);
-}
-
-.dupx-rules section:nth-child(3) h2 {
-  color: var(--orange);
-}
-
-.dupx-rules ul,
-.dupx-panel ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.dupx-rules li {
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.4);
-  font-size: 0.88rem;
-}
-
-[data-theme="dark"] .dupx-rules li,
-[data-theme="dark"] .dupx-panel li {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.dupx-loading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.dupx-review > header,
-.dupx-done {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  flex-wrap: wrap;
-}
-
-.dupx-review > header h2 {
-  margin: 0;
-  font-size: 1.25rem;
-}
-
-.dupx-tiles {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.dupx-tiles > div {
-  min-width: 118px;
-  padding: 10px 18px;
-  border-radius: 16px;
-}
-
-.dupx-tiles strong,
-.dupx-tiles span {
-  display: block;
-}
-
-.dupx-tiles strong {
-  font-family: var(--font-display);
-  font-size: 1.7rem;
-  line-height: 1.1;
-}
-
-.dupx-tiles span {
->>>>>>> feat/req24-duplicate-offerings
   font-size: 0.76rem;
   font-weight: 700;
 }
 
-<<<<<<< HEAD
 .sc-note {
   font-weight: 500;
 }
@@ -2104,16 +1844,10 @@ html {
 
 .ss-table {
   max-height: 62vh;
-=======
-.dupx-table {
-  margin-top: 14px;
-  max-height: 48vh;
->>>>>>> feat/req24-duplicate-offerings
   overflow: auto;
   border-radius: 14px;
 }
 
-<<<<<<< HEAD
 .ss-table tbody tr {
   cursor: pointer;
 }
@@ -2163,7 +1897,286 @@ html {
 .ss-detail a.button:hover {
   text-decoration: none;
 }
-=======
+/* ------------------------------------------------------------ course offerings header */
+
+.co-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ------------------------------------------------------------ copy offerings: full-page flow (Req 24) */
+
+.dupx-page {
+  padding-bottom: 8px;
+}
+
+.dupx-steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dupx-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px 8px 8px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.dupx-steps li span {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 0.78rem;
+}
+
+.dupx-steps li.now {
+  color: var(--text);
+  box-shadow: var(--glass-shadow);
+}
+
+.dupx-steps li.now span {
+  background: linear-gradient(135deg, #8a3340, #561c24);
+  color: var(--on-primary);
+}
+
+.dupx-steps li.done span {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.dupx-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 18px;
+}
+
+.dupx-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 24px;
+  border-radius: var(--radius-card);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.dupx-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 5px;
+  background: linear-gradient(90deg, #d9a35a, #e8c98f);
+}
+
+.dupx-card.dupx-to::before {
+  background: linear-gradient(90deg, #8a3340, #561c24);
+}
+
+.dupx-role {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.dupx-card select {
+  min-height: 52px;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.dupx-card dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.dupx-card dt {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.dupx-card dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.dupx-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.dupx-arrow {
+  align-self: center;
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--on-primary);
+  background: linear-gradient(135deg, #8a3340, #561c24);
+  box-shadow: 0 10px 24px rgba(109, 41, 50, 0.35);
+}
+
+.dupx-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.dupx-rules {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.dupx-rules section,
+.dupx-panel,
+.dupx-review {
+  padding: 18px 22px;
+  border-radius: var(--radius-card);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.dupx-rules h2,
+.dupx-panel h2,
+.dupx-review h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.dupx-rules section:nth-child(1) h2 {
+  color: var(--green);
+}
+
+.dupx-rules section:nth-child(2) h2 {
+  color: var(--muted);
+}
+
+.dupx-rules section:nth-child(3) h2 {
+  color: var(--orange);
+}
+
+.dupx-rules ul,
+.dupx-panel ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dupx-rules li {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.4);
+  font-size: 0.88rem;
+}
+
+[data-theme="dark"] .dupx-rules li,
+[data-theme="dark"] .dupx-panel li {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.dupx-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.dupx-review > header,
+.dupx-done {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.dupx-review > header h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.dupx-tiles {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dupx-tiles > div {
+  min-width: 118px;
+  padding: 10px 18px;
+  border-radius: 16px;
+}
+
+.dupx-tiles strong,
+.dupx-tiles span {
+  display: block;
+}
+
+.dupx-tiles strong {
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  line-height: 1.1;
+}
+
+.dupx-tiles span {
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.dupx-table {
+  margin-top: 14px;
+  max-height: 48vh;
+  overflow: auto;
+  border-radius: 14px;
+}
+
 .dupx-table table {
   width: 100%;
 }
@@ -2734,4 +2747,3 @@ body::after {
     min-height: 220px;
   }
 }
->>>>>>> feat/req24-duplicate-offerings
