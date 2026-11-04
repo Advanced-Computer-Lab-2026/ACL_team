@@ -10,6 +10,7 @@ import {
   addStudentDraftCourse,
   removeStudentDraftCourse,
   saveStudentDraft,
+  getStudentDraftValidation,
 } from "../controllers/draftScheduleController.js";
 
 const router = express.Router();
@@ -123,5 +124,16 @@ Body:
 ============================================================
 */
 router.put("/students/:studentId/save", saveStudentDraft);
+
+/*
+============================================================
+REQUIREMENT 79
+All validation issues of the draft before it is processed
+(also returned as "validation" with the draft itself).
+
+GET /api/drafts/students/:studentId/validation?termId=...
+============================================================
+*/
+router.get("/students/:studentId/validation", getStudentDraftValidation);
 
 export default router;

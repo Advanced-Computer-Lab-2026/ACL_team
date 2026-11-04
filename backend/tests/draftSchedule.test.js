@@ -599,3 +599,89 @@ test("Req 74: saving needs an editable draft and text notes", async () => {
   assert.equal(invalid.status, 400);
   assert.equal(invalid.body.error.code, "INVALID_NOTES");
 });
+
+/* ---------------- Requirement 79 ---------------- */
+
+const validationPath = (student, term) => `${draftPath(student)}/validation?termId=${term._id}`;
+const issueTypes = (validation) => [...new Set(validation.issues.map((i) => i.type))].sort();
+
+async function createSlot(course, term, fields) {
+  const offering = await CourseOffering.findOne({ course: course._id, term: term._id });
+  return Slot.create({
+    offering: offering._id, course: course._id, term: term._id, groupNumber: 1,
+    room: "C7.01", maxCapacity: 25, ...fields,
+  });
+}
+
+test("Req 79: a new draft lists its missing courses", async () => {
+  const { advisor, student, term } = await setupMandatory();
+
+  const { body } = await call(advisor, "GET", `${draftPath(student)}?termId=${term._id}`);
+
+  assert.equal(body.validation.ready, false);
+  assert.deepEqual(issueTypes(body.validation), ["MANDATORY_NOT_SELECTED", "MISSING_MANDATORY", "NO_COURSES"]);
+  assert.equal(body.validation.issues.filter((i) => i.type === "MISSING_MANDATORY").length, 3);
+});
+
+test("Req 79: slots, clashes, capacity, prerequisites, offerings and hours are all reported", async () => {
+  const context = await setupEligible();
+  const { advisor, student, term, failed, unattended } = context;
+  await selectAllMandatory(context);
+
+  // CSEN 301 needs a lecture and a tutorial; only the lecture is chosen
+  await Course.updateOne({ _id: failed._id }, { lectureHours: 2, tutorialHours: 2 });
+  const lecture = await createSlot(failed, term, { type: "Lecture", day: "Sunday", startTime: "08:15", endTime: "09:45" });
+  // CSEN 401's lecture overlaps it and is full
+  const full = await createSlot(unattended, term, {
+    type: "Lecture", day: "Sunday", startTime: "09:00", endTime: "10:30", maxCapacity: 1, assignedCount: 1,
+  });
+  // CSEN 401 is unpublished afterwards and needs a course the student never passed
+  await CourseOffering.updateOne({ course: unattended._id }, { published: false });
+  await Course.updateOne({ _id: unattended._id }, { prerequisites: ["CSEN 999"] });
+  // 10 + 21 hours on a 30-hour allowance
+  const big = await createCourse("CSEN 510", 5, 21);
+  await offer(big, term);
+  await StudentSchedule.updateOne(
+    { student: student._id },
+    { $push: { courses: big._id }, slots: [lecture._id, full._id] }
+  );
+
+  const { status, body } = await call(advisor, "GET", validationPath(student, term));
+
+  assert.equal(status, 200);
+  assert.equal(body.ready, false);
+  assert.deepEqual(issueTypes(body), [
+    "CREDIT_HOURS",
+    "MISSING_MANDATORY",
+    "MISSING_SLOT",
+    "SLOT_FULL",
+    "TIMETABLE_CLASH",
+    "UNMET_PREREQUISITE",
+    "UNPUBLISHED_OFFERING",
+  ]);
+  const message = (type) => body.issues.find((i) => i.type === type).message;
+  assert.match(message("MISSING_SLOT"), /CSEN 301 has no tutorial slot/);
+  assert.match(message("UNMET_PREREQUISITE"), /CSEN 999/);
+  assert.match(message("CREDIT_HOURS"), /1 extra hour/);
+});
+
+test("Req 79: a complete draft has no issues", async () => {
+  const { advisor, student, term } = await setup();
+  const course = await Course.create({
+    code: "CSEN 501", name: "Databases", creditHours: 4, lectureHours: 2,
+    curriculum: [{ major: "CS", semester: 5 }],
+  });
+  await offer(course, term);
+
+  const missing = await call(advisor, "GET", validationPath(student, term));
+  assert.equal(missing.status, 404);
+
+  await call(advisor, "POST", draftPath(student), { termId: term._id });
+  await call(advisor, "PUT", mandatoryPath(student), { termId: term._id, courseIds: [] });
+  await call(advisor, "POST", coursesPath(student), { termId: term._id, courseId: course._id });
+  const slot = await createSlot(course, term, { type: "Lecture", day: "Monday", startTime: "10:00", endTime: "11:30" });
+  await StudentSchedule.updateOne({ student: student._id }, { slots: [slot._id] });
+
+  const { body } = await call(advisor, "GET", validationPath(student, term));
+  assert.deepEqual(body, { ready: true, issues: [] });
+});

@@ -14,6 +14,7 @@ import MandatoryCourses from "../components/MandatoryCourses";
 import EligibleCourses from "../components/EligibleCourses";
 import DraftHoursSummary from "../components/DraftHoursSummary";
 import SaveDraftPanel from "../components/SaveDraftPanel";
+import ValidationIssues from "../components/ValidationIssues";
 import StudentPreferences from "./StudentPreferences";
 
 function errorMessage(err, fallback) {
@@ -37,6 +38,7 @@ function statusClass(status) {
  * Requirement 72: remove a non-mandatory course.
  * Requirement 73: selected, allowed, extra and remaining credit hours.
  * Requirement 74: save an incomplete draft and continue editing later.
+ * Requirement 79: view every validation issue before processing.
  * Route: /students/:studentId/draft
  */
 function BuildSchedule() {
@@ -275,6 +277,8 @@ function BuildSchedule() {
                 </table>
               </div>
             )}
+
+            <ValidationIssues validation={data.validation} />
 
             <SaveDraftPanel key={`${draft._id}-${draft.savedAt}`} draft={draft} onSave={handleSaveDraft} />
           </div>

@@ -236,21 +236,132 @@ function hoursSummary(schedule, allowance) {
   };
 }
 
+// Course components that need a slot, from the curriculum's weekly hours
+function requiredSlotTypes(course) {
+  const types = [];
+  if (course.lectureHours > 0) types.push("Lecture");
+  if (course.tutorialHours > 0) types.push("Tutorial");
+  if (course.labHours > 0) types.push("Lab");
+  return types;
+}
+
+const slotLabel = (slot, code) => `${code} ${slot.type} ${slot.groupNumber} (${slot.day} ${slot.startTime}-${slot.endTime})`;
+
+/*
+ * Requirement 79: every issue that stops the draft from being processed.
+ * Missing mandatory courses, missing required slots, unmet prerequisites,
+ * unpublished offerings, timetable clashes, full slots and hours above the
+ * allowed / approved credit hours. The draft is ready only with no issues.
+ */
+async function validationView(student, term, schedule, mandatory, hours, allowance) {
+  const issues = [];
+  const add = (type, message) => issues.push({ type, message });
+  const courses = schedule.courses || [];
+  const codeById = new Map(courses.map((c) => [String(c._id), c.code]));
+
+  if (!courses.length) add("NO_COURSES", "The draft has no courses.");
+
+  // Mandatory courses
+  if (mandatory.candidates.length && !schedule.mandatorySelectedAt) {
+    add("MANDATORY_NOT_SELECTED", "The mandatory courses have not been selected yet.");
+  }
+  for (const c of mandatory.candidates.filter((c) => !c.selected)) {
+    add(
+      "MISSING_MANDATORY",
+      c.offeredInTerm
+        ? `Mandatory course ${c.code} (${c.reason.toLowerCase()}) is not in the draft.`
+        : `Mandatory course ${c.code} (${c.reason.toLowerCase()}) has no published offering this term.`
+    );
+  }
+
+  // Offerings and prerequisites
+  const published = await publishedCourseIds(term._id);
+  const passed = new Set(
+    await AcademicRecord.distinct("courseCode", { student: student._id, status: "passed" })
+  );
+  for (const course of courses) {
+    if (!published.has(String(course._id))) {
+      add("UNPUBLISHED_OFFERING", `${course.code} has no published offering in ${term.season} ${term.academicYear}.`);
+    }
+    const missing = (course.prerequisites || []).filter((code) => !passed.has(code));
+    if (missing.length) {
+      add("UNMET_PREREQUISITE", `${course.code} needs ${missing.join(", ")} passed first.`);
+    }
+  }
+
+  // Slots: every required component, no clashes, free seats
+  const slots = await Slot.find({ _id: { $in: schedule.slots || [] } }).lean();
+  for (const course of courses) {
+    const chosenTypes = new Set(slots.filter((s) => String(s.course) === String(course._id)).map((s) => s.type));
+    const missingTypes = requiredSlotTypes(course).filter((type) => !chosenTypes.has(type));
+    if (missingTypes.length) {
+      add("MISSING_SLOT", `${course.code} has no ${missingTypes.join(" / ").toLowerCase()} slot selected.`);
+    }
+  }
+  for (let i = 0; i < slots.length; i += 1) {
+    for (let j = i + 1; j < slots.length; j += 1) {
+      const [a, b] = [slots[i], slots[j]];
+      if (a.day === b.day && a.startTime < b.endTime && b.startTime < a.endTime) {
+        add(
+          "TIMETABLE_CLASH",
+          `${slotLabel(a, codeById.get(String(a.course)) || "Course")} clashes with ` +
+            `${slotLabel(b, codeById.get(String(b.course)) || "course")}.`
+        );
+      }
+    }
+  }
+  for (const slot of slots.filter((s) => s.assignedCount >= s.maxCapacity)) {
+    add("SLOT_FULL", `${slotLabel(slot, codeById.get(String(slot.course)) || "Course")} has no free seats.`);
+  }
+
+  // Credit hours
+  if (hours.unapprovedExtraHours > 0) {
+    add(
+      "CREDIT_HOURS",
+      `${hours.selectedHours} hours selected but only ${hours.allowedHours + hours.approvedExtraHours} are allowed` +
+        (allowance.onProbation
+          ? " (the student is on probation, so no increase can be approved)."
+          : `; ${hours.unapprovedExtraHours} extra hour(s) need approval.`)
+    );
+  }
+
+  return { ready: issues.length === 0, issues };
+}
+
 // Everything the Build Schedule page needs for one student and term
 async function draftView(student, term) {
   const schedule = await findSchedule(student._id, term._id);
   const mandatory = await mandatoryView(student, term, schedule);
   const allowance = calculateCreditHourAllowance(student);
+  const hours = hoursSummary(schedule, allowance);
 
   return {
     student,
     term: termSummary(term),
     allowance,
-    hours: hoursSummary(schedule, allowance),
+    hours,
     draft: draftSummary(schedule),
     mandatory,
     eligible: await eligibleView(student, term, schedule, mandatory),
+    validation: schedule
+      ? await validationView(student, term, schedule, mandatory, hours, allowance)
+      : null,
   };
+}
+
+/*
+ * Requirement 79 (also used before Ready for Review / Process, Reqs 80-81):
+ * the validation result of the student's draft for the term.
+ */
+export async function validateDraft({ viewer, studentId, termId }) {
+  const student = await loadStudent(studentId);
+  if (viewer) ensureCanBuild(viewer, student);
+  const term = await loadTerm(termId);
+  const view = await draftView(student, term);
+  if (!view.draft) {
+    throw new DraftScheduleError(404, "DRAFT_NOT_FOUND", "Create a draft schedule first.");
+  }
+  return view.validation;
 }
 
 /*
@@ -277,7 +388,7 @@ async function loadEditableDraft(student, term) {
 
 async function findSchedule(studentId, termId) {
   return StudentSchedule.findOne({ student: studentId, term: termId })
-    .populate("courses", "code name creditHours courseType")
+    .populate("courses", "code name creditHours courseType prerequisites lectureHours tutorialHours labHours")
     .populate("createdBy", "fullName")
     .populate("updatedBy", "fullName")
     .populate("savedBy", "fullName")

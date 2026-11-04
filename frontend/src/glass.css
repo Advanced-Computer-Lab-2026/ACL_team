@@ -2892,6 +2892,14 @@ input[aria-invalid="true"] {
   margin: 0;
 }
 
+.validation-issues ul {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .save-draft {
   display: flex;
   flex-direction: column;

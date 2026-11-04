@@ -7,6 +7,7 @@ import {
   addCourse,
   removeCourse,
   saveDraft,
+  validateDraft,
 } from "../services/draftScheduleService.js";
 
 function handleError(res, error) {
@@ -143,6 +144,24 @@ export async function saveStudentDraft(req, res) {
       studentId: req.params.studentId,
       termId: req.body?.termId,
       notes: req.body?.notes,
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 79
+ * Every validation issue of the draft (?termId=).
+ */
+export async function getStudentDraftValidation(req, res) {
+  try {
+    const result = await validateDraft({
+      viewer: req.user,
+      studentId: req.params.studentId,
+      termId: req.query.termId,
     });
 
     return res.status(200).json(result);
