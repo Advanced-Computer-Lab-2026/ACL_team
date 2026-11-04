@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Receipt,
+  Repeat,
   SlidersHorizontal,
   UserCog,
   UserRound,
@@ -60,6 +61,14 @@ export const NAV_LINKS = [
     label: "Registered Courses",
     icon: BookOpen,
     roles: ["student"],
+  },
+
+  {
+    to: "/slot-changes",
+    label: "Slot changes",
+    icon: Repeat,
+    roles: ["student"],
+    studentTypes: ["advising"],
   },
 
   {

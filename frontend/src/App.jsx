@@ -38,6 +38,7 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 // Course / academic pages
 import CourseOfferings from "./pages/CourseOfferings.jsx";
 import PendingWork from "./pages/PendingWork.jsx";
+import SlotChanges from "./pages/SlotChanges.jsx";
 import Courses from "./pages/Courses.jsx";
 import Terms from "./pages/AcademicTerms.jsx";
 import Notifications from "./pages/Notifications.jsx";
@@ -222,6 +223,11 @@ function App() {
                       <Route
                         path="/swap-groups"
                         element={<EligibleSwapGroups />}
+                      />
+
+                      <Route
+                        path="/slot-changes"
+                        element={<SlotChanges />}
                       />
 
                       <Route

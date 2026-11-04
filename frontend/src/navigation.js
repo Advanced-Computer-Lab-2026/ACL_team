@@ -27,6 +27,7 @@ const ROUTE_ACCESS = [
   { path: "/courses", roles: ["student"] },
   { path: "/courses/:courseId", roles: ["student"] },
   { path: "/swap-groups", roles: ["student"], studentTypes: ["normal"] },
+  { path: "/slot-changes", roles: ["student"], studentTypes: ["advising"] },
   { path: "/wallet", roles: ["student"], studentTypes: ["advising"] },
   { path: "/my/financial-history", roles: ["student"], studentTypes: ["advising"] },
   { path: "/preferences", roles: ["student"], studentTypes: ["advising"] },
