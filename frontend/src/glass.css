@@ -2884,6 +2884,14 @@ input[aria-invalid="true"] {
   font-size: 1rem;
 }
 
+.draft-hours {
+  margin: 12px 0 4px;
+}
+
+.draft-hours .error-message {
+  margin: 0;
+}
+
 .mandatory-select .acad-table {
   margin-bottom: 12px;
 }

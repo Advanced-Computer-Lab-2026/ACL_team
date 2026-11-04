@@ -509,3 +509,44 @@ test("Req 72: mandatory courses cannot be removed as normal courses", async () =
   assert.equal(missing.status, 404);
   assert.equal(missing.body.error.code, "COURSE_NOT_IN_DRAFT");
 });
+
+/* ---------------- Requirement 73 ---------------- */
+
+test("Req 73: selected, allowed and remaining hours of the draft", async () => {
+  const context = await setupEligible();
+  const { advisor, student, term, db1 } = context;
+  await selectAllMandatory(context);
+
+  const { body } = await call(advisor, "POST", coursesPath(student), { termId: term._id, courseId: db1._id });
+
+  assert.deepEqual(body.hours, {
+    selectedHours: 14,
+    mandatoryHours: 10,
+    otherHours: 4,
+    allowedHours: 30,
+    approvedExtraHours: 0,
+    extraHours: 0,
+    unapprovedExtraHours: 0,
+    remainingHours: 16,
+  });
+});
+
+test("Req 73: hours above the allowance are extra; unapproved extra hours are shown", async () => {
+  const context = await setupEligible();
+  const { advisor, student, term } = context;
+  await selectAllMandatory(context);
+  const big = await createCourse("CSEN 510", 5, 21);
+  await offer(big, term);
+  await StudentSchedule.updateOne({ student: student._id }, { approvedExtraHours: 5 });
+
+  const { body } = await call(advisor, "POST", coursesPath(student), { termId: term._id, courseId: big._id });
+  assert.equal(body.hours.selectedHours, 31);
+  assert.equal(body.hours.extraHours, 1);
+  assert.equal(body.hours.unapprovedExtraHours, 0);
+  assert.equal(body.hours.remainingHours, 4);
+
+  await StudentSchedule.updateOne({ student: student._id }, { approvedExtraHours: 0 });
+  const after = await call(advisor, "GET", `${draftPath(student)}?termId=${term._id}`);
+  assert.equal(after.body.hours.unapprovedExtraHours, 1);
+  assert.equal(after.body.hours.remainingHours, 0);
+});

@@ -11,6 +11,7 @@ import {
 import AdvisingSummary from "../components/AdvisingSummary";
 import MandatoryCourses from "../components/MandatoryCourses";
 import EligibleCourses from "../components/EligibleCourses";
+import DraftHoursSummary from "../components/DraftHoursSummary";
 import StudentPreferences from "./StudentPreferences";
 
 function errorMessage(err, fallback) {
@@ -32,6 +33,7 @@ function statusClass(status) {
  * Requirement 70: view the other courses the student is eligible for.
  * Requirement 71: add an eligible non-mandatory course.
  * Requirement 72: remove a non-mandatory course.
+ * Requirement 73: selected, allowed, extra and remaining credit hours.
  * Route: /students/:studentId/draft
  */
 function BuildSchedule() {
@@ -200,6 +202,8 @@ function BuildSchedule() {
               Last saved {formatDateTime(draft.updatedAt)}
               {draft.updatedBy?.fullName ? ` by ${draft.updatedBy.fullName}` : ""}
             </p>
+
+            <DraftHoursSummary hours={data.hours} />
 
             <MandatoryCourses
               key={`${draft._id}-${draft.updatedAt}`}

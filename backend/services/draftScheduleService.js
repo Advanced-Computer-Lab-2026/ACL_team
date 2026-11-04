@@ -205,15 +205,45 @@ async function eligibleView(student, term, schedule, mandatory) {
   return { courses };
 }
 
+/*
+ * Requirement 73: selected, allowed, extra and remaining credit hours.
+ * Extra hours are the selected hours above the allowance; the part of them not
+ * covered by approved extra hours still needs approval. Remaining hours are
+ * what can still be added within the allowance plus approved extra hours.
+ */
+function hoursSummary(schedule, allowance) {
+  const courses = schedule?.courses || [];
+  const mandatoryIds = new Set((schedule?.mandatoryCourses || []).map(String));
+  const sum = (list) => list.reduce((total, c) => total + (c.creditHours || 0), 0);
+
+  const selectedHours = sum(courses);
+  const mandatoryHours = sum(courses.filter((c) => mandatoryIds.has(String(c._id))));
+  const approvedExtraHours = schedule?.approvedExtraHours || 0;
+  const extraHours = Math.max(0, selectedHours - allowance.allowedHours);
+
+  return {
+    selectedHours,
+    mandatoryHours,
+    otherHours: selectedHours - mandatoryHours,
+    allowedHours: allowance.allowedHours,
+    approvedExtraHours,
+    extraHours,
+    unapprovedExtraHours: Math.max(0, extraHours - approvedExtraHours),
+    remainingHours: Math.max(0, allowance.allowedHours + approvedExtraHours - selectedHours),
+  };
+}
+
 // Everything the Build Schedule page needs for one student and term
 async function draftView(student, term) {
   const schedule = await findSchedule(student._id, term._id);
   const mandatory = await mandatoryView(student, term, schedule);
+  const allowance = calculateCreditHourAllowance(student);
 
   return {
     student,
     term: termSummary(term),
-    allowance: calculateCreditHourAllowance(student),
+    allowance,
+    hours: hoursSummary(schedule, allowance),
     draft: draftSummary(schedule),
     mandatory,
     eligible: await eligibleView(student, term, schedule, mandatory),

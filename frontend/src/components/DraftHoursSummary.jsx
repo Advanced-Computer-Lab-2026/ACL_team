@@ -1,0 +1,35 @@
+/*
+ * Requirement 73: selected, allowed, extra and remaining credit hours of the
+ * draft. Extra hours not covered by approved extra hours need approval.
+ */
+function DraftHoursSummary({ hours }) {
+  return (
+    <div className="advising-summary-grid draft-hours">
+      <div>
+        <small>Selected hours</small>
+        <strong>{hours.selectedHours}</strong>
+        <span>
+          {hours.mandatoryHours} mandatory · {hours.otherHours} other
+        </span>
+      </div>
+      <div>
+        <small>Allowed hours</small>
+        <strong>{hours.allowedHours}</strong>
+        {hours.approvedExtraHours > 0 && <span>+ {hours.approvedExtraHours} approved extra</span>}
+      </div>
+      <div>
+        <small>Extra hours</small>
+        <strong>{hours.extraHours}</strong>
+        {hours.unapprovedExtraHours > 0 && (
+          <span className="error-message">{hours.unapprovedExtraHours} not approved</span>
+        )}
+      </div>
+      <div>
+        <small>Remaining hours</small>
+        <strong>{hours.remainingHours}</strong>
+      </div>
+    </div>
+  );
+}
+
+export default DraftHoursSummary;
