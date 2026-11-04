@@ -47,3 +47,13 @@ export async function addDraftCourse(studentId, termId, courseId) {
   });
   return response.data;
 }
+
+/**
+ * Requirement 72: remove a non-mandatory course from the draft.
+ */
+export async function removeDraftCourse(studentId, termId, courseId) {
+  const response = await api.delete(`/drafts/students/${studentId}/courses/${courseId}`, {
+    params: { termId },
+  });
+  return response.data;
+}

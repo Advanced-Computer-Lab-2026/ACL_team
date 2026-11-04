@@ -11,6 +11,7 @@ import StudentSchedule from "../models/StudentSchedule.js";
 import Course from "../models/Course.js";
 import CourseOffering from "../models/CourseOffering.js";
 import AcademicRecord from "../models/AcademicRecord.js";
+import Slot from "../models/Slot.js";
 import draftScheduleRoutes from "../routes/draftScheduleRoutes.js";
 
 /*
@@ -461,4 +462,50 @@ test("Req 71: going over the allowance needs approved extra hours", async () => 
   await StudentSchedule.updateOne({ student: student._id }, { approvedExtraHours: 1 });
   const allowed = await call(advisor, "POST", coursesPath(student), { termId: term._id, courseId: big._id });
   assert.equal(allowed.status, 200);
+});
+
+/* ---------------- Requirement 72 ---------------- */
+
+const removePath = (student, course, term) =>
+  `${coursesPath(student)}/${course._id}?termId=${term._id}`;
+
+test("Req 72: a non-mandatory course and its slots are removed from the draft", async () => {
+  const context = await setupEligible();
+  const { advisor, student, term, db1, failed } = context;
+  await selectAllMandatory(context);
+  await call(advisor, "POST", coursesPath(student), { termId: term._id, courseId: db1._id });
+
+  const offering = await CourseOffering.findOne({ course: db1._id });
+  const slot = await Slot.create({
+    offering: offering._id, course: db1._id, term: term._id, type: "Lecture",
+    groupNumber: 1, day: "Sunday", startTime: "08:15", endTime: "09:45", room: "C7.01", maxCapacity: 100,
+  });
+  const failedSlot = await Slot.create({
+    offering: (await CourseOffering.findOne({ course: failed._id }))._id, course: failed._id,
+    term: term._id, type: "Lecture", groupNumber: 1, day: "Monday", startTime: "08:15",
+    endTime: "09:45", room: "C7.02", maxCapacity: 100,
+  });
+  await StudentSchedule.updateOne({ student: student._id }, { slots: [slot._id, failedSlot._id] });
+
+  const { status, body } = await call(advisor, "DELETE", removePath(student, db1, term));
+
+  assert.equal(status, 200);
+  assert.ok(!body.draft.courses.some((c) => c.code === "CSEN 501"));
+  assert.equal(body.eligible.courses.find((c) => c.code === "CSEN 501").inDraft, false);
+  const saved = await StudentSchedule.findOne({ student: student._id }).lean();
+  assert.deepEqual(saved.slots.map(String), [String(failedSlot._id)]);
+});
+
+test("Req 72: mandatory courses cannot be removed as normal courses", async () => {
+  const context = await setupEligible();
+  const { advisor, student, term, failed, db1 } = context;
+  await selectAllMandatory(context);
+
+  const mandatory = await call(advisor, "DELETE", removePath(student, failed, term));
+  assert.equal(mandatory.status, 409);
+  assert.equal(mandatory.body.error.code, "MANDATORY_COURSE");
+
+  const missing = await call(advisor, "DELETE", removePath(student, db1, term));
+  assert.equal(missing.status, 404);
+  assert.equal(missing.body.error.code, "COURSE_NOT_IN_DRAFT");
 });

@@ -5,6 +5,7 @@ import Course from "../models/Course.js";
 import CourseOffering from "../models/CourseOffering.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import AcademicRecord from "../models/AcademicRecord.js";
+import Slot from "../models/Slot.js";
 import {
   belongsToMajor,
   calculateCreditHourAllowance,
@@ -416,6 +417,42 @@ export async function addCourse({ viewer, studentId, termId, courseId }) {
   }
 
   schedule.courses.push(course.courseId);
+  schedule.updatedBy = viewer._id;
+  await schedule.save();
+
+  return draftView(student, term);
+}
+
+/*
+ * Requirement 72
+ * Removes a non-mandatory course (and any of its slots) from the draft.
+ * Mandatory courses cannot be removed here: they leave the draft only through
+ * the mandatory selection (Req 63) or an approved removal request (Req 64).
+ */
+export async function removeCourse({ viewer, studentId, termId, courseId }) {
+  const student = await loadStudent(studentId);
+  ensureCanBuild(viewer, student);
+  const term = await loadTerm(termId);
+  const schedule = await loadEditableDraft(student, term);
+
+  if (!schedule.courses.some((id) => String(id) === String(courseId))) {
+    throw new DraftScheduleError(404, "COURSE_NOT_IN_DRAFT", "This course is not in the draft.");
+  }
+  if (schedule.mandatoryCourses.some((id) => String(id) === String(courseId))) {
+    throw new DraftScheduleError(
+      409,
+      "MANDATORY_COURSE",
+      "Mandatory courses cannot be removed here. Change the mandatory selection or request a removal."
+    );
+  }
+
+  const courseSlots = new Set(
+    (await Slot.find({ _id: { $in: schedule.slots }, course: courseId }).select("_id").lean()).map((s) =>
+      String(s._id)
+    )
+  );
+  schedule.courses = schedule.courses.filter((id) => String(id) !== String(courseId));
+  schedule.slots = schedule.slots.filter((id) => !courseSlots.has(String(id)));
   schedule.updatedBy = viewer._id;
   await schedule.save();
 

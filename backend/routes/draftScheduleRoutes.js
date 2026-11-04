@@ -8,6 +8,7 @@ import {
   createStudentDraft,
   selectStudentMandatoryCourses,
   addStudentDraftCourse,
+  removeStudentDraftCourse,
 } from "../controllers/draftScheduleController.js";
 
 const router = express.Router();
@@ -95,5 +96,15 @@ Body:
 ============================================================
 */
 router.post("/students/:studentId/courses", addStudentDraftCourse);
+
+/*
+============================================================
+REQUIREMENT 72
+Remove a non-mandatory course from the draft.
+
+DELETE /api/drafts/students/:studentId/courses/:courseId?termId=...
+============================================================
+*/
+router.delete("/students/:studentId/courses/:courseId", removeStudentDraftCourse);
 
 export default router;

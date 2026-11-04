@@ -5,6 +5,7 @@ import {
   createStudentDraft,
   getDraftTerms,
   getStudentDraft,
+  removeDraftCourse,
   selectMandatoryCourses,
 } from "../services/draftScheduleService";
 import AdvisingSummary from "../components/AdvisingSummary";
@@ -30,6 +31,7 @@ function statusClass(status) {
  * Requirement 63: select the mandatory courses first.
  * Requirement 70: view the other courses the student is eligible for.
  * Requirement 71: add an eligible non-mandatory course.
+ * Requirement 72: remove a non-mandatory course.
  * Route: /students/:studentId/draft
  */
 function BuildSchedule() {
@@ -44,6 +46,7 @@ function BuildSchedule() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
+  const [removingId, setRemovingId] = useState("");
 
   // Terms still open for advising; the earliest one is selected first
   useEffect(() => {
@@ -111,6 +114,18 @@ function BuildSchedule() {
       setData(await addDraftCourse(studentId, termId, courseId));
     } catch (err) {
       setError(errorMessage(err, "Failed to add the course."));
+    }
+  }
+
+  async function handleRemoveCourse(courseId) {
+    try {
+      setRemovingId(courseId);
+      setError("");
+      setData(await removeDraftCourse(studentId, termId, courseId));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to remove the course."));
+    } finally {
+      setRemovingId("");
     }
   }
 
@@ -213,6 +228,7 @@ function BuildSchedule() {
                       <th>Course</th>
                       <th>Hours</th>
                       <th>Type</th>
+                      {draft.editable && <th>Action</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -222,6 +238,21 @@ function BuildSchedule() {
                         <td>{course.name}</td>
                         <td>{course.creditHours}</td>
                         <td>{course.mandatory ? "Mandatory" : "Elective / other"}</td>
+                        {draft.editable && (
+                          <td>
+                            {course.mandatory ? (
+                              "—"
+                            ) : (
+                              <button
+                                className="button secondary"
+                                onClick={() => handleRemoveCourse(course._id)}
+                                disabled={removingId === course._id}
+                              >
+                                {removingId === course._id ? "Removing..." : "Remove"}
+                              </button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
