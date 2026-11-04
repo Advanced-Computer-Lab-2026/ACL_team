@@ -8,6 +8,8 @@ import {
   removeCourse,
   saveDraft,
   validateDraft,
+  addBachelorProject,
+  removeBachelorProject,
 } from "../services/draftScheduleService.js";
 
 function handleError(res, error) {
@@ -159,6 +161,43 @@ export async function saveStudentDraft(req, res) {
 export async function getStudentDraftValidation(req, res) {
   try {
     const result = await validateDraft({
+      viewer: req.user,
+      studentId: req.params.studentId,
+      termId: req.query.termId,
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 60
+ * Add the bachelor project (Winter or Spring) to an eligible student's draft.
+ */
+export async function addStudentBachelorProject(req, res) {
+  try {
+    const result = await addBachelorProject({
+      viewer: req.user,
+      studentId: req.params.studentId,
+      termId: req.body?.termId,
+      season: req.body?.season,
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 60
+ * Remove the bachelor project from the draft (?termId=).
+ */
+export async function removeStudentBachelorProject(req, res) {
+  try {
+    const result = await removeBachelorProject({
       viewer: req.user,
       studentId: req.params.studentId,
       termId: req.query.termId,

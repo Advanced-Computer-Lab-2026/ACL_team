@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
+  addBachelorProject,
   addDraftCourse,
   createStudentDraft,
   getDraftTerms,
   getStudentDraft,
+  removeBachelorProject,
   removeDraftCourse,
   saveDraft,
   selectMandatoryCourses,
@@ -15,6 +17,7 @@ import EligibleCourses from "../components/EligibleCourses";
 import DraftHoursSummary from "../components/DraftHoursSummary";
 import SaveDraftPanel from "../components/SaveDraftPanel";
 import ValidationIssues from "../components/ValidationIssues";
+import BachelorProject from "../components/BachelorProject";
 import StudentPreferences from "./StudentPreferences";
 
 function errorMessage(err, fallback) {
@@ -31,6 +34,7 @@ function statusClass(status) {
 
 /*
  * Building an advising student's schedule (Advisor / Coordinator).
+ * Requirement 60: add the bachelor project (Winter or Spring) for eligible students.
  * Requirement 62: create an open draft while the student's preferences are shown.
  * Requirement 63: select the mandatory courses first.
  * Requirement 70: view the other courses the student is eligible for.
@@ -121,6 +125,24 @@ function BuildSchedule() {
       setData(await addDraftCourse(studentId, termId, courseId));
     } catch (err) {
       setError(errorMessage(err, "Failed to add the course."));
+    }
+  }
+
+  async function handleAddBachelor(season) {
+    try {
+      setError("");
+      setData(await addBachelorProject(studentId, termId, season));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to add the bachelor project."));
+    }
+  }
+
+  async function handleRemoveBachelor() {
+    try {
+      setError("");
+      setData(await removeBachelorProject(studentId, termId));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to remove the bachelor project."));
     }
   }
 
@@ -225,6 +247,13 @@ function BuildSchedule() {
               allowance={data.allowance}
               editable={draft.editable}
               onSave={handleSaveMandatory}
+            />
+
+            <BachelorProject
+              draft={draft}
+              eligibility={data.bachelorEligibility}
+              onAdd={handleAddBachelor}
+              onRemove={handleRemoveBachelor}
             />
 
             <EligibleCourses

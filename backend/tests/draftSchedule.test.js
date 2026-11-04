@@ -528,6 +528,7 @@ test("Req 73: selected, allowed and remaining hours of the draft", async () => {
     extraHours: 0,
     unapprovedExtraHours: 0,
     remainingHours: 16,
+    bachelorProject: false,
   });
 });
 
@@ -684,4 +685,117 @@ test("Req 79: a complete draft has no issues", async () => {
 
   const { body } = await call(advisor, "GET", validationPath(student, term));
   assert.deepEqual(body, { ready: true, issues: [] });
+});
+
+/* ---------------- Requirement 60 ---------------- */
+
+const bachelorPath = (student) => `${draftPath(student)}/bachelor`;
+
+// Semester 8 student who passed every semester 1-6 course and English
+async function setupBachelor() {
+  const context = await setup();
+  const { student, term, advisor } = context;
+  await User.updateOne({ _id: student._id }, { currentSemester: 8 });
+  for (const [code, semester] of [["CSEN 601", 6], ["RPW 401", 4]]) {
+    await pass(student, await createCourse(code, semester, 2));
+  }
+
+  const make = async (code, semester, extra = {}) => {
+    const course = await Course.create({
+      code, name: `${code} name`, creditHours: 2, curriculum: [{ major: "CS", semester }], ...extra,
+    });
+    await offer(course, term);
+    return course;
+  };
+  const core = [await make("CSEN 901", 9), await make("CSEN 902", 9), await make("CSEN 903", 9)];
+  const huma = [
+    await make("HUMA 1001", 10, { courseType: "huma" }),
+    await make("SEMR 900", 9, { name: "Seminar" }),
+    await make("HUMA 1002", 10, { courseType: "huma" }),
+  ];
+
+  await call(advisor, "POST", draftPath(student), { termId: term._id });
+  await call(advisor, "PUT", mandatoryPath(student), { termId: term._id, courseIds: [] });
+  return { ...context, core, huma };
+}
+
+const addTo = (advisor, student, term, course) =>
+  call(advisor, "POST", coursesPath(student), { termId: term._id, courseId: course._id });
+
+test("Req 60: an eligible student's draft gets the bachelor project in Winter or Spring", async () => {
+  const { advisor, student, term } = await setupBachelor();
+
+  const invalid = await call(advisor, "PUT", bachelorPath(student), { termId: term._id, season: "Summer" });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.body.error.code, "INVALID_SEASON");
+
+  const { status, body } = await call(advisor, "PUT", bachelorPath(student), { termId: term._id, season: "Spring" });
+
+  assert.equal(status, 200);
+  assert.equal(body.draft.bachelorProject.season, "Spring");
+  assert.equal(body.bachelorEligibility.eligible, true);
+  // Every course taken with the project is extra hours
+  assert.equal(body.hours.bachelorProject, true);
+  assert.equal(body.hours.allowedHours, 0);
+  // Later-semester courses become available with the project
+  assert.ok(body.eligible.courses.some((c) => c.code === "HUMA 1001"));
+});
+
+test("Req 60: students who are not eligible cannot get the bachelor project", async () => {
+  const { advisor, student, term } = await setup();
+  await createCourse("CSEN 301", 3);
+  await call(advisor, "POST", draftPath(student), { termId: term._id });
+
+  const { status, body } = await call(advisor, "PUT", bachelorPath(student), { termId: term._id, season: "Winter" });
+
+  assert.equal(status, 409);
+  assert.equal(body.error.code, "NOT_BACHELOR_ELIGIBLE");
+  assert.match(body.error.message, /CSEN 301/);
+});
+
+test("Req 60: at most two core and two humanities courses go with the project", async () => {
+  const { advisor, student, term, core, huma } = await setupBachelor();
+  await call(advisor, "PUT", bachelorPath(student), { termId: term._id, season: "Winter" });
+  await StudentSchedule.updateOne({ student: student._id }, { approvedExtraHours: 100 });
+
+  for (const course of [core[0], core[1], huma[0], huma[1]]) {
+    assert.equal((await addTo(advisor, student, term, course)).status, 200, course.code);
+  }
+  const thirdCore = await addTo(advisor, student, term, core[2]);
+  assert.equal(thirdCore.status, 409);
+  assert.equal(thirdCore.body.error.code, "BACHELOR_COURSE_LIMIT");
+  const fifth = await addTo(advisor, student, term, huma[2]);
+  assert.match(fifth.body.error.message, /at most 4 other courses/);
+});
+
+test("Req 60: courses with the project need approved extra hours", async () => {
+  const { advisor, student, term, core } = await setupBachelor();
+  await call(advisor, "PUT", bachelorPath(student), { termId: term._id, season: "Winter" });
+
+  const denied = await addTo(advisor, student, term, core[0]);
+  assert.equal(denied.status, 409);
+  assert.equal(denied.body.error.code, "EXTRA_HOURS_NOT_APPROVED");
+
+  await StudentSchedule.updateOne({ student: student._id }, { approvedExtraHours: 2 });
+  const { body } = await addTo(advisor, student, term, core[0]);
+  assert.equal(body.hours.extraHours, 2);
+  assert.equal(body.hours.unapprovedExtraHours, 0);
+});
+
+test("Req 60: the project cannot be added over the course limit and can be removed", async () => {
+  const { advisor, student, term, core } = await setupBachelor();
+  await StudentSchedule.updateOne({ student: student._id }, { courses: core.map((c) => c._id) });
+
+  const over = await call(advisor, "PUT", bachelorPath(student), { termId: term._id, season: "Winter" });
+  assert.equal(over.status, 409);
+  assert.equal(over.body.error.code, "BACHELOR_COURSE_LIMIT");
+
+  await StudentSchedule.updateOne({ student: student._id }, { courses: [core[0]._id] });
+  await call(advisor, "PUT", bachelorPath(student), { termId: term._id, season: "Winter" });
+  const removed = await call(advisor, "DELETE", `${bachelorPath(student)}?termId=${term._id}`);
+  assert.equal(removed.status, 200);
+  assert.equal(removed.body.draft.bachelorProject, null);
+
+  const again = await call(advisor, "DELETE", `${bachelorPath(student)}?termId=${term._id}`);
+  assert.equal(again.status, 404);
 });

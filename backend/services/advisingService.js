@@ -924,7 +924,7 @@ export function calculateCreditHourAllowance({ currentSemester, gpa }) {
  * tolerated as long as all English courses are complete; any other missing
  * course (unattended, never taken or still in progress) blocks eligibility.
  */
-async function calculateBachelorEligibility(student) {
+export async function calculateBachelorEligibility(student) {
   const records = await AcademicRecord.find({ student: student._id })
     .select("courseCode status")
     .lean();

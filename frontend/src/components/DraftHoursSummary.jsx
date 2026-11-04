@@ -15,6 +15,7 @@ function DraftHoursSummary({ hours }) {
       <div>
         <small>Allowed hours</small>
         <strong>{hours.allowedHours}</strong>
+        {hours.bachelorProject && <span>Courses with the bachelor project are extra hours</span>}
         {hours.approvedExtraHours > 0 && <span>+ {hours.approvedExtraHours} approved extra</span>}
       </div>
       <div>

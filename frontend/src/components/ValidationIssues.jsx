@@ -8,6 +8,7 @@ const ISSUE_LABELS = {
   TIMETABLE_CLASH: "Timetable clash",
   SLOT_FULL: "Capacity",
   CREDIT_HOURS: "Credit hours",
+  BACHELOR_COURSE_LIMIT: "Bachelor project",
 };
 
 /*

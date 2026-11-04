@@ -67,6 +67,13 @@ const studentScheduleSchema = new mongoose.Schema(
     // Hours above the allowance approved through the extra-hours flow
     // (Requirements 64-69). Other courses may only go over the allowance by this much.
     approvedExtraHours: { type: Number, default: 0, min: 0 },
+    // Req 60: the bachelor project, done in Winter or Spring. Up to four other
+    // courses (two core, two humanities) go with it, all as extra hours.
+    bachelorProject: {
+      season: { type: String, enum: ["Winter", "Spring"] },
+      addedAt: { type: Date },
+      addedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    },
     // Advising drafts: who opened the draft and who last saved a change
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },

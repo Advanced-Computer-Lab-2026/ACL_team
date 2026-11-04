@@ -65,3 +65,21 @@ export async function saveDraft(studentId, termId, notes) {
   const response = await api.put(`/drafts/students/${studentId}/save`, { termId, notes });
   return response.data;
 }
+
+/**
+ * Requirement 60: add the bachelor project (Winter or Spring) to the draft.
+ */
+export async function addBachelorProject(studentId, termId, season) {
+  const response = await api.put(`/drafts/students/${studentId}/bachelor`, { termId, season });
+  return response.data;
+}
+
+/**
+ * Requirement 60: remove the bachelor project from the draft.
+ */
+export async function removeBachelorProject(studentId, termId) {
+  const response = await api.delete(`/drafts/students/${studentId}/bachelor`, {
+    params: { termId },
+  });
+  return response.data;
+}

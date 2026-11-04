@@ -11,6 +11,8 @@ import {
   removeStudentDraftCourse,
   saveStudentDraft,
   getStudentDraftValidation,
+  addStudentBachelorProject,
+  removeStudentBachelorProject,
 } from "../controllers/draftScheduleController.js";
 
 const router = express.Router();
@@ -135,5 +137,25 @@ GET /api/drafts/students/:studentId/validation?termId=...
 ============================================================
 */
 router.get("/students/:studentId/validation", getStudentDraftValidation);
+
+/*
+============================================================
+REQUIREMENT 60
+Add the bachelor project to an eligible student's draft.
+
+PUT /api/drafts/students/:studentId/bachelor
+
+Body:
+{
+  "termId": "...",
+  "season": "Winter" | "Spring"
+}
+
+DELETE /api/drafts/students/:studentId/bachelor?termId=...
+removes it again.
+============================================================
+*/
+router.put("/students/:studentId/bachelor", addStudentBachelorProject);
+router.delete("/students/:studentId/bachelor", removeStudentBachelorProject);
 
 export default router;

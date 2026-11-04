@@ -8,6 +8,7 @@ import AcademicRecord from "../models/AcademicRecord.js";
 import Slot from "../models/Slot.js";
 import {
   belongsToMajor,
+  calculateBachelorEligibility,
   calculateCreditHourAllowance,
   getStudentAcademicHistory,
   semesterForMajor,
@@ -96,6 +97,39 @@ function ensureAdvisingOpen(term) {
   }
 }
 
+/*
+ * Requirement 60: with the bachelor project a student may take at most four
+ * other courses: at most two core and at most two humanities (German, Seminar,
+ * Introduction to Management, Project Management).
+ */
+export const BACHELOR_MAX_COURSES = 4;
+export const BACHELOR_MAX_PER_KIND = 2;
+
+const hasBachelorProject = (schedule) => Boolean(schedule?.bachelorProject?.season);
+
+const isHumanities = (course) => course.courseType === "huma" || /seminar/i.test(course.name || "");
+
+// Why these courses cannot go with the bachelor project (null when they can)
+function bachelorLimitIssue(courses) {
+  const humanities = courses.filter(isHumanities).length;
+  const core = courses.length - humanities;
+  if (courses.length > BACHELOR_MAX_COURSES) {
+    return `With the bachelor project at most ${BACHELOR_MAX_COURSES} other courses are allowed (${courses.length} selected).`;
+  }
+  if (core > BACHELOR_MAX_PER_KIND) {
+    return `With the bachelor project at most ${BACHELOR_MAX_PER_KIND} core courses are allowed (${core} selected).`;
+  }
+  if (humanities > BACHELOR_MAX_PER_KIND) {
+    return `With the bachelor project at most ${BACHELOR_MAX_PER_KIND} humanities courses are allowed (${humanities} selected).`;
+  }
+  return null;
+}
+
+// Hours the draft's courses may use without extra hours. Courses taken with the
+// bachelor project are all extra hours.
+const allowedCourseHours = (schedule, allowance) =>
+  hasBachelorProject(schedule) ? 0 : allowance.allowedHours;
+
 function draftSummary(schedule) {
   if (!schedule) return null;
 
@@ -112,6 +146,9 @@ function draftSummary(schedule) {
     })),
     slots: schedule.slots || [],
     mandatorySelectedAt: schedule.mandatorySelectedAt || null,
+    bachelorProject: hasBachelorProject(schedule)
+      ? { season: schedule.bachelorProject.season, addedAt: schedule.bachelorProject.addedAt }
+      : null,
     createdBy: schedule.createdBy || null,
     updatedBy: schedule.updatedBy || null,
     notes: schedule.draftNotes || "",
@@ -169,7 +206,7 @@ async function mandatoryView(student, term, schedule) {
  * student's major, is offered in the term's season, sits at or before the
  * student's current semester and has every prerequisite passed. Completed,
  * in-progress and mandatory courses are left out (mandatory ones are chosen
- * in Req 63).
+ * in Req 63). With the bachelor project the semester limit does not apply.
  */
 async function eligibleView(student, term, schedule, mandatory) {
   const records = await AcademicRecord.find({ student: student._id }).select("courseCode status").lean();
@@ -191,7 +228,10 @@ async function eligibleView(student, term, schedule, mandatory) {
       if (!belongsToMajor(course, student.major)) return false;
       if (course.offeringSeason?.length && !course.offeringSeason.includes(term.season)) return false;
       const semester = semesterForMajor(course, student.major);
-      if (semester && semester > (student.currentSemester || 0)) return false;
+      // Courses that go with the bachelor project (Req 60) may come from later semesters
+      if (semester && semester > (student.currentSemester || 0) && !hasBachelorProject(schedule)) {
+        return false;
+      }
       return (course.prerequisites || []).every((code) => passed.has(code));
     })
     .map((course) => ({
@@ -222,17 +262,19 @@ function hoursSummary(schedule, allowance) {
   const selectedHours = sum(courses);
   const mandatoryHours = sum(courses.filter((c) => mandatoryIds.has(String(c._id))));
   const approvedExtraHours = schedule?.approvedExtraHours || 0;
-  const extraHours = Math.max(0, selectedHours - allowance.allowedHours);
+  const allowedHours = allowedCourseHours(schedule, allowance);
+  const extraHours = Math.max(0, selectedHours - allowedHours);
 
   return {
     selectedHours,
     mandatoryHours,
     otherHours: selectedHours - mandatoryHours,
-    allowedHours: allowance.allowedHours,
+    allowedHours,
     approvedExtraHours,
     extraHours,
     unapprovedExtraHours: Math.max(0, extraHours - approvedExtraHours),
-    remainingHours: Math.max(0, allowance.allowedHours + approvedExtraHours - selectedHours),
+    remainingHours: Math.max(0, allowedHours + approvedExtraHours - selectedHours),
+    bachelorProject: hasBachelorProject(schedule),
   };
 }
 
@@ -314,6 +356,12 @@ async function validationView(student, term, schedule, mandatory, hours, allowan
     add("SLOT_FULL", `${slotLabel(slot, codeById.get(String(slot.course)) || "Course")} has no free seats.`);
   }
 
+  // Bachelor project: at most two core and two humanities courses with it
+  if (hasBachelorProject(schedule)) {
+    const issue = bachelorLimitIssue(courses);
+    if (issue) add("BACHELOR_COURSE_LIMIT", issue);
+  }
+
   // Credit hours
   if (hours.unapprovedExtraHours > 0) {
     add(
@@ -343,6 +391,7 @@ async function draftView(student, term) {
     draft: draftSummary(schedule),
     mandatory,
     eligible: await eligibleView(student, term, schedule, mandatory),
+    bachelorEligibility: await calculateBachelorEligibility(student),
     validation: schedule
       ? await validationView(student, term, schedule, mandatory, hours, allowance)
       : null,
@@ -508,10 +557,9 @@ export async function selectMandatoryCourses({ viewer, studentId, termId, course
   return draftView(student, term);
 }
 
-// Total credit hours of the courses currently in the draft
-async function selectedHours(schedule) {
-  const courses = await Course.find({ _id: { $in: schedule.courses } }).select("creditHours").lean();
-  return courses.reduce((sum, c) => sum + (c.creditHours || 0), 0);
+// The courses currently in the draft (for hour and bachelor-project checks)
+async function draftCourses(schedule) {
+  return Course.find({ _id: { $in: schedule.courses } }).select("code name creditHours courseType").lean();
 }
 
 /*
@@ -549,9 +597,15 @@ export async function addCourse({ viewer, studentId, termId, courseId }) {
     );
   }
 
-  const { allowedHours } = calculateCreditHourAllowance(student);
-  const limit = allowedHours + (schedule.approvedExtraHours || 0);
-  const hours = await selectedHours(schedule);
+  const current = await draftCourses(schedule);
+  if (hasBachelorProject(schedule)) {
+    const issue = bachelorLimitIssue([...current, course]);
+    if (issue) throw new DraftScheduleError(409, "BACHELOR_COURSE_LIMIT", issue);
+  }
+
+  const limit =
+    allowedCourseHours(schedule, calculateCreditHourAllowance(student)) + (schedule.approvedExtraHours || 0);
+  const hours = current.reduce((sum, c) => sum + (c.creditHours || 0), 0);
   if (hours + course.creditHours > limit) {
     throw new DraftScheduleError(
       409,
@@ -626,6 +680,62 @@ export async function saveDraft({ viewer, studentId, termId, notes }) {
   if (typeof notes === "string") schedule.draftNotes = notes.trim();
   schedule.savedAt = new Date();
   schedule.savedBy = viewer._id;
+  schedule.updatedBy = viewer._id;
+  await schedule.save();
+
+  return draftView(student, term);
+}
+
+/*
+ * Requirement 60
+ * Adds the bachelor project to an eligible student's draft and records whether
+ * it is done in Winter or Spring. Up to four other courses may go with it (at
+ * most two core and two humanities); they all count as extra hours and follow
+ * the extra-hours approval and payment flow.
+ */
+export async function addBachelorProject({ viewer, studentId, termId, season }) {
+  if (!["Winter", "Spring"].includes(season)) {
+    throw new DraftScheduleError(400, "INVALID_SEASON", "Choose Winter or Spring for the bachelor project.");
+  }
+
+  const student = await loadStudent(studentId);
+  ensureCanBuild(viewer, student);
+  const term = await loadTerm(termId);
+  const schedule = await loadEditableDraft(student, term);
+
+  const eligibility = await calculateBachelorEligibility(student);
+  if (!eligibility.eligible) {
+    throw new DraftScheduleError(
+      409,
+      "NOT_BACHELOR_ELIGIBLE",
+      `${student.fullName} is not eligible for the bachelor project: ${eligibility.reasons.join("; ")}`
+    );
+  }
+
+  const issue = bachelorLimitIssue(await draftCourses(schedule));
+  if (issue) throw new DraftScheduleError(409, "BACHELOR_COURSE_LIMIT", `${issue} Remove courses first.`);
+
+  schedule.bachelorProject = { season, addedAt: new Date(), addedBy: viewer._id };
+  schedule.updatedBy = viewer._id;
+  await schedule.save();
+
+  return draftView(student, term);
+}
+
+/*
+ * Requirement 60: takes the bachelor project out of the draft again.
+ */
+export async function removeBachelorProject({ viewer, studentId, termId }) {
+  const student = await loadStudent(studentId);
+  ensureCanBuild(viewer, student);
+  const term = await loadTerm(termId);
+  const schedule = await loadEditableDraft(student, term);
+
+  if (!hasBachelorProject(schedule)) {
+    throw new DraftScheduleError(404, "NO_BACHELOR_PROJECT", "The draft has no bachelor project.");
+  }
+
+  schedule.bachelorProject = undefined;
   schedule.updatedBy = viewer._id;
   await schedule.save();
 
