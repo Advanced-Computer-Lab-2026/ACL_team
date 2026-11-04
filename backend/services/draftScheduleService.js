@@ -1,9 +1,13 @@
 import mongoose from "mongoose";
 import User from "../models/User.js";
 import AcademicTerm from "../models/AcademicTerm.js";
-// Registered here so populate("courses") works in every entry point
-import "../models/Course.js";
+import Course from "../models/Course.js";
+import CourseOffering from "../models/CourseOffering.js";
 import StudentSchedule from "../models/StudentSchedule.js";
+import {
+  calculateCreditHourAllowance,
+  getStudentAcademicHistory,
+} from "./advisingService.js";
 
 /*
 ============================================================
@@ -91,18 +95,100 @@ function ensureAdvisingOpen(term) {
 function draftSummary(schedule) {
   if (!schedule) return null;
 
+  const mandatoryIds = new Set((schedule.mandatoryCourses || []).map(String));
+
   return {
     _id: schedule._id,
     status: schedule.status,
     editable: EDITABLE_STATUSES.includes(schedule.status),
     version: schedule.version,
-    courses: schedule.courses || [],
+    courses: (schedule.courses || []).map((course) => ({
+      ...course,
+      mandatory: mandatoryIds.has(String(course._id)),
+    })),
     slots: schedule.slots || [],
+    mandatorySelectedAt: schedule.mandatorySelectedAt || null,
     createdBy: schedule.createdBy || null,
     updatedBy: schedule.updatedBy || null,
     createdAt: schedule.createdAt,
     updatedAt: schedule.updatedAt,
   };
+}
+
+// Course ids with a published offering in the term (only these can be scheduled)
+async function publishedCourseIds(termId) {
+  const ids = await CourseOffering.distinct("course", { term: termId, published: true });
+  return new Set(ids.map(String));
+}
+
+/*
+ * Requirement 63 (with 61): the student's mandatory candidates, whether each is
+ * offered in the term and whether it is already selected in the draft.
+ */
+async function mandatoryView(student, term, schedule) {
+  const { mandatoryCandidates } = await getStudentAcademicHistory(student._id);
+  const courses = await Course.find({ code: { $in: mandatoryCandidates.map((c) => c.code) } })
+    .select("code")
+    .lean();
+  const idByCode = new Map(courses.map((c) => [c.code, String(c._id)]));
+  const offered = await publishedCourseIds(term._id);
+  const selected = new Set((schedule?.mandatoryCourses || []).map(String));
+
+  const candidates = mandatoryCandidates.map((candidate) => {
+    const courseId = idByCode.get(candidate.code) || null;
+    return {
+      courseId,
+      code: candidate.code,
+      name: candidate.name,
+      creditHours: candidate.creditHours,
+      reason: candidate.reason,
+      lastResult: candidate.lastGrade ? `${candidate.lastGrade} (${candidate.lastSession})` : null,
+      offeredInTerm: Boolean(courseId && offered.has(courseId)),
+      selected: Boolean(courseId && selected.has(courseId)),
+    };
+  });
+
+  return {
+    candidates,
+    selectedHours: candidates
+      .filter((c) => c.selected)
+      .reduce((sum, c) => sum + c.creditHours, 0),
+  };
+}
+
+// Everything the Build Schedule page needs for one student and term
+async function draftView(student, term) {
+  const schedule = await findSchedule(student._id, term._id);
+
+  return {
+    student,
+    term: termSummary(term),
+    allowance: calculateCreditHourAllowance(student),
+    draft: draftSummary(schedule),
+    mandatory: await mandatoryView(student, term, schedule),
+  };
+}
+
+/*
+ * The draft a change is made to: it must exist, still be editable, and the
+ * advising deadline must not have passed.
+ */
+async function loadEditableDraft(student, term) {
+  ensureAdvisingOpen(term);
+
+  const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id });
+  if (!schedule) {
+    throw new DraftScheduleError(404, "DRAFT_NOT_FOUND", "Create a draft schedule first.");
+  }
+  if (!EDITABLE_STATUSES.includes(schedule.status)) {
+    throw new DraftScheduleError(
+      409,
+      "DRAFT_NOT_EDITABLE",
+      `The schedule is "${schedule.status}" and can no longer be edited.`
+    );
+  }
+
+  return schedule;
 }
 
 async function findSchedule(studentId, termId) {
@@ -129,11 +215,7 @@ export async function getDraft({ viewer, studentId, termId }) {
   ensureCanBuild(viewer, student);
   const term = await loadTerm(termId);
 
-  return {
-    student,
-    term: termSummary(term),
-    draft: draftSummary(await findSchedule(student._id, term._id)),
-  };
+  return draftView(student, term);
 }
 
 /*
@@ -175,9 +257,57 @@ export async function createDraft({ viewer, studentId, termId }) {
     throw error;
   }
 
-  return {
-    student,
-    term: termSummary(term),
-    draft: draftSummary(await findSchedule(student._id, term._id)),
-  };
+  return draftView(student, term);
+}
+
+/*
+ * Requirement 63
+ * Saves which mandatory courses the draft includes. They are selected before
+ * other courses and consume the allowance first; going over it is shown as
+ * extra hours (Req 73) and flagged by validation (Req 79) rather than blocked,
+ * because the courses are required. Only mandatory candidates with a published
+ * offering in the term can be selected. The new selection replaces the old one.
+ */
+export async function selectMandatoryCourses({ viewer, studentId, termId, courseIds }) {
+  if (!Array.isArray(courseIds)) {
+    throw new DraftScheduleError(400, "INVALID_COURSES", "courseIds must be a list of course IDs.");
+  }
+
+  const student = await loadStudent(studentId);
+  ensureCanBuild(viewer, student);
+  const term = await loadTerm(termId);
+  const schedule = await loadEditableDraft(student, term);
+
+  const { candidates } = await mandatoryView(student, term, schedule);
+  const byId = new Map(candidates.filter((c) => c.courseId).map((c) => [c.courseId, c]));
+  const chosen = [...new Set(courseIds.map(String))];
+
+  for (const id of chosen) {
+    const candidate = byId.get(id);
+    if (!candidate) {
+      throw new DraftScheduleError(
+        400,
+        "NOT_MANDATORY",
+        "Only the student's failed or unattended courses can be selected as mandatory."
+      );
+    }
+    if (!candidate.offeredInTerm) {
+      throw new DraftScheduleError(
+        409,
+        "NOT_OFFERED",
+        `${candidate.code} has no published offering in ${term.season} ${term.academicYear}.`
+      );
+    }
+  }
+
+  // Swap the previous mandatory selection for the new one, keeping other courses
+  const previous = new Set(schedule.mandatoryCourses.map(String));
+  const others = schedule.courses.filter((id) => !previous.has(String(id)));
+  schedule.courses = [...chosen, ...others.filter((id) => !chosen.includes(String(id)))];
+  schedule.mandatoryCourses = chosen;
+  schedule.mandatorySelectedAt = new Date();
+  schedule.updatedBy = viewer._id;
+  await schedule.save();
+
+  return draftView(student, term);
 }

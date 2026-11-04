@@ -4,8 +4,10 @@ import {
   createStudentDraft,
   getDraftTerms,
   getStudentDraft,
+  selectMandatoryCourses,
 } from "../services/draftScheduleService";
 import AdvisingSummary from "../components/AdvisingSummary";
+import MandatoryCourses from "../components/MandatoryCourses";
 import StudentPreferences from "./StudentPreferences";
 
 function errorMessage(err, fallback) {
@@ -23,6 +25,7 @@ function statusClass(status) {
 /*
  * Building an advising student's schedule (Advisor / Coordinator).
  * Requirement 62: create an open draft while the student's preferences are shown.
+ * Requirement 63: select the mandatory courses first.
  * Route: /students/:studentId/draft
  */
 function BuildSchedule() {
@@ -86,6 +89,15 @@ function BuildSchedule() {
       setError(errorMessage(err, "Failed to create the draft schedule."));
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleSaveMandatory(courseIds) {
+    try {
+      setError("");
+      setData(await selectMandatoryCourses(studentId, termId, courseIds));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to save the mandatory courses."));
     }
   }
 
@@ -161,6 +173,15 @@ function BuildSchedule() {
               {draft.updatedBy?.fullName ? ` by ${draft.updatedBy.fullName}` : ""}
             </p>
 
+            <MandatoryCourses
+              key={`${draft._id}-${draft.updatedAt}`}
+              mandatory={data.mandatory}
+              allowance={data.allowance}
+              editable={draft.editable}
+              onSave={handleSaveMandatory}
+            />
+
+            <h3>Courses in this draft</h3>
             {draft.courses.length === 0 ? (
               <p className="acad-empty">No courses selected yet.</p>
             ) : (
@@ -171,6 +192,7 @@ function BuildSchedule() {
                       <th>Code</th>
                       <th>Course</th>
                       <th>Hours</th>
+                      <th>Type</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -179,6 +201,7 @@ function BuildSchedule() {
                         <td><strong>{course.code}</strong></td>
                         <td>{course.name}</td>
                         <td>{course.creditHours}</td>
+                        <td>{course.mandatory ? "Mandatory" : "Elective / other"}</td>
                       </tr>
                     ))}
                   </tbody>

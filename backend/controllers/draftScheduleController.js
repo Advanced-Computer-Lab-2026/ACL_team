@@ -3,6 +3,7 @@ import {
   listDraftTerms,
   getDraft,
   createDraft,
+  selectMandatoryCourses,
 } from "../services/draftScheduleService.js";
 
 function handleError(res, error) {
@@ -66,6 +67,25 @@ export async function createStudentDraft(req, res) {
     });
 
     return res.status(201).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 63
+ * Select the mandatory courses the draft includes.
+ */
+export async function selectStudentMandatoryCourses(req, res) {
+  try {
+    const result = await selectMandatoryCourses({
+      viewer: req.user,
+      studentId: req.params.studentId,
+      termId: req.body?.termId,
+      courseIds: req.body?.courseIds,
+    });
+
+    return res.status(200).json(result);
   } catch (error) {
     return handleError(res, error);
   }

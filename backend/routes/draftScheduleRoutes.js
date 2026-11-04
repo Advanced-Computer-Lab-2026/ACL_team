@@ -6,6 +6,7 @@ import {
   getDraftTerms,
   getStudentDraft,
   createStudentDraft,
+  selectStudentMandatoryCourses,
 } from "../controllers/draftScheduleController.js";
 
 const router = express.Router();
@@ -61,5 +62,21 @@ Body:
 ============================================================
 */
 router.post("/students/:studentId", createStudentDraft);
+
+/*
+============================================================
+REQUIREMENT 63
+Select the mandatory courses to include (replaces the previous selection).
+
+PUT /api/drafts/students/:studentId/mandatory
+
+Body:
+{
+  "termId": "...",
+  "courseIds": ["...", "..."]
+}
+============================================================
+*/
+router.put("/students/:studentId/mandatory", selectStudentMandatoryCourses);
 
 export default router;

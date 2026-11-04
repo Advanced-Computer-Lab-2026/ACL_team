@@ -2879,6 +2879,15 @@ input[aria-invalid="true"] {
   font-size: 1.15rem;
 }
 
+.build-schedule-draft h3 {
+  margin: 20px 0 8px;
+  font-size: 1rem;
+}
+
+.mandatory-select .acad-table {
+  margin-bottom: 12px;
+}
+
 .build-schedule-empty p {
   margin: 0 0 14px;
   color: var(--muted);

@@ -8,6 +8,9 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import User from "../models/User.js";
 import AcademicTerm from "../models/AcademicTerm.js";
 import StudentSchedule from "../models/StudentSchedule.js";
+import Course from "../models/Course.js";
+import CourseOffering from "../models/CourseOffering.js";
+import AcademicRecord from "../models/AcademicRecord.js";
 import draftScheduleRoutes from "../routes/draftScheduleRoutes.js";
 
 /*
@@ -171,4 +174,137 @@ test("Req 62: students cannot use the draft routes", async () => {
 
   const { status } = await call(student, "POST", draftPath(student), { termId: term._id });
   assert.equal(status, 403);
+});
+
+/* ---------------- Requirement 63 ---------------- */
+
+async function createCourse(code, semester, creditHours = 4) {
+  return Course.create({
+    code,
+    name: `${code} name`,
+    creditHours,
+    major: "both",
+    curriculum: [
+      { major: "CS", semester },
+      { major: "DMET", semester },
+    ],
+  });
+}
+
+async function offer(course, term, published = true) {
+  return CourseOffering.create({ course: course._id, term: term._id, published });
+}
+
+async function fail(student, course) {
+  return AcademicRecord.create({
+    student: student._id,
+    course: course._id,
+    courseCode: course.code,
+    academicYear: "2025/2026",
+    season: "Winter",
+    status: "failed",
+    grade: "F",
+    gradePoints: 5,
+    creditHours: course.creditHours,
+  });
+}
+
+// Student in semester 5 who failed CSEN 301 and never attended CSEN 401
+async function setupMandatory() {
+  const context = await setup();
+  const failed = await createCourse("CSEN 301", 3, 4);
+  const unattended = await createCourse("CSEN 401", 4, 6);
+  const notOffered = await createCourse("CSEN 302", 3, 2);
+  await fail(context.student, failed);
+  await fail(context.student, notOffered);
+  await offer(failed, context.term);
+  await offer(unattended, context.term);
+  await offer(notOffered, context.term, false);
+  await call(context.advisor, "POST", draftPath(context.student), { termId: context.term._id });
+  return { ...context, failed, unattended, notOffered };
+}
+
+const mandatoryPath = (student) => `${draftPath(student)}/mandatory`;
+
+test("Req 63: the draft lists mandatory candidates and whether each is offered", async () => {
+  const { advisor, student, term } = await setupMandatory();
+
+  const { body } = await call(advisor, "GET", `${draftPath(student)}?termId=${term._id}`);
+  const byCode = Object.fromEntries(body.mandatory.candidates.map((c) => [c.code, c]));
+
+  assert.equal(byCode["CSEN 301"].reason, "Failed");
+  assert.equal(byCode["CSEN 401"].reason, "Unattended");
+  assert.equal(byCode["CSEN 301"].offeredInTerm, true);
+  assert.equal(byCode["CSEN 302"].offeredInTerm, false);
+  assert.equal(body.allowance.allowedHours, 30);
+});
+
+test("Req 63: selected mandatory courses are saved in the draft and use up hours", async () => {
+  const { advisor, student, term, failed, unattended } = await setupMandatory();
+
+  const { status, body } = await call(advisor, "PUT", mandatoryPath(student), {
+    termId: term._id,
+    courseIds: [failed._id, unattended._id],
+  });
+
+  assert.equal(status, 200);
+  assert.equal(body.mandatory.selectedHours, 10);
+  assert.ok(body.draft.mandatorySelectedAt);
+  assert.deepEqual(body.draft.courses.map((c) => [c.code, c.mandatory]).sort(), [
+    ["CSEN 301", true],
+    ["CSEN 401", true],
+  ]);
+
+  const saved = await StudentSchedule.findOne({ student: student._id }).lean();
+  assert.equal(saved.mandatoryCourses.length, 2);
+  assert.equal(saved.courses.length, 2);
+});
+
+test("Req 63: a new selection replaces the previous one", async () => {
+  const { advisor, student, term, failed, unattended } = await setupMandatory();
+
+  await call(advisor, "PUT", mandatoryPath(student), {
+    termId: term._id,
+    courseIds: [failed._id, unattended._id],
+  });
+  const { body } = await call(advisor, "PUT", mandatoryPath(student), {
+    termId: term._id,
+    courseIds: [failed._id],
+  });
+
+  assert.deepEqual(body.draft.courses.map((c) => c.code), ["CSEN 301"]);
+  assert.equal(body.mandatory.selectedHours, 4);
+});
+
+test("Req 63: non-mandatory or unpublished courses cannot be selected as mandatory", async () => {
+  const { advisor, student, term, notOffered } = await setupMandatory();
+  const other = await createCourse("CSEN 501", 5);
+  await offer(other, term);
+
+  const notMandatory = await call(advisor, "PUT", mandatoryPath(student), {
+    termId: term._id,
+    courseIds: [other._id],
+  });
+  assert.equal(notMandatory.status, 400);
+  assert.equal(notMandatory.body.error.code, "NOT_MANDATORY");
+
+  const unpublished = await call(advisor, "PUT", mandatoryPath(student), {
+    termId: term._id,
+    courseIds: [notOffered._id],
+  });
+  assert.equal(unpublished.status, 409);
+  assert.equal(unpublished.body.error.code, "NOT_OFFERED");
+});
+
+test("Req 63: selecting needs an editable draft", async () => {
+  const { advisor, student, term, failed } = await setupMandatory();
+  await StudentSchedule.updateOne({ student: student._id }, { status: "Processed" });
+
+  const { status, body } = await call(advisor, "PUT", mandatoryPath(student), {
+    termId: term._id,
+    courseIds: [failed._id],
+  });
+
+  assert.equal(status, 409);
+  assert.equal(body.error.code, "DRAFT_NOT_EDITABLE");
 });

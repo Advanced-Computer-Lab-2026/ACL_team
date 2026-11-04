@@ -59,6 +59,11 @@ const studentScheduleSchema = new mongoose.Schema(
     processedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     // True when the system placed the student in a random template with free seats
     autoAssigned: { type: Boolean, default: false },
+    // Advising drafts: the mandatory courses (failed / unattended) chosen first.
+    // Always a subset of `courses`; they cannot be removed as normal courses.
+    mandatoryCourses: [{ type: mongoose.Schema.Types.ObjectId, ref: "Course" }],
+    // Set once the mandatory selection is saved; other courses come after it
+    mandatorySelectedAt: { type: Date },
     // Advising drafts: who opened the draft and who last saved a change
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },

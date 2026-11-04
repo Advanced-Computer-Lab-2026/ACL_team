@@ -25,3 +25,14 @@ export async function createStudentDraft(studentId, termId) {
   const response = await api.post(`/drafts/students/${studentId}`, { termId });
   return response.data;
 }
+
+/**
+ * Requirement 63: save the mandatory courses the draft includes.
+ */
+export async function selectMandatoryCourses(studentId, termId, courseIds) {
+  const response = await api.put(`/drafts/students/${studentId}/mandatory`, {
+    termId,
+    courseIds,
+  });
+  return response.data;
+}
