@@ -44,6 +44,13 @@ const ROUTE_ACCESS = [
   { path: "/student-preferences", roles: ["advisor", "coordinator"] },
   { path: "/students/:studentId/preferences", roles: ["advisor", "coordinator"] },
 
+  // Member 7 - Graduation plans (Reqs 103-107, 110-114)
+  { path: "/graduation-plans", roles: ["advisor"] },
+  { path: "/graduation-plans/students/:studentId", roles: ["advisor"] },
+  { path: "/graduation-plans/review", roles: ["coordinator"] },
+  { path: "/graduation-plans/review/:planId", roles: ["coordinator"] },
+  { path: "/my/graduation-plan", roles: ["student"], studentTypes: ["advising"] },
+
   // Coordinators
   { path: "/advising", roles: ["coordinator"] },
   { path: "/assign-group", roles: ["coordinator"] },
