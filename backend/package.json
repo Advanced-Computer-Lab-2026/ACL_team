@@ -11,6 +11,7 @@
     "seed:financial-records": "node seedFinancialRecords.js",
     "seed:slot-change": "node seedSlotChangeDemo.js",
     "fix:term-dates": "node fixTermDates.js",
+    "seed:exit-exam-demo": "node seedExitExamDemo.js",
     "test": "node --test \"tests/**/*.test.js\""
   },
   "keywords": [],
