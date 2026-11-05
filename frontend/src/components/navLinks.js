@@ -79,6 +79,15 @@ export const NAV_LINKS = [
     studentTypes: ["normal"],
   },
 
+  // Member 7 - Whole-schedule swaps (Reqs 35-39)
+  {
+    to: "/swap-requests",
+    label: "Swap requests",
+    icon: Repeat,
+    roles: ["student"],
+    studentTypes: ["normal"],
+  },
+
   {
     to: "/wallet",
     label: "Wallet",

@@ -19,6 +19,8 @@ import ExtraHoursFinancialRecordDetails from "./pages/ExtraHoursFinancialRecordD
 import MyExtraHoursFinancialHistory from "./pages/MyExtraHoursFinancialHistory.jsx";
 import CourseSlotDetails from "./pages/CourseSlotDetails";
 import EligibleSwapGroups from "./pages/EligibleSwapGroups";
+// Member 7 - Whole-schedule swaps (Reqs 35-39)
+import SwapRequests from "./pages/SwapRequests.jsx";
 import AssignStandardGroup from "./pages/AssignStandardGroup";
 import StudentDirectory from "./pages/StudentDirectory.jsx";
 import StudentDetails from "./pages/StudentDetails.jsx";
@@ -226,6 +228,12 @@ function App() {
                       <Route
                         path="/swap-groups"
                         element={<EligibleSwapGroups />}
+                      />
+
+                      {/* Member 7 - Whole-schedule swaps (Reqs 35-39) */}
+                      <Route
+                        path="/swap-requests"
+                        element={<SwapRequests />}
                       />
 
                       <Route
