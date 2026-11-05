@@ -1,0 +1,376 @@
+/* Member 7 - Graduation plans (Reqs 103-114). Uses the shared theme tokens. */
+
+.gp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.gp-page .acad-switch {
+  align-self: flex-start;
+}
+
+.gp-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.gp-back:hover {
+  color: var(--text);
+}
+
+.gp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+  border-radius: var(--radius-card, 18px);
+  background: var(--glass-bg, var(--surface));
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border, var(--border));
+  box-shadow: var(--glass-shadow);
+}
+
+.gp-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: 1.2rem;
+}
+
+.gp-card p {
+  margin: 0;
+}
+
+.gp-muted {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.gp-empty {
+  margin: 0;
+  padding: 18px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* Notices */
+.gp-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 22px;
+  border-radius: var(--radius-card, 18px);
+  background: var(--glass-bg, var(--surface));
+  border: 1px solid var(--glass-border, var(--border));
+  border-left: 5px solid var(--accent);
+  color: var(--muted);
+}
+
+.gp-banner p {
+  margin: 0;
+}
+
+/* Status chips */
+.gp-status {
+  display: inline-block;
+  padding: 4px 13px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.gp-status.submitted {
+  background: var(--blue-soft);
+  color: var(--primary-ink);
+}
+
+.gp-status.accepted {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.gp-flag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.gp-flag.ok {
+  margin-left: 0;
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+/* Tables */
+.gp-table {
+  overflow-x: auto;
+}
+
+.gp-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.gp-table th,
+.gp-table td {
+  padding: 12px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.gp-table th {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.gp-table tbody tr[tabindex] {
+  cursor: pointer;
+}
+
+.gp-table tbody tr[tabindex]:hover,
+.gp-table tbody tr[tabindex]:focus-visible {
+  background: var(--surface-hover);
+}
+
+.gp-table select {
+  min-width: 170px;
+}
+
+.gp-row-action {
+  text-align: right;
+}
+
+/* Filters */
+.gp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.gp-filters label,
+.gp-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.gp-note textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+
+/* Credit hours per term while editing */
+.gp-term-hours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.gp-term-hours div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.gp-term-hours span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* A plan's terms */
+.gp-terms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.gp-term {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.gp-term header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.gp-term h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.gp-term ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gp-term li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+
+/* Rule check */
+.gp-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+}
+
+.gp-check p,
+.gp-check ul {
+  margin: 0;
+}
+
+.gp-check ul {
+  padding-left: 18px;
+}
+
+.gp-check.ok {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.gp-check.problems {
+  background: var(--red-soft);
+  color: var(--text);
+}
+
+.gp-check.problems > svg {
+  color: var(--red);
+}
+
+/* Coordinator decision */
+.gp-decision {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border-left: 5px solid var(--accent);
+  background: var(--surface-soft);
+}
+
+.gp-decision.accepted {
+  border-left-color: var(--green);
+}
+
+.gp-decision.rejected {
+  border-left-color: var(--red);
+}
+
+.gp-decision p {
+  margin: 0;
+}
+
+/* History */
+.gp-history {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gp-history li {
+  padding-left: 12px;
+  border-left: 3px solid var(--border);
+}
+
+.gp-history p {
+  margin: 4px 0 0;
+}
+
+/* Read-only facts */
+.gp-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.gp-facts div {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.gp-facts dt {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.gp-facts dd {
+  margin: 4px 0 0;
+  font-weight: 700;
+}
+
+/* Buttons row */
+.gp-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gp-actions > span {
+  flex: 1;
+}
+
+.gp-page .button.danger {
+  color: var(--red);
+}
+
+@media (max-width: 640px) {
+  .gp-card {
+    padding: 16px;
+  }
+
+  .gp-actions > span {
+    display: none;
+  }
+}

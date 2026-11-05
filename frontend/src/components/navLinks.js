@@ -162,6 +162,29 @@ export const NAV_LINKS = [
     studentTypes: ["advising"],
   },
 
+  // Member 7 - Graduation plans (Reqs 103-107, 110-114)
+  {
+    to: "/graduation-plans",
+    label: "Graduation plans",
+    icon: GraduationCap,
+    roles: ["advisor"],
+  },
+
+  {
+    to: "/graduation-plans/review",
+    label: "Graduation plans",
+    icon: GraduationCap,
+    roles: ["coordinator"],
+  },
+
+  {
+    to: "/my/graduation-plan",
+    label: "My Graduation Plan",
+    icon: GraduationCap,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
   {
     to: "/profile",
     label: "Profile",

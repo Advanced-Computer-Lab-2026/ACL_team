@@ -51,6 +51,13 @@ import StudentPreferencesList from "./pages/StudentPreferencesList.jsx";
 import AdvisorStudents from "./pages/AdvisorStudents";
 import StudentAdvisingDetails from "./pages/StudentAdvisingDetails";
 
+// Member 7 - Graduation plans (Reqs 103-107, 110-114)
+import GraduationPlans from "./pages/GraduationPlans.jsx";
+import GraduationPlanEditor from "./pages/GraduationPlanEditor.jsx";
+import GraduationPlanReview from "./pages/GraduationPlanReview.jsx";
+import GraduationPlanReviewDetail from "./pages/GraduationPlanReviewDetail.jsx";
+import MyGraduationPlan from "./pages/MyGraduationPlan.jsx";
+
 // Schedule Templates - Req 28 + Req 29
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
 import Sidebar, { SidebarRail } from "./components/Sidebar";
@@ -404,6 +411,37 @@ function App() {
                             initialTab="transcript"
                           />
                         }
+                      />
+
+
+                      {/* =========================
+                          GRADUATION PLANS
+                          Member 7 - Reqs 103-107, 110-114
+                      ========================== */}
+
+                      <Route
+                        path="/graduation-plans"
+                        element={<GraduationPlans />}
+                      />
+
+                      <Route
+                        path="/graduation-plans/students/:studentId"
+                        element={<GraduationPlanEditor />}
+                      />
+
+                      <Route
+                        path="/graduation-plans/review"
+                        element={<GraduationPlanReview />}
+                      />
+
+                      <Route
+                        path="/graduation-plans/review/:planId"
+                        element={<GraduationPlanReviewDetail />}
+                      />
+
+                      <Route
+                        path="/my/graduation-plan"
+                        element={<MyGraduationPlan />}
                       />
 
 
