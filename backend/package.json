@@ -10,6 +10,7 @@
     "seed:notifications": "node seedNotifications.js",
     "seed:financial-records": "node seedFinancialRecords.js",
     "seed:slot-change": "node seedSlotChangeDemo.js",
+    "seed:swap-demo": "node seedSwapDemo.js",
     "fix:term-dates": "node fixTermDates.js",
     "test": "node --test \"tests/**/*.test.js\""
   },
