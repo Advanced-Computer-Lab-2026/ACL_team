@@ -12,6 +12,7 @@
     "seed:slot-change": "node seedSlotChangeDemo.js",
     "seed:swap-demo": "node seedSwapDemo.js",
     "fix:term-dates": "node fixTermDates.js",
+    "seed:exit-exam-demo": "node seedExitExamDemo.js",
     "test": "node --test \"tests/**/*.test.js\""
   },
   "keywords": [],

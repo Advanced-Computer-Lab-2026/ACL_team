@@ -10,6 +10,7 @@ import {
   PlanValidation,
   errorText,
 } from "../components/GraduationPlanParts.jsx";
+import { ExitExamPanel } from "../components/ExitExamParts.jsx";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import {
   createGraduationPlan,
@@ -326,6 +327,9 @@ function GraduationPlanEditor() {
           )}
         </>
       )}
+
+      {/* Reqs 108, 109: exit exam for the student's single remaining failed course */}
+      {data && data.isAssignedAdvisor && <ExitExamPanel studentId={studentId} onChanged={load} />}
 
       {plan && <PlanHistory history={plan.history} />}
 

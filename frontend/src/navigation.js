@@ -50,6 +50,8 @@ const ROUTE_ACCESS = [
   { path: "/graduation-plans/review", roles: ["coordinator"] },
   { path: "/graduation-plans/review/:planId", roles: ["coordinator"] },
   { path: "/my/graduation-plan", roles: ["student"], studentTypes: ["advising"] },
+  // Member 7 - Exit exams (Req 109)
+  { path: "/exit-exams", roles: ["coordinator"] },
 
   // Coordinators
   { path: "/advising", roles: ["coordinator"] },
