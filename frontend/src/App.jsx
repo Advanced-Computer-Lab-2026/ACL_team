@@ -57,6 +57,8 @@ import GraduationPlanEditor from "./pages/GraduationPlanEditor.jsx";
 import GraduationPlanReview from "./pages/GraduationPlanReview.jsx";
 import GraduationPlanReviewDetail from "./pages/GraduationPlanReviewDetail.jsx";
 import MyGraduationPlan from "./pages/MyGraduationPlan.jsx";
+// Member 7 - Exit exams (Reqs 108, 109, 115)
+import ExitExamRequests from "./pages/ExitExamRequests.jsx";
 
 // Schedule Templates - Req 28 + Req 29
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
@@ -442,6 +444,12 @@ function App() {
                       <Route
                         path="/my/graduation-plan"
                         element={<MyGraduationPlan />}
+                      />
+
+                      {/* Member 7 - Exit exams (Req 109) */}
+                      <Route
+                        path="/exit-exams"
+                        element={<ExitExamRequests />}
                       />
 
 

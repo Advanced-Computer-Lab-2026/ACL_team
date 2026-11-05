@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { CircleAlert, GraduationCap, RefreshCw } from "lucide-react";
 
+import { MyExitExamRequests } from "../components/ExitExamParts.jsx";
 import { PlanDecision, PlanTerms, errorText, formatDate } from "../components/GraduationPlanParts.jsx";
 import { getMyAcceptedPlan } from "../services/graduationPlanService.js";
 import "../styles/graduation-plans.css";
@@ -101,6 +102,9 @@ function MyGraduationPlan() {
           </section>
         </>
       )}
+
+      {/* Req 115: status and Coordinator response of exit-exam requests made for me */}
+      <MyExitExamRequests />
     </div>
   );
 }

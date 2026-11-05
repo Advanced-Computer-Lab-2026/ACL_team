@@ -177,6 +177,14 @@ export const NAV_LINKS = [
     roles: ["coordinator"],
   },
 
+  // Member 7 - Exit exams (Req 109)
+  {
+    to: "/exit-exams",
+    label: "Exit-exam requests",
+    icon: ClipboardList,
+    roles: ["coordinator"],
+  },
+
   {
     to: "/my/graduation-plan",
     label: "My Graduation Plan",
