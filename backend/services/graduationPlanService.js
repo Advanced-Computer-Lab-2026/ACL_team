@@ -1,0 +1,695 @@
+import mongoose from "mongoose";
+
+import AcademicTerm from "../models/AcademicTerm.js";
+import Course from "../models/Course.js";
+import GraduationPlan from "../models/GraduationPlan.js";
+import User from "../models/User.js";
+import { parseCairoDate } from "../utils/cairoTime.js";
+import { getStudentAcademicHistory } from "./advisingService.js";
+import { findCurrentTerm } from "./weeklyScheduleService.js";
+
+/*
+| Member 7 - Graduation plans
+|
+|   103  Advisor creates a plan placing every remaining course in the next Winter,
+|        Spring or Summer term (offering seasons and prerequisite order respected)
+|   104  update a plan I created while it is a Draft
+|   105  delete a plan I created while it is a Draft
+|   106  save an unfinished plan as a private Draft (only its Advisor sees it)
+|   107  submit a finished plan; it becomes read-only until the Coordinator decides
+|   110  view submitted plans and their statuses (Advisor: mine; Coordinator: all)
+|   111  Coordinator filters submitted plans by status, Advisor and submission date
+|   112  Coordinator searches submitted plans by student ID or Advisor name / email
+|   113  Coordinator accepts or rejects a submitted plan with a response note;
+|        rejection returns it to its Advisor as a Draft
+|   114  the student views their accepted plan
+|
+| Decisions agreed with the team member:
+| - Only the student's assigned Advisor may create a plan; the creator alone edits it.
+| - One plan per student.
+| - Plan terms are the next Winter, Spring and Summer terms that already exist as
+|   Academic Term records after the current term.
+| - The per-term credit-hour limit is NOT checked yet: it waits for the Req 59
+|   allowance code (see creditLimitFor below).
+*/
+
+export class GraduationPlanError extends Error {
+  constructor(status, code, message, details) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+const NOTE_MAX = 1000;
+const idOf = (value) => (value == null ? null : String(value._id ?? value));
+const termLabel = (term) => (term ? `${term.season} ${term.academicYear}` : "Unknown term");
+
+function escapeRegex(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/*
+| HOOK for Requirement 59 (credit-hour allowance, owned by another member).
+| Return the maximum credit hours the student may take in this plan term, or
+| null to skip the check. Until that code is on main, no limit is enforced.
+*/
+export function creditLimitFor(student, term, termIndex) {
+  return null;
+}
+
+/*
+| HOOK for Requirements 108-109 (exit exams). Returns the course code of the
+| student's single failed course covered by an APPROVED exit-exam request, or
+| null. That course may then stay unassigned in the plan.
+*/
+export async function approvedExitExamCourseCode(studentId) {
+  return null;
+}
+
+/* ------------------------------------------------------------------ *
+ * Loading the student and the planning context
+ * ------------------------------------------------------------------ */
+
+async function loadAdvisingStudent(studentId) {
+  if (!mongoose.isValidObjectId(studentId)) {
+    throw new GraduationPlanError(400, "INVALID_STUDENT_ID", "Invalid student ID.");
+  }
+
+  const student = await User.findOne({ _id: studentId, role: "student", studentType: "advising" })
+    .select("fullName email studentId major currentSemester academicStanding assignedAdvisor")
+    .populate("assignedAdvisor", "fullName email")
+    .lean();
+
+  if (!student) {
+    throw new GraduationPlanError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
+  }
+
+  return student;
+}
+
+// The next Winter, Spring and Summer terms that exist after the current term, in date order
+export async function findPlanTerms(now = new Date()) {
+  const current = await findCurrentTerm(now);
+  const after = current?.termStart ?? now;
+
+  const upcoming = await AcademicTerm.find({ termStart: { $gt: after } })
+    .select("academicYear season termStart termEnd")
+    .sort({ termStart: 1 })
+    .lean();
+
+  const bySeason = new Map();
+  for (const term of upcoming) {
+    if (!bySeason.has(term.season)) bySeason.set(term.season, term);
+  }
+
+  return [...bySeason.values()].sort((a, b) => new Date(a.termStart) - new Date(b.termStart));
+}
+
+// Everything needed to build or check a plan for one student
+async function loadPlanContext(student, now) {
+  const history = await getStudentAcademicHistory(student._id);
+  const planTerms = await findPlanTerms(now);
+  const exitExamCode = await approvedExitExamCourseCode(student._id);
+
+  const failedCodes = new Set(
+    (history.mandatoryCandidates ?? []).filter((c) => c.reason === "Failed").map((c) => c.code)
+  );
+
+  const courseDocs = await Course.find({ code: { $in: history.remaining.map((c) => c.code) } })
+    .select("code")
+    .lean();
+  const courseIdByCode = new Map(courseDocs.map((c) => [c.code, c._id]));
+
+  const remaining = history.remaining
+    .filter((c) => courseIdByCode.has(c.code))
+    .map((c) => ({ ...c, courseId: String(courseIdByCode.get(c.code)), failed: failedCodes.has(c.code) }));
+
+  return {
+    student,
+    planTerms,
+    remaining,
+    remainingByCode: new Map(remaining.map((c) => [c.code, c])),
+    // Prerequisites already satisfied (completed) or being taken now
+    satisfiedCodes: new Set([...history.completed, ...history.current].map((c) => c.code)),
+    exitExamCode,
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * Validation
+ * ------------------------------------------------------------------ */
+
+// Turns [{ courseCode, termId }] from the client into stored assignment rows.
+// Rows with no term are treated as "not placed yet".
+function normalizeAssignments(input, context) {
+  if (input !== undefined && !Array.isArray(input)) {
+    throw new GraduationPlanError(400, "INVALID_ASSIGNMENTS", "Assignments must be a list.");
+  }
+
+  const termIds = new Set(context.planTerms.map((t) => idOf(t)));
+  const seen = new Set();
+  const rows = [];
+
+  for (const row of input ?? []) {
+    const code = String(row?.courseCode ?? "").trim();
+    const termId = row?.termId ? String(row.termId) : "";
+
+    if (!termId) continue;
+
+    const course = context.remainingByCode.get(code);
+    if (!course) {
+      throw new GraduationPlanError(400, "NOT_A_REMAINING_COURSE", `${code || "That course"} is not one of the student's remaining courses.`);
+    }
+
+    if (!termIds.has(termId)) {
+      throw new GraduationPlanError(400, "INVALID_TERM", `The term chosen for ${code} is not one of the next Winter, Spring or Summer terms.`);
+    }
+
+    if (seen.has(code)) {
+      throw new GraduationPlanError(400, "DUPLICATE_COURSE", `${code} is placed more than once.`);
+    }
+
+    seen.add(code);
+    rows.push({ course: course.courseId, courseCode: code, term: termId });
+  }
+
+  return rows;
+}
+
+/*
+| Checks a plan against the rules and returns what is wrong, without throwing,
+| so an unfinished Draft can still be saved and shown with its problems.
+*/
+export function validatePlan(context, assignments) {
+  const termById = new Map(context.planTerms.map((t, index) => [idOf(t), { ...t, index }]));
+  const placedTermByCode = new Map(assignments.map((a) => [a.courseCode, termById.get(idOf(a.term))]));
+  const issues = [];
+
+  for (const assignment of assignments) {
+    const course = context.remainingByCode.get(assignment.courseCode);
+    const term = termById.get(idOf(assignment.term));
+
+    if (!course) {
+      issues.push({ type: "notRemaining", courseCode: assignment.courseCode, message: `${assignment.courseCode} is no longer a remaining course.` });
+      continue;
+    }
+
+    if (!term) {
+      issues.push({ type: "invalidTerm", courseCode: course.code, message: `${course.code} is placed in a term that is no longer one of the plan terms.` });
+      continue;
+    }
+
+    // Offering season
+    if (course.offeringSeason?.length && !course.offeringSeason.includes(term.season)) {
+      issues.push({
+        type: "season",
+        courseCode: course.code,
+        message: `${course.code} is offered only in ${course.offeringSeason.join(" and ")}, not in ${term.season}.`,
+      });
+    }
+
+    // Prerequisite order: a prerequisite still to be taken must be placed in an EARLIER term
+    for (const prerequisite of course.prerequisites ?? []) {
+      if (context.satisfiedCodes.has(prerequisite)) continue;
+      if (!context.remainingByCode.has(prerequisite)) continue; // not part of this student's outstanding courses
+
+      const prerequisiteTerm = placedTermByCode.get(prerequisite);
+
+      if (!prerequisiteTerm) {
+        issues.push({
+          type: "prerequisite",
+          courseCode: course.code,
+          message: `${course.code} needs ${prerequisite}, which is not placed in the plan yet.`,
+        });
+      } else if (prerequisiteTerm.index >= term.index) {
+        issues.push({
+          type: "prerequisite",
+          courseCode: course.code,
+          message: `${course.code} needs ${prerequisite} in an earlier term, but ${prerequisite} is in ${termLabel(prerequisiteTerm)}.`,
+        });
+      }
+    }
+  }
+
+  // Credit hours per term (the limit itself waits for the Req 59 allowance code)
+  const terms = context.planTerms.map((term, index) => {
+    const courses = assignments
+      .filter((a) => idOf(a.term) === idOf(term))
+      .map((a) => context.remainingByCode.get(a.courseCode))
+      .filter(Boolean);
+    const creditHours = courses.reduce((sum, c) => sum + (c.creditHours ?? 0), 0);
+    const creditLimit = creditLimitFor(context.student, term, index);
+
+    if (creditLimit != null && creditHours > creditLimit) {
+      issues.push({
+        type: "creditHours",
+        termId: idOf(term),
+        message: `${termLabel(term)} has ${creditHours} credit hours, above the limit of ${creditLimit}.`,
+      });
+    }
+
+    return { termId: idOf(term), label: termLabel(term), season: term.season, creditHours, creditLimit, courseCodes: courses.map((c) => c.code) };
+  });
+
+  const placed = new Set(assignments.map((a) => a.courseCode));
+  const unassigned = context.remaining
+    .filter((c) => !placed.has(c.code) && c.code !== context.exitExamCode)
+    .map((c) => c.code);
+
+  return {
+    issues,
+    unassigned,
+    exitExamCourseCode: context.exitExamCode && !placed.has(context.exitExamCode) ? context.exitExamCode : null,
+    terms,
+    readyToSubmit: issues.length === 0 && unassigned.length === 0,
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * Views
+ * ------------------------------------------------------------------ */
+
+const POPULATE_PLAN = [
+  { path: "student", select: "fullName email studentId major currentSemester academicStanding" },
+  { path: "advisor", select: "fullName email" },
+  { path: "decidedBy", select: "fullName email" },
+  { path: "assignments.course", select: "code name creditHours" },
+  { path: "assignments.term", select: "academicYear season termStart" },
+  { path: "history.by", select: "fullName email role" },
+];
+
+const personView = (user) => (user ? { id: idOf(user), fullName: user.fullName, email: user.email } : null);
+
+function planSummary(plan) {
+  return {
+    id: idOf(plan),
+    status: plan.status,
+    student: plan.student
+      ? {
+          id: idOf(plan.student),
+          fullName: plan.student.fullName,
+          studentId: plan.student.studentId,
+          email: plan.student.email,
+          major: plan.student.major,
+        }
+      : null,
+    advisor: personView(plan.advisor),
+    courseCount: plan.assignments?.length ?? 0,
+    submittedAt: plan.submittedAt ?? null,
+    decision: plan.decision ?? null,
+    decidedAt: plan.decidedAt ?? null,
+    updatedAt: plan.updatedAt,
+  };
+}
+
+function planDetail(plan, validation = null) {
+  // Courses grouped by term, in date order
+  const byTerm = new Map();
+  for (const a of plan.assignments ?? []) {
+    const key = idOf(a.term);
+    if (!byTerm.has(key)) byTerm.set(key, { termId: key, label: termLabel(a.term), season: a.term?.season, termStart: a.term?.termStart, courses: [] });
+    byTerm.get(key).courses.push({ code: a.course?.code ?? a.courseCode, name: a.course?.name ?? "", creditHours: a.course?.creditHours ?? 0 });
+  }
+
+  const terms = [...byTerm.values()]
+    .sort((a, b) => new Date(a.termStart) - new Date(b.termStart))
+    .map((t) => ({ ...t, creditHours: t.courses.reduce((sum, c) => sum + c.creditHours, 0) }));
+
+  return {
+    ...planSummary(plan),
+    responseNote: plan.responseNote ?? "",
+    decidedBy: personView(plan.decidedBy),
+    terms,
+    assignments: (plan.assignments ?? []).map((a) => ({ courseCode: a.courseCode, termId: idOf(a.term) })),
+    history: (plan.history ?? []).map((h) => ({
+      action: h.action,
+      at: h.at,
+      note: h.note ?? "",
+      by: h.by ? { fullName: h.by.fullName, email: h.by.email, role: h.by.role } : null,
+    })),
+    validation,
+  };
+}
+
+function contextView(context) {
+  return {
+    student: {
+      id: idOf(context.student),
+      fullName: context.student.fullName,
+      studentId: context.student.studentId,
+      email: context.student.email,
+      major: context.student.major,
+      currentSemester: context.student.currentSemester,
+      academicStanding: context.student.academicStanding,
+      assignedAdvisor: personView(context.student.assignedAdvisor),
+    },
+    planTerms: context.planTerms.map((t) => ({ id: idOf(t), label: termLabel(t), season: t.season, termStart: t.termStart })),
+    remaining: context.remaining.map((c) => ({
+      code: c.code,
+      name: c.name,
+      creditHours: c.creditHours,
+      prerequisites: c.prerequisites ?? [],
+      offeringSeason: c.offeringSeason ?? [],
+      recommendedSemester: c.recommendedSemester ?? null,
+      failed: c.failed,
+    })),
+    exitExamCourseCode: context.exitExamCode,
+  };
+}
+
+async function loadPopulatedPlan(planId) {
+  return GraduationPlan.findById(planId).populate(POPULATE_PLAN).lean();
+}
+
+/* ------------------------------------------------------------------ *
+ * Advisor (Requirements 103-107, 110)
+ * ------------------------------------------------------------------ */
+
+function assertAssignedAdvisor(student, user) {
+  if (idOf(student.assignedAdvisor) !== idOf(user._id)) {
+    throw new GraduationPlanError(403, "NOT_ASSIGNED_ADVISOR", "Only the student's assigned advisor can create a graduation plan.");
+  }
+}
+
+// What the plan editor needs for one student: remaining courses, plan terms and the existing plan
+export async function getPlanEditorContext(user, studentId, now = new Date()) {
+  const student = await loadAdvisingStudent(studentId);
+  const context = await loadPlanContext(student, now);
+  const existing = await GraduationPlan.findOne({ student: student._id }).populate(POPULATE_PLAN).lean();
+
+  const isAssignedAdvisor = idOf(student.assignedAdvisor) === idOf(user._id);
+  let plan = null;
+  let otherPlan = null;
+
+  if (existing && idOf(existing.advisor) === idOf(user._id)) {
+    plan = planDetail(existing, validatePlan(context, existing.assignments));
+  } else if (existing) {
+    // Another Advisor's plan: a Draft stays private, so only say that one exists
+    otherPlan = {
+      status: existing.status === "Draft" ? "Draft (private)" : existing.status,
+      advisor: personView(existing.advisor),
+    };
+  }
+
+  return {
+    ...contextView(context),
+    isAssignedAdvisor,
+    canCreate: isAssignedAdvisor && !existing,
+    plan,
+    otherPlan,
+  };
+}
+
+// Requirements 103, 106: create a plan (it starts as a private Draft)
+export async function createGraduationPlan(user, { studentId, assignments } = {}, now = new Date()) {
+  const student = await loadAdvisingStudent(studentId);
+  assertAssignedAdvisor(student, user);
+
+  const context = await loadPlanContext(student, now);
+
+  if (context.planTerms.length === 0) {
+    throw new GraduationPlanError(409, "NO_PLAN_TERMS", "There are no upcoming Winter, Spring or Summer terms yet. An administrator must create them first.");
+  }
+
+  const rows = normalizeAssignments(assignments, context);
+
+  let plan;
+  try {
+    plan = await GraduationPlan.create({
+      student: student._id,
+      advisor: user._id,
+      assignments: rows,
+      history: [{ action: "Created", by: user._id, at: now }],
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      throw new GraduationPlanError(409, "PLAN_EXISTS", "This student already has a graduation plan.");
+    }
+    throw error;
+  }
+
+  const saved = await loadPopulatedPlan(plan._id);
+  return planDetail(saved, validatePlan(context, saved.assignments));
+}
+
+async function loadOwnPlan(user, planId) {
+  if (!mongoose.isValidObjectId(planId)) {
+    throw new GraduationPlanError(404, "PLAN_NOT_FOUND", "That graduation plan could not be found.");
+  }
+
+  const plan = await GraduationPlan.findOne({ _id: planId, advisor: user._id }).lean();
+
+  // Another Advisor's plan looks exactly like one that does not exist
+  if (!plan) {
+    throw new GraduationPlanError(404, "PLAN_NOT_FOUND", "That graduation plan could not be found.");
+  }
+
+  return plan;
+}
+
+function assertDraft(plan, action) {
+  if (plan.status !== "Draft") {
+    throw new GraduationPlanError(409, "PLAN_NOT_DRAFT", `A ${plan.status.toLowerCase()} plan cannot be ${action}.`);
+  }
+}
+
+// Requirements 104, 106: update my Draft
+export async function updateGraduationPlan(user, planId, { assignments } = {}, now = new Date()) {
+  const plan = await loadOwnPlan(user, planId);
+  assertDraft(plan, "updated");
+
+  const student = await loadAdvisingStudent(plan.student);
+  const context = await loadPlanContext(student, now);
+  const rows = normalizeAssignments(assignments, context);
+
+  // The Draft check and the write are one step, so a plan submitted meanwhile is not changed
+  const updated = await GraduationPlan.findOneAndUpdate(
+    { _id: plan._id, advisor: user._id, status: "Draft" },
+    { $set: { assignments: rows }, $push: { history: { action: "Updated", by: user._id, at: now } } },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    throw new GraduationPlanError(409, "PLAN_NOT_DRAFT", "A submitted plan cannot be updated.");
+  }
+
+  const saved = await loadPopulatedPlan(plan._id);
+  return planDetail(saved, validatePlan(context, saved.assignments));
+}
+
+// Requirement 105: delete my Draft
+export async function deleteGraduationPlan(user, planId) {
+  const plan = await loadOwnPlan(user, planId);
+  assertDraft(plan, "deleted");
+
+  const result = await GraduationPlan.deleteOne({ _id: plan._id, advisor: user._id, status: "Draft" });
+
+  if (result.deletedCount !== 1) {
+    throw new GraduationPlanError(409, "PLAN_NOT_DRAFT", "A submitted plan cannot be deleted.");
+  }
+
+  return { id: idOf(plan), deleted: true };
+}
+
+// Requirement 107: submit my finished Draft
+export async function submitGraduationPlan(user, planId, now = new Date()) {
+  const plan = await loadOwnPlan(user, planId);
+  assertDraft(plan, "submitted again");
+
+  const student = await loadAdvisingStudent(plan.student);
+  const context = await loadPlanContext(student, now);
+  const validation = validatePlan(context, plan.assignments);
+
+  if (!validation.readyToSubmit) {
+    const parts = [];
+    if (validation.unassigned.length) parts.push(`not placed yet: ${validation.unassigned.join(", ")}`);
+    if (validation.issues.length) parts.push(`${validation.issues.length} rule problem(s) to fix`);
+
+    throw new GraduationPlanError(
+      409,
+      "PLAN_NOT_READY",
+      `The plan cannot be submitted yet (${parts.join("; ")}).`,
+      validation
+    );
+  }
+
+  const updated = await GraduationPlan.findOneAndUpdate(
+    { _id: plan._id, advisor: user._id, status: "Draft" },
+    {
+      $set: { status: "Submitted", submittedAt: now },
+      $push: { history: { action: "Submitted", by: user._id, at: now } },
+    },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    throw new GraduationPlanError(409, "PLAN_NOT_DRAFT", "This plan was already submitted.");
+  }
+
+  const saved = await loadPopulatedPlan(plan._id);
+  return planDetail(saved, validatePlan(context, saved.assignments));
+}
+
+// Requirement 110 (Advisor): every plan I created, including my private Drafts
+export async function listMyGraduationPlans(user) {
+  const plans = await GraduationPlan.find({ advisor: user._id })
+    .sort({ updatedAt: -1 })
+    .populate(POPULATE_PLAN)
+    .lean();
+
+  return plans.map(planSummary);
+}
+
+/* ------------------------------------------------------------------ *
+ * Coordinator (Requirements 110-113)
+ * ------------------------------------------------------------------ */
+
+const SUBMITTED_STATUSES = ["Submitted", "Accepted"];
+
+// Requirements 110-112: submitted plans, with optional filters and search. Drafts never appear.
+export async function listSubmittedPlans({ status, advisorId, from, to, q } = {}) {
+  const filter = { status: { $in: SUBMITTED_STATUSES } };
+
+  if (status) {
+    if (!SUBMITTED_STATUSES.includes(status)) {
+      throw new GraduationPlanError(400, "INVALID_STATUS", "Status must be Submitted or Accepted.");
+    }
+    filter.status = status;
+  }
+
+  if (advisorId) {
+    if (!mongoose.isValidObjectId(advisorId)) {
+      throw new GraduationPlanError(400, "INVALID_ADVISOR", "Invalid advisor filter.");
+    }
+    filter.advisor = advisorId;
+  }
+
+  if (from || to) {
+    filter.submittedAt = {};
+    if (from) filter.submittedAt.$gte = parseCairoDate(String(from));
+    if (to) filter.submittedAt.$lte = parseCairoDate(String(to), { endOfDay: true });
+
+    if (Object.values(filter.submittedAt).some((d) => Number.isNaN(d.getTime()))) {
+      throw new GraduationPlanError(400, "INVALID_DATE", "Use dates like 2026-11-05.");
+    }
+  }
+
+  const search = String(q ?? "").trim();
+  if (search) {
+    const rx = { $regex: escapeRegex(search), $options: "i" };
+    const [students, advisors] = await Promise.all([
+      User.find({ role: "student", studentId: rx }).select("_id").lean(),
+      User.find({ role: "advisor", $or: [{ fullName: rx }, { email: rx }] }).select("_id").lean(),
+    ]);
+
+    filter.$or = [
+      { student: { $in: students.map((s) => s._id) } },
+      { advisor: { $in: advisors.map((a) => a._id) } },
+    ];
+  }
+
+  const plans = await GraduationPlan.find(filter).sort({ submittedAt: -1 }).populate(POPULATE_PLAN).lean();
+
+  return plans.map(planSummary);
+}
+
+export async function submittedPlanFilterOptions() {
+  const advisors = await User.find({ role: "advisor" }).select("fullName email").sort({ fullName: 1 }).lean();
+  return { statuses: SUBMITTED_STATUSES, advisors: advisors.map(personView) };
+}
+
+// Requirement 113: accept or reject a Submitted plan with a response note
+export async function decideGraduationPlan(user, planId, { decision, note } = {}, now = new Date()) {
+  if (!mongoose.isValidObjectId(planId)) {
+    throw new GraduationPlanError(404, "PLAN_NOT_FOUND", "That graduation plan could not be found.");
+  }
+
+  if (!["accept", "reject"].includes(decision)) {
+    throw new GraduationPlanError(400, "INVALID_DECISION", "Choose accept or reject.");
+  }
+
+  const cleanNote = typeof note === "string" ? note.trim() : "";
+
+  if (!cleanNote) {
+    throw new GraduationPlanError(400, "NOTE_REQUIRED", "Please write a response note for the advisor.");
+  }
+
+  if (cleanNote.length > NOTE_MAX) {
+    throw new GraduationPlanError(400, "NOTE_TOO_LONG", `The note can be at most ${NOTE_MAX} characters.`);
+  }
+
+  const accepted = decision === "accept";
+  const action = accepted ? "Accepted" : "Rejected";
+
+  // Acceptance: visible to the student. Rejection: back to its Advisor as a private Draft.
+  const update = {
+    $set: {
+      status: accepted ? "Accepted" : "Draft",
+      decision: action,
+      decidedAt: now,
+      decidedBy: user._id,
+      responseNote: cleanNote,
+    },
+    $push: { history: { action, by: user._id, at: now, note: cleanNote } },
+  };
+
+  if (!accepted) update.$unset = { submittedAt: "" };
+
+  const updated = await GraduationPlan.findOneAndUpdate({ _id: planId, status: "Submitted" }, update, {
+    returnDocument: "after",
+  });
+
+  if (!updated) {
+    const existing = await GraduationPlan.findById(planId).select("status").lean();
+
+    if (!existing || existing.status === "Draft") {
+      throw new GraduationPlanError(404, "PLAN_NOT_FOUND", "That graduation plan could not be found.");
+    }
+
+    throw new GraduationPlanError(409, "PLAN_NOT_SUBMITTED", `Only a submitted plan can be decided. This plan is ${existing.status.toLowerCase()}.`);
+  }
+
+  return planDetail(await loadPopulatedPlan(planId));
+}
+
+/* ------------------------------------------------------------------ *
+ * Viewing one plan (Advisor, Coordinator) and the student's own (Req 114)
+ * ------------------------------------------------------------------ */
+
+export async function getGraduationPlanForStaff(user, planId, now = new Date()) {
+  if (!mongoose.isValidObjectId(planId)) {
+    throw new GraduationPlanError(404, "PLAN_NOT_FOUND", "That graduation plan could not be found.");
+  }
+
+  const plan = await loadPopulatedPlan(planId);
+  const isCreator = plan && idOf(plan.advisor) === idOf(user._id);
+  const coordinatorMaySee = plan && user.role === "coordinator" && plan.status !== "Draft";
+
+  // Drafts are private to their Advisor
+  if (!plan || (!isCreator && !coordinatorMaySee)) {
+    throw new GraduationPlanError(404, "PLAN_NOT_FOUND", "That graduation plan could not be found.");
+  }
+
+  const student = await loadAdvisingStudent(idOf(plan.student));
+  const context = await loadPlanContext(student, now);
+
+  return {
+    ...planDetail(plan, validatePlan(context, plan.assignments.map((a) => ({ ...a, term: idOf(a.term) })))),
+    planTerms: contextView(context).planTerms,
+  };
+}
+
+// Requirement 114: the student sees the plan only after the Coordinator accepts it
+export async function getMyAcceptedPlan(user) {
+  const plan = await GraduationPlan.findOne({ student: user._id, status: "Accepted" }).populate(POPULATE_PLAN).lean();
+
+  if (!plan) {
+    throw new GraduationPlanError(404, "NO_ACCEPTED_PLAN", "You do not have an accepted graduation plan yet.");
+  }
+
+  const detail = planDetail(plan);
+  // The student sees the plan and the decision, not the internal edit history
+  return { ...detail, history: undefined };
+}

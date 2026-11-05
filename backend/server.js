@@ -26,6 +26,8 @@ import slotChangeRequestRoutes from "./routes/slotChangeRequestRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
 import currentTermRoutes from "./routes/currentTermRoutes.js";
+// Member 7 - Graduation plans (Reqs 103-107, 110-114)
+import graduationPlanRoutes from "./routes/graduationPlanRoutes.js";
 
 // Login
 import authRoutes from "./routes/authRoutes.js";
@@ -127,6 +129,11 @@ app.use(
   "/api/me/extra-hours/financial-records",
   myExtraHoursFinancialHistoryRoutes
 );
+
+// =========================
+// Graduation plans (Member 7 - Reqs 103-107, 110-114)
+// =========================
+app.use("/api/graduation-plans", graduationPlanRoutes);
 // =========================
 // Basic routes
 // =========================
