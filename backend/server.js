@@ -28,6 +28,8 @@ import courseRoutes from "./routes/courseRoutes.js";
 import currentTermRoutes from "./routes/currentTermRoutes.js";
 // Member 7 - Graduation plans (Reqs 103-107, 110-114)
 import graduationPlanRoutes from "./routes/graduationPlanRoutes.js";
+// Member 7 - Exit exams (Reqs 108, 109, 115)
+import exitExamRoutes from "./routes/exitExamRoutes.js";
 
 // Login
 import authRoutes from "./routes/authRoutes.js";
@@ -134,6 +136,11 @@ app.use(
 // Graduation plans (Member 7 - Reqs 103-107, 110-114)
 // =========================
 app.use("/api/graduation-plans", graduationPlanRoutes);
+
+// =========================
+// Exit exams (Member 7 - Reqs 108, 109, 115)
+// =========================
+app.use("/api/exit-exams", exitExamRoutes);
 // =========================
 // Basic routes
 // =========================

@@ -6,6 +6,7 @@ import GraduationPlan from "../models/GraduationPlan.js";
 import User from "../models/User.js";
 import { parseCairoDate } from "../utils/cairoTime.js";
 import { getStudentAcademicHistory } from "./advisingService.js";
+import { findApprovedExitExamCourseCode } from "./exitExamService.js";
 import { findCurrentTerm } from "./weeklyScheduleService.js";
 
 /*
@@ -60,12 +61,12 @@ export function creditLimitFor(student, term, termIndex) {
 }
 
 /*
-| HOOK for Requirements 108-109 (exit exams). Returns the course code of the
-| student's single failed course covered by an APPROVED exit-exam request, or
-| null. That course may then stay unassigned in the plan.
+| Requirements 108-109 (exit exams). Returns the course code of the student's
+| single failed course covered by an APPROVED exit-exam request, or null. That
+| course may then stay unassigned in the plan.
 */
 export async function approvedExitExamCourseCode(studentId) {
-  return null;
+  return findApprovedExitExamCourseCode(studentId);
 }
 
 /* ------------------------------------------------------------------ *
