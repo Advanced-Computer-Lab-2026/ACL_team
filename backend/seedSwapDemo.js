@@ -28,7 +28,9 @@ dns.setServers(["8.8.8.8", "8.8.4.4"]);
 | It only ADDS a schedule for a student who has none in the current term, and
 | takes each seat with the same capacity-safe update the app uses. It never
 | changes seed.js data, another student's schedule or the term's swap deadline.
-| If the swap deadline has passed, move it on the Academic Terms page.
+| Note: the AcademicTerm model requires the swap deadline to be on or before the
+| teaching start, so once teaching has started a term's swaps cannot be reopened
+| from the Academic Terms page.
 */
 
 const REQUESTER_ID = "64-12355";
@@ -111,9 +113,16 @@ async function seedSwapDemo() {
     console.log(`Swap demo: log in as ${requester.email} to request a swap, and as ${partner.email} to complete it.`);
 
     if (term.swapDeadline && now > new Date(term.swapDeadline)) {
+      const teachingStarted = term.teachingStart && now > new Date(term.teachingStart);
+
       console.warn(
         `NOTE: the ${label} swap deadline (${new Date(term.swapDeadline).toISOString().slice(0, 10)}) has passed, ` +
-          "so new swap requests are blocked. Move it on the Academic Terms page to demo the swaps."
+          "so new swap requests are blocked. " +
+          (teachingStarted
+            ? "Teaching has already started, and a term's swap deadline must be on or before its teaching start, " +
+              "so it cannot be moved forward on the Academic Terms page. To demo swaps, use a term whose teaching " +
+              "has not started yet, or ask the Academic Terms owner about that rule."
+            : "Move it forward (to no later than the teaching start) on the Academic Terms page to demo the swaps.")
       );
     }
   } catch (error) {
