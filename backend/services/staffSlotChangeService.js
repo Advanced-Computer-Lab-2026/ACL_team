@@ -4,8 +4,10 @@ import Course from "../models/Course.js";
 import SlotChangeRequest, { SLOT_CHANGE_STATUSES } from "../models/SlotChangeRequest.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
+import Slot from "../models/Slot.js";
 import { parseCairoDate } from "../utils/cairoTime.js";
 import { SlotChangeError } from "./slotChangeRequestService.js";
+import { slotsOverlap, sharedStudentsReason } from "../utils/scheduleUtils.js";
 
 /*
 | Requirements 43-46: the Advisor's and Coordinator's side of slot-change requests.
@@ -218,7 +220,34 @@ export async function getSlotChangeRequestDetail(user, requestId) {
     throw new SlotChangeError(404, "REQUEST_NOT_FOUND", "That request could not be found.");
   }
 
-  const schedule = await StudentSchedule.findById(request.schedule).select("status blockingStep").lean();
+  const schedule = await StudentSchedule.findById(request.schedule).populate("slots").lean();
+
+  // Find available alternative slots
+  let alternatives = [];
+  if (request.status === "Pending") {
+    const allSlots = await Slot.find({
+      course: request.course._id,
+      type: request.slotType,
+      term: request.term._id,
+    }).lean();
+
+    const studentSlots = schedule?.slots || [];
+
+    alternatives = allSlots.map((slot) => {
+      const hasCapacity = slot.assignedCount < slot.maxCapacity;
+      const clash = studentSlots.some((s) => {
+        if (String(s._id) === String(request.currentSlot._id)) return false;
+        return slotsOverlap(slot, s) && sharedStudentsReason(slot, s);
+      });
+
+      return {
+        ...plainSlot(slot),
+        remainingCapacity: slot.maxCapacity - slot.assignedCount,
+        available: hasCapacity,
+        clashes: clash,
+      };
+    });
+  }
 
   return {
     ...rowView(request, student, request.course),
@@ -243,6 +272,7 @@ export async function getSlotChangeRequestDetail(user, requestId) {
         }
       : null,
     schedule: schedule ? { id: String(request.schedule), status: schedule.status, blockingStep: schedule.blockingStep ?? null } : null,
+    alternatives,
     response:
       request.status === "Approved" || request.status === "Rejected"
         ? {
@@ -254,4 +284,122 @@ export async function getSlotChangeRequestDetail(user, requestId) {
         : null,
     withdrawnAt: request.status === "Withdrawn" ? request.resolvedAt ?? null : null,
   };
+}
+
+// Requirement: resolve a slot-change request (Approve or Reject)
+export async function resolveSlotChangeRequest(user, requestId, resolution) {
+  const { status, replacementSlotId, responseNote } = resolution;
+
+  if (!SLOT_CHANGE_STATUSES.includes(status)) {
+    throw new SlotChangeError(400, "INVALID_STATUS", "The resolution status is invalid.");
+  }
+
+  if (!mongoose.isValidObjectId(requestId)) {
+    throw new SlotChangeError(404, "REQUEST_NOT_FOUND", "That request could not be found.");
+  }
+
+  const request = await SlotChangeRequest.findById(requestId)
+    .populate("course")
+    .populate("currentSlot")
+    .populate("term")
+    .lean();
+
+  if (!request || request.status !== "Pending") {
+    throw new SlotChangeError(409, "REQUEST_NOT_PENDING", "Only pending requests can be resolved.");
+  }
+
+  const student = await User.findById(request.student).select("assignedAdvisor").lean();
+  const allowed = student && (isCoordinator(user) || String(student.assignedAdvisor?._id ?? "") === String(user._id));
+  if (!allowed) {
+    throw new SlotChangeError(403, "FORBIDDEN", "You are not authorized to resolve this request.");
+  }
+
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    if (status === "Approved") {
+      if (!replacementSlotId || !mongoose.isValidObjectId(replacementSlotId)) {
+        throw new SlotChangeError(400, "REPLACEMENT_SLOT_REQUIRED", "A valid replacement slot must be selected for approval.");
+      }
+
+      const replacementSlot = await Slot.findById(replacementSlotId).lean();
+      if (!replacementSlot) {
+        throw new SlotChangeError(404, "SLOT_NOT_FOUND", "The selected replacement slot was not found.");
+      }
+
+      // Validate course, type, and term
+      if (String(replacementSlot.course) !== String(request.course._id) ||
+          replacementSlot.type !== request.slotType ||
+          String(replacementSlot.term) !== String(request.term._id)) {
+        throw new SlotChangeError(400, "INVALID_REPLACEMENT", "The replacement slot must match the requested course, type, and term.");
+      }
+
+      // Validate capacity
+      if (replacementSlot.assignedCount >= replacementSlot.maxCapacity) {
+        throw new SlotChangeError(409, "SLOT_FULL", "The selected replacement slot is already full.");
+      }
+
+      // Validate clashes
+      const schedule = await StudentSchedule.findById(request.schedule).populate("slots").lean();
+      const studentSlots = schedule?.slots || [];
+      const clash = studentSlots.some((s) => {
+        if (String(s._id) === String(request.currentSlot._id)) return false;
+        return slotsOverlap(replacementSlot, s) && sharedStudentsReason(replacementSlot, s);
+      });
+
+      if (clash) {
+        throw new SlotChangeError(409, "TIMETABLE_CLASH", "The replacement slot clashes with the student's current schedule.");
+      }
+
+      // Atomic Seat Updates
+      await Slot.releaseSeat(request.currentSlot._id);
+      const reserveResult = await Slot.reserveSeat(replacementSlotId);
+      if (!reserveResult.ok) {
+        throw new SlotChangeError(409, "RESERVATION_FAILED", "Could not reserve a seat in the replacement slot.");
+      }
+
+      // Update Student Schedule
+      await StudentSchedule.updateOne(
+        { _id: request.schedule },
+        { $set: { "slots.$[elem]": replacementSlotId } },
+        { arrayFilters: [{ "elem": request.currentSlot._id }], session }
+      );
+
+      await SlotChangeRequest.findByIdAndUpdate(requestId, {
+        status: "Approved",
+        replacementSlot: replacementSlotId,
+        resolvedBy: user._id,
+        resolvedAt: new Date(),
+        responseNote: responseNote?.trim(),
+      }, { session });
+    } else {
+      // Rejected
+      await SlotChangeRequest.findByIdAndUpdate(requestId, {
+        status: "Rejected",
+        resolvedBy: user._id,
+        resolvedAt: new Date(),
+        responseNote: responseNote?.trim(),
+      }, { session });
+    }
+
+    // Schedule Status Management: Revert to 'Ready for Student Review' if no more pending requests
+    const stillPending = await SlotChangeRequest.exists({ schedule: request.schedule, status: "Pending" }).session(session);
+    if (!stillPending) {
+      await StudentSchedule.updateOne(
+        { _id: request.schedule, status: "Change Request Pending" },
+        { $set: { status: "Ready for Student Review", blockingStep: "Student to review the schedule" } },
+        { session }
+      );
+    }
+
+    await session.commitTransaction();
+  } catch (error) {
+    await session.abortTransaction();
+    throw error;
+  } finally {
+    session.endSession();
+  }
+
+  return { ok: true };
 }

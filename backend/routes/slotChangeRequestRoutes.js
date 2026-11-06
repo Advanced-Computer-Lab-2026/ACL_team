@@ -8,6 +8,7 @@ import {
   staffList,
   submitRequest,
   withdrawRequest,
+  resolveRequest,
 } from "../controllers/slotChangeRequestController.js";
 import devCurrentUser from "../middleware/devCurrentUser.js";
 
@@ -61,5 +62,8 @@ router.get("/mine", requireAdvisingStudent, showMyRequests);
 
 // Requirement 42: withdraw one of my pending requests
 router.post("/:id/withdraw", requireAdvisingStudent, withdrawRequest);
+
+// Requirement: resolve a slot-change request (Approve or Reject)
+router.post("/:id/resolve", requireAdvisorOrCoordinator, resolveRequest);
 
 export default router;

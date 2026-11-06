@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CircleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleAlert, Check, X, AlertTriangle } from "lucide-react";
 
-import { getStaffSlotChangeRequest } from "../services/staffSlotChangeService.js";
+import { getStaffSlotChangeRequest, resolveStaffSlotChangeRequest } from "../services/staffSlotChangeService.js";
 
 const formatDate = (value) =>
   value
@@ -26,6 +26,13 @@ function StaffSlotChangeDetail() {
 
   const [request, setRequest] = useState(null);
   const [error, setError] = useState("");
+  const [resolving, setResolving] = useState(false);
+
+  const [resolution, setResolution] = useState({
+    status: "Approved",
+    replacementSlotId: "",
+    responseNote: "",
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -41,6 +48,23 @@ function StaffSlotChangeDetail() {
       cancelled = true;
     };
   }, [requestId]);
+
+  const handleResolve = async (e) => {
+    e.preventDefault();
+    setResolving(true);
+    setError("");
+
+    try {
+      await resolveStaffSlotChangeRequest(requestId, resolution);
+      // Refresh data
+      const updated = await getStaffSlotChangeRequest(requestId);
+      setRequest(updated);
+    } catch (err) {
+      setError(err.response?.data?.message || "The request could not be resolved.");
+    } finally {
+      setResolving(false);
+    }
+  };
 
   const back = (
     <Link to="/slot-change-requests" className="button secondary">
@@ -150,7 +174,83 @@ function StaffSlotChangeDetail() {
           ) : request.status === "Withdrawn" ? (
             <p>The student withdrew this request on {formatDate(request.withdrawnAt)}.</p>
           ) : (
-            <p>Nobody has answered this request yet.</p>
+            <div className="ss-resolve-form">
+              <p>Nobody has answered this request yet.</p>
+
+              <form onSubmit={handleResolve} className="ss-form">
+                <div className="form-group">
+                  <label>Decision</label>
+                  <div className="radio-group">
+                    <label className="radio-label">
+                      <input
+                        type="radio"
+                        name="status"
+                        value="Approved"
+                        checked={resolution.status === "Approved"}
+                        onChange={e => setResolution({ ...resolution, status: e.target.value })}
+                      />
+                      <span>Approve</span>
+                    </label>
+                    <label className="radio-label">
+                      <input
+                        type="radio"
+                        name="status"
+                        value="Rejected"
+                        checked={resolution.status === "Rejected"}
+                        onChange={e => setResolution({ ...resolution, status: e.target.value })}
+                      />
+                      <span>Reject</span>
+                    </label>
+                  </div>
+                </div>
+
+                {resolution.status === "Approved" && (
+                  <div className="form-group">
+                    <label>Replacement Slot</label>
+                    <div className="alternatives-list">
+                      {request.alternatives?.length === 0 && <p className="empty-msg">No alternative slots available.</p>}
+                      {request.alternatives?.map(slot => (
+                        <label key={slot.slotId} className={`alt-slot ${resolution.replacementSlotId === slot.slotId ? "selected" : ""} ${!slot.available ? "full" : ""}`}>
+                          <input
+                            type="radio"
+                            name="replacementSlotId"
+                            value={slot.slotId}
+                            checked={resolution.replacementSlotId === slot.slotId}
+                            onChange={e => setResolution({ ...resolution, replacementSlotId: e.target.value })}
+                          />
+                          <div className="alt-slot-info">
+                            <span className="alt-slot-text">{slotText(slot)}</span>
+                            <div className="alt-slot-meta">
+                              <span className="meta-item">
+                                {slot.remainingCapacity} seats left
+                              </span>
+                              {slot.clashes && (
+                                <span className="meta-item clash">
+                                  <AlertTriangle size={12} /> Clashes with schedule
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="form-group">
+                  <label>Response Note</label>
+                  <textarea
+                    value={resolution.responseNote}
+                    onChange={e => setResolution({ ...resolution, responseNote: e.target.value })}
+                    placeholder="Optional explanation for the student..."
+                  />
+                </div>
+
+                <button type="submit" className="button primary" disabled={resolving}>
+                  {resolving ? "Resolving..." : "Submit Decision"}
+                </button>
+              </form>
+            </div>
           )}
         </section>
       </div>
