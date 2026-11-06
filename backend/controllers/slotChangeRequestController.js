@@ -9,6 +9,7 @@ import {
   getSlotChangeRequestDetail,
   listSlotChangeRequests,
   slotChangeFilterOptions,
+  resolveSlotChangeRequest,
 } from "../services/staffSlotChangeService.js";
 
 function sendError(res, error, label) {
@@ -87,5 +88,15 @@ export async function staffDetail(req, res) {
     return res.status(200).json({ request: await getSlotChangeRequestDetail(req.user, req.params.id) });
   } catch (error) {
     return sendError(res, error, "staffDetail");
+  }
+}
+
+// POST /api/slot-change-requests/:id/resolve
+export async function resolveRequest(req, res) {
+  try {
+    const result = await resolveSlotChangeRequest(req.user, req.params.id, req.body);
+    return res.status(200).json({ message: "The slot-change request was resolved successfully.", ...result });
+  } catch (error) {
+    return sendError(res, error, "resolveRequest");
   }
 }

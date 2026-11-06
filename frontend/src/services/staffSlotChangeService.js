@@ -21,3 +21,9 @@ export async function getStaffSlotChangeRequest(id) {
 
   return response.data.request;
 }
+
+export async function resolveStaffSlotChangeRequest(id, resolution) {
+  const response = await api.post(`/slot-change-requests/${id}/resolve`, resolution);
+
+  return response.data;
+}
