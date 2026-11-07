@@ -12,6 +12,7 @@ import {
   getAdvisorStudents,
   getAcademicHistory,
   getTranscript,
+  requestMandatoryRemoval,
 } from "../controllers/advisingController.js";
 
 import {
@@ -232,5 +233,14 @@ router.get("/my/transcript/:year", requireStudent, getMyTranscript);
 router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
 
 router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
+
+
+
+router.post(
+  "/students/:studentId/mandatory-courses/:courseCode/removal-request",
+  /* your advisor-only middleware */
+  requestMandatoryRemoval
+);
+
 export default router;
 

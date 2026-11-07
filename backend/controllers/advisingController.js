@@ -9,6 +9,7 @@ import {
   searchAndFilterAdvisingStudents,
   getStudentAcademicHistory,
   getStudentTranscriptByYear,
+  createMandatoryRemovalRequest,
 } from "../services/advisingService.js";
 
 function handleError(res, error) {
@@ -193,6 +194,21 @@ export async function getTranscript(req, res) {
     const result = await getStudentTranscriptByYear(studentId, year);
 
     return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+export async function requestMandatoryRemoval(req, res) {
+  try {
+    const { studentId, courseCode } = req.params;
+    const { reasonType, reason, relatedCourseCode } = req.body || {};
+    const advisorId = req.user?._id || req.user?.id;
+
+    const result = await createMandatoryRemovalRequest({
+      studentId, courseCode, reasonType, reason, relatedCourseCode, advisorId,
+    });
+
+    return res.status(201).json({ message: "Removal request submitted.", ...result });
   } catch (error) {
     return handleError(res, error);
   }

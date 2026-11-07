@@ -5,6 +5,7 @@ import { sendAdvisorSystemEmail } from "./emailService.js";
 import AcademicRecord from "../models/AcademicRecord.js";
 import Course from "../models/Course.js";
 import StudentSchedule from "../models/StudentSchedule.js";
+import MandatoryRemovalRequest, { REMOVAL_REASON_TYPES } from "../models/MandatoryRemovalRequest.js";
 
 export class AdvisingError extends Error {
   constructor(status, code, message) {
@@ -690,6 +691,7 @@ function studentSummary(student) {
     academicStanding: student.academicStanding,
     assignedAdvisor: student.assignedAdvisor
       ? {
+          id: student.assignedAdvisor._id,
           fullName: student.assignedAdvisor.fullName,
           email: student.assignedAdvisor.email,
         }
@@ -839,6 +841,7 @@ export async function getStudentAcademicHistory(studentId, options = {}) {
         reason: "Failed",
         lastGrade: failed.grade || "F",
         lastSession: `${failed.season} ${failed.academicYear}`,
+        lastSeason: failed.season,
       });
     } else if (
       unattendedCodes.has(course.code) ||
@@ -851,9 +854,12 @@ export async function getStudentAcademicHistory(studentId, options = {}) {
         reason: "Unattended",
         lastGrade: null,
         lastSession: null,
+        lastSeason: null,
       });
     }
   }
+
+    const pending = new Set(await getPendingRemovals(student._id));
 
   return {
     student: studentSummary(student),
@@ -861,8 +867,12 @@ export async function getStudentAcademicHistory(studentId, options = {}) {
     completed,
     current,
     remaining,
-    mandatoryCandidates,
+    mandatoryCandidates: mandatoryCandidates.map((c) => ({
+      ...c,
+      removalPending: pending.has(c.code),
+    })),
   };
+
 }
 
 /*
@@ -870,5 +880,130 @@ export async function getStudentAcademicHistory(studentId, options = {}) {
  * approved removal request (Requirements 64-69, Sprint 2). Removes nothing for now.
  */
 async function getApprovedRemovals(studentId) {
-  return [];
+  const rows = await MandatoryRemovalRequest.find({ student: studentId, status: "approved" }).select("courseCode").lean();
+  return rows.map((r) => r.courseCode);
+}
+
+async function getPendingRemovals(studentId) {
+  const rows = await MandatoryRemovalRequest.find({ student: studentId, status: "pending" }).select("courseCode").lean();
+  return rows.map((r) => r.courseCode);
+}
+/*
+============================================================
+REQUIREMENT 64
+Advisor requests removal of a mandatory course with a reason.
+============================================================
+*/
+// Fill in with the real restricted CS / Math / Physics pairs from the spec.
+// Restricted groups from requirement 64, taken from the course-code prefix.
+function restrictedGroup(code) {
+  const prefix = String(code || "").trim().split(/\s+/)[0].toUpperCase();
+  if (prefix === "CSEN") return "CS";
+  if (prefix === "MATH") return "Math";
+  if (prefix.startsWith("PHYS")) return "Physics"; // PHYS, PHYSp, PHYSt
+  return null;
+}
+
+export async function createMandatoryRemovalRequest({
+  studentId, courseCode, reasonType, reason, relatedCourseCode, advisorId,
+}) {
+
+  if (!advisorId || !mongoose.isValidObjectId(advisorId)) {
+    throw new AdvisingError(401, "UNAUTHENTICATED", "You need to be signed in.");
+  }
+  const advisor = await User.findOne({ _id: advisorId, role: "advisor", active: true });
+  
+  if (!advisor) throw new AdvisingError(403, "ADVISOR_NOT_FOUND", "Advisor account was not found.");
+  
+    if (!mongoose.isValidObjectId(studentId)) {
+    throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID.");
+  }
+  const advisingStudent = await User.findOne({
+    _id: studentId,
+    role: "student",
+    studentType: "advising",
+  }).select("assignedAdvisor");
+
+  if (!advisingStudent) {
+    throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
+  }
+  if (!advisingStudent.assignedAdvisor || String(advisingStudent.assignedAdvisor) !== String(advisor._id)) {
+    throw new AdvisingError(
+      403,
+      "NOT_ASSIGNED_ADVISOR",
+      "Only the student's assigned advisor can request the removal of a mandatory course."
+    );
+  }
+
+  const reasonText = String(reason || "").trim();
+  if (!reasonText) throw new AdvisingError(400, "REASON_REQUIRED", "Please provide a reason for the removal.");
+  if (!REMOVAL_REASON_TYPES.includes(reasonType)) {
+    throw new AdvisingError(400, "INVALID_REASON_TYPE", "Please choose a valid removal reason.");
+  }
+
+  const code = String(courseCode || "").trim();
+  const history = await getStudentAcademicHistory(studentId); // validates the student too
+  const candidate = history.mandatoryCandidates.find((c) => c.code === code);
+
+  if (!candidate) {
+    throw new AdvisingError(404, "NOT_MANDATORY_COURSE", "This course is not currently a mandatory course for the student.");
+  }
+  if (candidate.removalPending) {
+    throw new AdvisingError(409, "REQUEST_ALREADY_PENDING", "A removal request for this course is already pending.");
+  }
+
+  const failedCount = history.mandatoryCandidates.filter((c) => c.reason === "Failed").length;
+  const usedMakeup = ["First Makeup", "Second Makeup"];
+
+  switch (reasonType) {
+    case "incorrect_first_makeup":
+      // every student gets a first makeup, so a course that hasn't had one yet shouldn't be mandatory
+      if (candidate.reason !== "Failed" || usedMakeup.includes(candidate.lastSeason)) {
+        throw new AdvisingError(400, "NOT_FIRST_MAKEUP_ELIGIBLE", "The student has no unused first makeup for this course.");
+      }
+      break;
+    case "incorrect_second_makeup":
+      // second makeup only if the student has one or two failed courses
+      if (candidate.lastSeason !== "First Makeup" || failedCount < 1 || failedCount > 2) {
+        throw new AdvisingError(400, "NOT_SECOND_MAKEUP_ELIGIBLE", "A second makeup requires a failed first makeup and only one or two failed courses.");
+      }
+      break;
+    case "deferral_over_157_hours":
+      if (!(history.completedHours > 157)) {
+        throw new AdvisingError(400, "HOURS_NOT_EXCEEDED", "The student has not completed more than 157 hours.");
+      }
+      break;
+    case "deferral_restricted_pair": {
+  const related = String(relatedCourseCode || "").trim();
+  const relatedCourse = history.remaining.find((c) => c.code === related);
+
+  if (!related || related === code || !relatedCourse) {
+    throw new AdvisingError(
+      400,
+      "INVALID_RELATED_COURSE",
+      "Choose another remaining course the student would take in the same term."
+    );
+  }
+  if (!restrictedGroup(code) || !restrictedGroup(related)) {
+    throw new AdvisingError(
+      400,
+      "NOT_RESTRICTED_PAIR",
+      "Both courses must be CS, Math or Physics courses."
+    );
+  }
+  break;
+}
+  }
+
+  const request = await MandatoryRemovalRequest.create({
+    student: studentId,
+    advisor: advisor._id,
+    courseCode: code,
+    courseName: candidate.name,
+    reasonType,
+    relatedCourseCode: reasonType === "deferral_restricted_pair" ? String(relatedCourseCode).trim() : undefined,
+    reason: reasonText,
+  });
+
+  return { request };
 }
