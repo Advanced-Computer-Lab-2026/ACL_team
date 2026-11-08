@@ -36,3 +36,31 @@ export async function removeGroup(studentId, courseId, type) {
 
   return response.data;
 }
+
+// What the schedule's steps allow right now, the issues in the way, and the history
+export async function getWorkflow(studentId) {
+  const response = await api.get(`${base(studentId)}/workflow`);
+
+  return response.data;
+}
+
+// Requirement 80: mark a completed and valid schedule Ready for Student Review
+export async function markReady(studentId) {
+  const response = await api.post(`${base(studentId)}/ready`);
+
+  return response.data;
+}
+
+// Requirement 81: process a valid schedule
+export async function processSchedule(studentId) {
+  const response = await api.post(`${base(studentId)}/process`);
+
+  return response.data;
+}
+
+// Requirement 82: reopen a processed schedule, with a reason
+export async function reopenSchedule(studentId, reason) {
+  const response = await api.post(`${base(studentId)}/reopen`, { reason });
+
+  return response.data;
+}
