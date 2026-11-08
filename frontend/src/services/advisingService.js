@@ -107,3 +107,31 @@ export async function getMyTranscript(year) {
   const response = await api.get(`/advising/my/transcript/${encodeURIComponent(year)}`);
   return response.data;
 }
+export async function requestMandatoryRemoval(studentId, courseCode, payload) {
+  const response = await api.post(
+    `/advising/students/${studentId}/mandatory-courses/${encodeURIComponent(courseCode)}/removal-request`,
+    payload
+  );
+  return response.data;
+}
+export async function requestExtraHours(studentId, payload) {
+  const response = await api.post(`/advising/students/${studentId}/extra-hours-requests`, payload);
+  return response.data;
+}
+
+export async function getStudentExtraHoursRequests(studentId) {
+  const response = await api.get(`/advising/students/${studentId}/extra-hours-requests`);
+  return response.data;
+}
+/**
+ * Requirements 84, 85, 86 (Coordinator)
+ */
+export async function getExtraHoursRequestsForCoordinator(query, filters = {}) {
+  const params = {};
+  if (query) params.query = query;
+  for (const [key, value] of Object.entries(filters || {})) {
+    if (value) params[key] = value;
+  }
+  const response = await api.get("/advising/extra-hours-requests", { params });
+  return response.data;
+}

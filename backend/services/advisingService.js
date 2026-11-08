@@ -6,6 +6,7 @@ import AcademicRecord from "../models/AcademicRecord.js";
 import Course from "../models/Course.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import MandatoryRemovalRequest, { REMOVAL_REASON_TYPES } from "../models/MandatoryRemovalRequest.js";
+import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 
 export class AdvisingError extends Error {
   constructor(status, code, message) {
@@ -1006,4 +1007,260 @@ export async function createMandatoryRemovalRequest({
   });
 
   return { request };
+}
+
+/*
+============================================================
+REQUIREMENT 83
+Advisor requests extra credit hours for an advising student.
+============================================================
+*/
+const MAX_TOTAL_HOURS = 34;
+const MAX_EXTRA_NOT_GRADUATING = 3;
+const REPEATED_PRICE_PER_HOUR = 1000;     // EGP
+const NEW_PRICE_PER_HOUR = 800;           // EGP
+const PROBATION_GPA = 3.7;                // GUC scale: 3.70 or above is probation
+
+// Requirement 59: standard credit-hour allowance by semester.
+// TODO: if your teammate builds this for req 59, import theirs instead.
+function standardAllowanceForSemester(semester) {
+  const s = Number(semester);
+  if (s >= 8) return 24;
+  if (s === 7) return 28;
+  if (s === 5 || s === 6) return 30;
+  if (s === 3 || s === 4) return 34;
+  return null; // semesters 1-2 are not defined in the spec
+}
+
+// Requirement 113: a Coordinator-accepted graduation plan confirms the student
+// can finish within one year.
+// TODO: connect to the graduation-plan model (reqs 103-113) once it exists.
+async function hasAcceptedGraduationPlan(studentId) {
+  return true;
+}
+
+export async function createExtraHoursRequest({ studentId, items, note, advisorId }) {
+  if (!advisorId || !mongoose.isValidObjectId(advisorId)) {
+    throw new AdvisingError(401, "UNAUTHENTICATED", "You need to be signed in.");
+  }
+  if (!mongoose.isValidObjectId(studentId)) {
+    throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID.");
+  }
+
+  const advisor = await User.findOne({ _id: advisorId, role: "advisor", active: true });
+  if (!advisor) throw new AdvisingError(403, "ADVISOR_NOT_FOUND", "Advisor account was not found.");
+
+  const student = await User.findOne({ _id: studentId, role: "student", studentType: "advising" })
+    .select("assignedAdvisor advisingReason gpa");
+  if (!student) {
+    throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
+  }
+
+  // Only the student's assigned advisor can request extra hours
+  if (!student.assignedAdvisor || String(student.assignedAdvisor) !== String(advisor._id)) {
+    throw new AdvisingError(
+      403,
+      "NOT_ASSIGNED_ADVISOR",
+      "Only the student's assigned advisor can request extra hours."
+    );
+  }
+
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new AdvisingError(400, "NO_COURSES_SELECTED", "Select at least one course and the requested hours.");
+  }
+
+  // Probation students cannot receive extra hours
+  const probation =
+    student.advisingReason === "probation" ||
+    (typeof student.gpa === "number" && student.gpa >= PROBATION_GPA);
+  if (probation) {
+    throw new AdvisingError(400, "PROBATION_STUDENT", "Probation students cannot receive extra hours.");
+  }
+
+  const existing = await ExtraHoursRequest.findOne({ student: studentId, decision: "pending" });
+  if (existing) {
+    throw new AdvisingError(
+      409,
+      "REQUEST_ALREADY_PENDING",
+      "This student already has a pending extra-hours request."
+    );
+  }
+
+  const history = await getStudentAcademicHistory(studentId);
+
+  // Failed courses are repeated-course hours (EGP 1,000); everything else is new (EGP 800)
+  const repeatedCodes = new Set(
+    history.mandatoryCandidates.filter((c) => c.reason === "Failed").map((c) => c.code)
+  );
+
+  const seen = new Set();
+  const lineItems = items.map((item) => {
+    const code = String(item?.courseCode || "").trim();
+    const course = history.remaining.find((c) => c.code === code);
+    const hours = Number(item?.hours);
+
+    if (!course) {
+      throw new AdvisingError(
+        400,
+        "COURSE_NOT_AVAILABLE",
+        `${code || "This course"} is not a remaining course for the student.`
+      );
+    }
+    if (seen.has(code)) {
+      throw new AdvisingError(400, "DUPLICATE_COURSE", `${code} was selected twice.`);
+    }
+    seen.add(code);
+
+    if (!Number.isInteger(hours) || hours < 1 || hours > course.creditHours) {
+      throw new AdvisingError(
+        400,
+        "INVALID_HOURS",
+        `Hours for ${code} must be a whole number from 1 to ${course.creditHours}.`
+      );
+    }
+
+    const repeated = repeatedCodes.has(code);
+    const pricePerHour = repeated ? REPEATED_PRICE_PER_HOUR : NEW_PRICE_PER_HOUR;
+
+    return {
+      courseCode: code,
+      courseName: course.name,
+      hours,
+      repeated,
+      pricePerHour,
+      subtotal: hours * pricePerHour,
+    };
+  });
+
+  const requestedHours = lineItems.reduce((sum, i) => sum + i.hours, 0);
+  const totalCost = lineItems.reduce((sum, i) => sum + i.subtotal, 0);
+
+  // Allowance rules (requirements 59 and 83)
+  const standardAllowance = standardAllowanceForSemester(history.student.currentSemester);
+  if (standardAllowance === null) {
+    throw new AdvisingError(
+      400,
+      "ALLOWANCE_NOT_DEFINED",
+      "The standard credit-hour allowance is not defined for this student's semester."
+    );
+  }
+
+  const graduatingWithinOneYear = await hasAcceptedGraduationPlan(studentId);
+  const headroom = MAX_TOTAL_HOURS - standardAllowance;
+  const maxExtraHours = graduatingWithinOneYear
+    ? headroom
+    : Math.min(MAX_EXTRA_NOT_GRADUATING, headroom);
+  const totalHoursAfter = standardAllowance + requestedHours;
+
+  if (maxExtraHours <= 0) {
+    throw new AdvisingError(
+      400,
+      "NO_EXTRA_HOURS_ALLOWED",
+      `This student's standard allowance (${standardAllowance}) already equals the ${MAX_TOTAL_HOURS}-hour maximum.`
+    );
+  }
+  if (requestedHours > maxExtraHours) {
+    throw new AdvisingError(
+      400,
+      "OVER_EXTRA_ALLOWANCE",
+      graduatingWithinOneYear
+        ? `At most ${maxExtraHours} extra hours are allowed (${MAX_TOTAL_HOURS} total).`
+        : `A student not graduating within one year may add at most ${maxExtraHours} hours above the standard allowance of ${standardAllowance}.`
+    );
+  }
+
+  const request = await ExtraHoursRequest.create({
+    student: studentId,
+    advisor: advisor._id,
+    items: lineItems,
+    requestedHours,
+    totalCost,
+    note: String(note || "").trim() || undefined,
+    eligibility: {
+      probation: false,
+      graduatingWithinOneYear,
+      standardAllowance,
+      maxExtraHours,
+      totalHoursAfter,
+    },
+  });
+
+  return { request };
+}
+
+export async function listStudentExtraHoursRequests(studentId) {
+  if (!mongoose.isValidObjectId(studentId)) {
+    throw new AdvisingError(400, "INVALID_STUDENT_ID", "Invalid student ID.");
+  }
+
+  const requests = await ExtraHoursRequest.find({ student: studentId })
+    .populate("advisor", "fullName email")
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return { requests };
+}
+
+/*
+============================================================
+REQUIREMENTS 84, 85, 86
+Coordinator views, searches and filters all extra-hours requests.
+============================================================
+*/
+const EXTRA_HOURS_DECISIONS = ["pending", "approved", "rejected"];
+const SETTLEMENT_OPTIONS = ["payNow", "nextInstallment"];
+
+export async function listExtraHoursRequestsForCoordinator({ query, filters = {} }) {
+  const match = {};
+
+  // Requirement 85: search by student ID (the business ID, e.g. 64-12345)
+  const q = String(query || "").trim();
+  if (q) {
+    const students = await User.find({
+      role: "student",
+      studentId: { $regex: escapeRegex(q), $options: "i" },
+    })
+      .select("_id")
+      .lean();
+    match.student = { $in: students.map((s) => s._id) };
+  }
+
+  // Requirement 86: filters
+  if (filters.advisorId) {
+    if (!mongoose.isValidObjectId(filters.advisorId)) {
+      throw new AdvisingError(400, "INVALID_ADVISOR_FILTER", "Invalid advisor filter.");
+    }
+    match.advisor = filters.advisorId;
+  }
+
+  if (filters.decision) {
+    if (!EXTRA_HOURS_DECISIONS.includes(filters.decision)) {
+      throw new AdvisingError(400, "INVALID_DECISION_FILTER", "Invalid decision filter.");
+    }
+    match.decision = filters.decision;
+  }
+
+  if (filters.settlementOption) {
+    if (filters.settlementOption === "none") {
+      match.settlementOption = null; // no option chosen yet
+    } else if (SETTLEMENT_OPTIONS.includes(filters.settlementOption)) {
+      match.settlementOption = filters.settlementOption;
+    } else {
+      throw new AdvisingError(400, "INVALID_SETTLEMENT_OPTION", "Invalid settlement option filter.");
+    }
+  }
+
+  if (filters.settlementStatus) {
+    match.settlementStatus = filters.settlementStatus;
+  }
+
+  // Requirement 84: every request with its details
+  const requests = await ExtraHoursRequest.find(match)
+    .populate("student", "fullName studentId email major currentSemester")
+    .populate("advisor", "fullName email")
+    .populate("decidedBy", "fullName email")
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return { requests };
 }

@@ -13,6 +13,9 @@ import {
   getAcademicHistory,
   getTranscript,
   requestMandatoryRemoval,
+  requestExtraHours,
+  getExtraHoursRequests,
+  getAllExtraHoursRequests,
 } from "../controllers/advisingController.js";
 
 import {
@@ -238,9 +241,12 @@ router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
 
 router.post(
   "/students/:studentId/mandatory-courses/:courseCode/removal-request",
-  /* your advisor-only middleware */
+  requireAdvisorOnly,
   requestMandatoryRemoval
 );
+router.post("/students/:studentId/extra-hours-requests", requireAdvisorOnly, requestExtraHours);
+router.get("/students/:studentId/extra-hours-requests", requireAdvisorOnly, getExtraHoursRequests);
 
+router.get("/extra-hours-requests", requireCoordinator, getAllExtraHoursRequests);
 export default router;
 

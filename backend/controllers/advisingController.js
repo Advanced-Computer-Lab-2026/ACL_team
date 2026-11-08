@@ -10,6 +10,9 @@ import {
   getStudentAcademicHistory,
   getStudentTranscriptByYear,
   createMandatoryRemovalRequest,
+  createExtraHoursRequest,
+  listStudentExtraHoursRequests,
+  listExtraHoursRequestsForCoordinator,
 } from "../services/advisingService.js";
 
 function handleError(res, error) {
@@ -209,6 +212,40 @@ export async function requestMandatoryRemoval(req, res) {
     });
 
     return res.status(201).json({ message: "Removal request submitted.", ...result });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+export async function requestExtraHours(req, res) {
+  try {
+    const { studentId } = req.params;
+    const { items, note } = req.body || {};
+    const advisorId = req.user?._id || req.user?.id;
+
+    const result = await createExtraHoursRequest({ studentId, items, note, advisorId });
+    return res.status(201).json({ message: "Extra-hours request submitted.", ...result });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+export async function getExtraHoursRequests(req, res) {
+  try {
+    const result = await listStudentExtraHoursRequests(req.params.studentId);
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+/*
+ * Requirements 84, 85, 86
+ * Coordinator: all extra-hours requests with search and filters.
+ */
+export async function getAllExtraHoursRequests(req, res) {
+  try {
+    const { query, ...filters } = req.query;
+    const result = await listExtraHoursRequestsForCoordinator({ query, filters });
+    return res.status(200).json(result);
   } catch (error) {
     return handleError(res, error);
   }
