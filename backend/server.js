@@ -12,7 +12,7 @@ import scheduleRoutes from "./routes/scheduleRoutes.js";
 import courseSlotRoutes from "./routes/courseSlotRoutes.js";
 import scheduleTemplateRoutes from "./routes/scheduleTemplateRoutes.js";
 import schedulingPreferenceRoutes from "./routes/schedulingPreferenceRoutes.js";
-
+import scheduleHistoryRoutes from "./routes/scheduleHistoryRoutes.js";
 // Main branch routes
 import studentDirectoryRoutes from "./routes/studentDirectoryRoutes.js";
 import walletRoutes from "./routes/walletRoutes.js";
@@ -109,6 +109,7 @@ app.use("/api/notifications", notificationRoutes);
 // Dashboards: one summary per role
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/pending-work", pendingWorkRoutes);
+app.use("/api/schedule-history", scheduleHistoryRoutes);
 app.use("/api/slot-change-requests", slotChangeRequestRoutes);
 app.use("/api/advising-schedules", advisingScheduleRoutes);
 
