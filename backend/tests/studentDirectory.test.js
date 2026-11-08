@@ -131,7 +131,8 @@ describe("Student Directory API - Requirements 6 to 10", { concurrency: false },
       assert.equal(hana.studentType, "normal");
       assert.equal(hana.major, "CS");
       assert.equal(hana.currentSemester, 5);
-      assert.equal(hana.academicStanding, "Good Academic Standing");
+      // Academic standing only applies to advising students, so a normal student has none
+      assert.equal(hana.academicStanding, undefined);
       assert.equal(hana.accountStatus, "active");
 
       // Assigned advisor
@@ -523,10 +524,8 @@ describe("Student Directory API - Requirements 6 to 10", { concurrency: false },
       assert.equal(student.studyGroup, "5th semester");
 
       assert.equal(student.gpa, 2.8);
-      assert.equal(
-        student.academicStanding,
-        "Good Academic Standing"
-      );
+      // Academic standing only applies to advising students, so a normal student has none
+      assert.equal(student.academicStanding, undefined);
       assert.equal(student.enrollmentStatus, "active");
 
       assert.ok(student.assignedAdvisor);

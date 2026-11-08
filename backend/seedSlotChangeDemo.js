@@ -23,6 +23,8 @@ dns.setServers(["8.8.8.8", "8.8.4.4"]);
 |   npm run seed:slot-change -- --extend-deadline         also move the advising deadline 14 days ahead
 |   npm run seed:slot-change -- --staff-demo               requests from three students in different states,
 |                                                         for the Advisor / Coordinator pages (Reqs 43-48)
+|   npm run seed:slot-change -- --draft-demo               a Draft schedule with chosen courses and no slots yet,
+|                                                         for building it (Reqs 75-78)
 |   npm run seed:slot-change -- --reset                   remove this student's slot-change requests and
 |                                                         put the schedule back to Ready for Student Review
 |
@@ -181,6 +183,45 @@ async function settleDeadline(term) {
   }
 }
 
+// A draft with three chosen courses and no slots, to build with "Build schedule" (Reqs 75-78).
+// Running it again empties the draft and gives the seats back.
+async function seedDraftDemo(term, student) {
+  const offerings = await CourseOffering.find({ term: term._id, published: true }).sort({ createdAt: 1 }).limit(3);
+
+  if (offerings.length === 0) throw new Error("The term needs published offerings with slots.");
+
+  const existing = await StudentSchedule.findOne({ student: student._id, term: term._id });
+
+  // A processed schedule is finished work: only replace it when asked to
+  if (existing?.status === "Processed" && !args.get("force")) {
+    throw new Error(`${student.fullName} already has a Processed schedule. Nothing was changed. Add --force to replace it.`);
+  }
+
+  if (existing?.slots?.length) await Slot.releaseSeats(existing.slots);
+
+  // Requests about the old slots would point at slots that are no longer in the draft
+  await SlotChangeRequest.deleteMany({ student: student._id, term: term._id });
+
+  await StudentSchedule.findOneAndUpdate(
+    { student: student._id, term: term._id },
+    {
+      $set: {
+        studentType: "advising",
+        status: "Draft",
+        blockingStep: "Advisor to complete and validate the draft",
+        courses: offerings.map((o) => o.course),
+        slots: [],
+      },
+    },
+    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
+  );
+
+  const advisor = student.assignedAdvisor ? await User.findById(student.assignedAdvisor).select("fullName email") : null;
+
+  console.log(`${student.fullName} (${student.studentId}) now has a Draft schedule with ${offerings.length} chosen courses and no slots.`);
+  console.log(advisor ? `Log in as their advisor ${advisor.email}, or as a coordinator, and open /advising-schedules/${student.studentId}` : `Log in as a coordinator and open /advising-schedules/${student.studentId}`);
+}
+
 async function seedSlotChangeDemo() {
   try {
     if (!process.env.MONGO_URI) {
@@ -198,6 +239,13 @@ async function seedSlotChangeDemo() {
 
     if (!student) {
       throw new Error("Every advising student already has a schedule. Choose one with --email=... (add --force to replace it).");
+    }
+
+    if (args.get("draft-demo")) {
+      await seedDraftDemo(term, student);
+      await settleDeadline(term);
+
+      return;
     }
 
     if (args.get("staff-demo")) {

@@ -150,7 +150,8 @@ describe("Academic term access", { concurrency: false }, () => {
 
     const updated = await request("PUT", `/api/terms/${winter._id}`, {
       asEmail: "coordinator@guc.edu.eg",
-      body: { swapDeadline: "2026-11-01" },
+      // before teaching starts on 2026-10-04, as the swap deadline rule requires
+      body: { swapDeadline: "2026-10-02" },
     });
     const stored = await AcademicTerm.findById(winter._id);
 
@@ -179,7 +180,8 @@ describe("Academic term access", { concurrency: false }, () => {
         teachingStart: "2028-02-14",
         teachingEnd: "2028-05-27",
         advisingDeadline: "2028-03-01",
-        swapDeadline: "2028-02-21",
+        // the swap deadline must come before the teaching period starts
+        swapDeadline: "2028-02-10",
       },
     });
 
@@ -189,12 +191,13 @@ describe("Academic term access", { concurrency: false }, () => {
 
     const updated = await request("PUT", `/api/terms/${winter._id}`, {
       asEmail: "admin@guc.edu.eg",
-      body: { swapDeadline: "2026-11-01" },
+      // before teaching starts on 2026-10-04, as the swap deadline rule requires
+      body: { swapDeadline: "2026-10-02" },
     });
     const stored = await AcademicTerm.findById(winter._id);
 
-    assert.equal(updated.status, 200);
+    assert.equal(updated.status, 200, updated.body?.message);
     // A deadline date is the end of that day in Cairo
-    assert.equal(stored.swapDeadline.toISOString(), parseCairoDate("2026-11-01", { endOfDay: true }).toISOString());
+    assert.equal(stored.swapDeadline.toISOString(), parseCairoDate("2026-10-02", { endOfDay: true }).toISOString());
   });
 });

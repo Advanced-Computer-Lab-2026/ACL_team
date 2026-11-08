@@ -64,9 +64,10 @@ function StatCard({ icon: Icon, label, value, hint, tone = "blue", to }) {
         <Icon size={20} />
       </span>
 
-      <div>
+      <div className="dash-stat-text">
         <span className="dash-stat-label">{label}</span>
-        <strong className="dash-stat-value">{value}</strong>
+        {/* A long status such as "Change Request Pending" is shown smaller and wraps, instead of being cut off */}
+        <strong className={`dash-stat-value${String(value).length > 9 ? " is-long" : ""}`}>{value}</strong>
         {hint && <span className="dash-stat-hint">{hint}</span>}
       </div>
     </>

@@ -40,6 +40,7 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 // Course / academic pages
 import CourseOfferings from "./pages/CourseOfferings.jsx";
 import PendingWork from "./pages/PendingWork.jsx";
+import BuildSchedule from "./pages/BuildSchedule.jsx";
 import SlotChanges from "./pages/SlotChanges.jsx";
 import StaffSlotChanges from "./pages/StaffSlotChanges.jsx";
 import StaffSlotChangeDetail from "./pages/StaffSlotChangeDetail.jsx";
@@ -258,6 +259,11 @@ function App() {
                       <Route
                         path="/slot-changes"
                         element={<SlotChanges />}
+                      />
+
+                      <Route
+                        path="/advising-schedules/:studentId"
+                        element={<BuildSchedule />}
                       />
 
                       <Route
