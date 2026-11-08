@@ -64,8 +64,8 @@ import ExitExamRequests from "./pages/ExitExamRequests.jsx";
 
 // Schedule Templates - Req 28 + Req 29
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
+import ScheduleHistoryPage from "./pages/ScheduleHistoryPage.jsx";
 import Sidebar, { SidebarRail } from "./components/Sidebar";
-
 function Placeholder({ title }) {
   return (
     <div>
@@ -130,7 +130,6 @@ function App() {
             path="/welcome"
             element={<Landing theme={theme} toggleTheme={toggleTheme} />}
           />
-
           <Route
             path="/login"
             element={<Login />}
@@ -315,6 +314,11 @@ function App() {
                       <Route
                         path="/schedule-templates"
                         element={<ScheduleTemplate />}
+                      />
+
+                      <Route
+                        path="/schedule-history"
+                        element={<ScheduleHistoryPage />}
                       />
 
 

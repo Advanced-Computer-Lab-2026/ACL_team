@@ -233,4 +233,3 @@ router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
 
 router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
 export default router;
-

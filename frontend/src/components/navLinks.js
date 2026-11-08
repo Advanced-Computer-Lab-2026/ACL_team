@@ -6,6 +6,7 @@ import {
   ClipboardList,
   FileText,
   GraduationCap,
+  History,
   LayoutDashboard,
   ListChecks,
   Receipt,
@@ -54,6 +55,13 @@ export const NAV_LINKS = [
     label: "Schedule Templates",
     icon: CalendarDays,
     roles: ["coordinator"],
+  },
+
+  {
+    to: "/schedule-history",
+    label: "History Schedules",
+    icon: History,
+    roles: ["coordinator", "administrator"],
   },
 
   {
