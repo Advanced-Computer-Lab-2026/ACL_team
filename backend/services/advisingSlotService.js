@@ -33,14 +33,14 @@ export class AdvisingSlotError extends Error {
   }
 }
 
-const EDITABLE_STATUSES = ["Draft", "Reopened"];
-const TYPES = ["Lecture", "Tutorial", "Lab"];
+export const EDITABLE_STATUSES = ["Draft", "Reopened"];
+export const TYPES = ["Lecture", "Tutorial", "Lab"];
 const STUDENT_ID = /^\d{2}-\d{4,5}$/;
 
 const CAIRO_DAYS = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"];
 const dayRank = (day) => CAIRO_DAYS.indexOf(day);
 
-const overlaps = (a, b) => a.day === b.day && a.startTime < b.endTime && b.startTime < a.endTime;
+export const overlaps = (a, b) => a.day === b.day && a.startTime < b.endTime && b.startTime < a.endTime;
 
 const meetingView = (slot) => ({
   slotId: String(slot._id),
@@ -50,12 +50,12 @@ const meetingView = (slot) => ({
   room: slot.room,
 });
 
-const describe = (slot) => `${slot.course?.code ?? "A course"} ${String(slot.type).toLowerCase()} group ${slot.groupNumber} (${slot.day} ${slot.startTime}–${slot.endTime})`;
+export const describe = (slot) => `${slot.course?.code ?? "A course"} ${String(slot.type).toLowerCase()} group ${slot.groupNumber} (${slot.day} ${slot.startTime}–${slot.endTime})`;
 
 /* ------------------------------------------------------------------ loading */
 
 // The advising student, with the Advisor's access rule: only their own students
-async function loadStudent(user, studentId) {
+export async function loadStudent(user, studentId) {
   if (!STUDENT_ID.test(String(studentId))) {
     throw new AdvisingSlotError(400, "INVALID_STUDENT_ID", "The student ID is not valid.");
   }
@@ -75,7 +75,7 @@ async function loadStudent(user, studentId) {
 }
 
 // The student's schedule for the working term, with its slots and chosen courses
-async function loadSchedule(student, now = new Date()) {
+export async function loadSchedule(student, now = new Date()) {
   const working = await findWorkingTerm(now);
 
   if (!working.term) {
@@ -106,14 +106,14 @@ function requireEditable(schedule) {
 }
 
 // A course needs a lecture, tutorial and lab only when the curriculum gives it those hours
-function requiredTypes(course, offeredTypes) {
+export function requiredTypes(course, offeredTypes) {
   const wanted = TYPES.filter((type) => Number(course[`${type.toLowerCase()}Hours`] ?? 0) > 0);
 
   return wanted.length ? wanted : TYPES.filter((type) => offeredTypes.has(type));
 }
 
 // All the groups the course offers this term, as { type, groupNumber, meetings[] }
-async function offeredGroups(courseId, termId) {
+export async function offeredGroups(courseId, termId) {
   const offerings = await CourseOffering.find({ course: courseId, term: termId, published: true }).select("_id").lean();
 
   if (offerings.length === 0) return [];

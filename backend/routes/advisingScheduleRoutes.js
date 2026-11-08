@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import { assign, change, remove, showCourseGroups, showDraft } from "../controllers/advisingSlotController.js";
+import { assign, change, processNow, ready, remove, reopen, showCourseGroups, showDraft, showWorkflow } from "../controllers/advisingSlotController.js";
 import devCurrentUser from "../middleware/devCurrentUser.js";
 
 const router = Router();
@@ -42,5 +42,17 @@ router.patch(`${base}/courses/:courseId/slots/:type`, change);
 
 // Requirement 78: remove the assigned group of one component
 router.delete(`${base}/courses/:courseId/slots/:type`, remove);
+
+// What the schedule's steps allow right now, the issues in the way, and the history
+router.get(`${base}/workflow`, showWorkflow);
+
+// Requirement 80: mark a completed and valid schedule Ready for Student Review
+router.post(`${base}/ready`, ready);
+
+// Requirement 81: process a valid schedule
+router.post(`${base}/process`, processNow);
+
+// Requirement 82: reopen a processed schedule, with a reason
+router.post(`${base}/reopen`, reopen);
 
 export default router;

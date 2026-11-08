@@ -1,9 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Check, CircleAlert, Lock, MapPin, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, CircleAlert, Lock, MapPin, RefreshCw, RotateCcw, Send, ShieldCheck, Trash2 } from "lucide-react";
 
 import { useConfirm, useToast } from "../components/feedbackContext.js";
-import { assignGroup, changeGroup, getCourseGroups, getDraft, removeGroup } from "../services/advisingScheduleService.js";
+import {
+  assignGroup,
+  changeGroup,
+  getCourseGroups,
+  getDraft,
+  getWorkflow,
+  markReady,
+  processSchedule,
+  removeGroup,
+  reopenSchedule,
+} from "../services/advisingScheduleService.js";
+
+const STEPS = ["Draft", "Ready for review", "Processed"];
+
+// Where a status sits on the three steps: still a draft, with the student or waiting on something, or finished
+const stepOf = (status) => (status === "Processed" ? 2 : ["Draft", "Reopened", "Not Started"].includes(status) ? 0 : 1);
+
+const formatWhen = (value) =>
+  value
+    ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Cairo" })
+    : "";
 
 // A group's meetings, e.g. "Saturday 08:15–09:45 · H1"
 function Meetings({ meetings }) {
@@ -72,6 +92,9 @@ function BuildSchedule() {
   const confirm = useConfirm();
 
   const [draft, setDraft] = useState(null);
+  const [workflow, setWorkflow] = useState(null);
+  const [reopening, setReopening] = useState(false);
+  const [reason, setReason] = useState("");
   const [courseId, setCourseId] = useState("");
   const [groups, setGroups] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -83,7 +106,9 @@ function BuildSchedule() {
     setError("");
 
     try {
-      const data = await getDraft(studentId);
+      const [data, steps] = await Promise.all([getDraft(studentId), getWorkflow(studentId)]);
+
+      setWorkflow(steps);
 
       setDraft(data);
       setCourseId((current) => (data.courses.some((c) => c.courseId === current) ? current : data.courses[0]?.courseId ?? ""));
@@ -144,6 +169,57 @@ function BuildSchedule() {
       component.assignedGroup ? "Group changed" : "Group assigned"
     );
 
+  // Requirements 80-82: the steps after the slots are chosen
+  async function step(run, title, after) {
+    setBusy(true);
+
+    try {
+      const result = await run();
+
+      toast.success(result.message, title);
+      after?.();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "That could not be done.", "Not done");
+    } finally {
+      setBusy(false);
+      await refresh();
+    }
+  }
+
+  async function sendForReview() {
+    const confirmed = await confirm({
+      title: "Send this schedule to the student?",
+      message: "The student will see the complete schedule, read-only, and can ask for slot changes. You can no longer edit the slots.",
+      confirmLabel: "Mark ready",
+    });
+
+    if (confirmed) await step(() => markReady(studentId), "Ready for review");
+  }
+
+  async function process() {
+    const confirmed = await confirm({
+      title: "Process this schedule?",
+      message: "Processing finalises the schedule. The student can still view and download it, but can no longer ask for slot changes.",
+      confirmLabel: "Process schedule",
+    });
+
+    if (confirmed) await step(() => processSchedule(studentId), "Schedule processed");
+  }
+
+  async function reopen(event) {
+    event.preventDefault();
+
+    if (!reason.trim()) {
+      toast.error("Give a reason for reopening the schedule.", "Reason needed");
+      return;
+    }
+
+    await step(() => reopenSchedule(studentId, reason), "Schedule reopened", () => {
+      setReopening(false);
+      setReason("");
+    });
+  }
+
   async function remove(component) {
     const confirmed = await confirm({
       title: `Remove the ${component.type.toLowerCase()} group?`,
@@ -203,6 +279,103 @@ function BuildSchedule() {
             <p>Slots can only be changed while the schedule is a draft.</p>
           </div>
         </div>
+      )}
+
+      {workflow && (
+        <section className="bw-panel">
+          <ol className="bw-steps" aria-label="Schedule steps">
+            {STEPS.map((name, index) => (
+              <li key={name} className={index < stepOf(workflow.status) ? "done" : index === stepOf(workflow.status) ? "now" : ""}>
+                <span>{index < stepOf(workflow.status) ? <Check size={14} /> : index + 1}</span>
+                {name}
+              </li>
+            ))}
+          </ol>
+
+          {stepOf(workflow.status) === 1 && workflow.status !== "Ready for Student Review" && (
+            <p className="bw-state">
+              Status: <strong>{workflow.status}</strong>
+            </p>
+          )}
+
+          {workflow.issues.length > 0 && stepOf(workflow.status) < 2 && (
+            <div className="bw-issues">
+              <h3>
+                <CircleAlert size={17} /> {stepOf(workflow.status) === 0 ? "Before it can go to the student" : "Needs attention before it can be processed"}
+              </h3>
+
+              <ul>
+                {workflow.issues.map((issue, index) => (
+                  <li key={`${issue.code}-${index}`}>{issue.message}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="bw-actions">
+            {stepOf(workflow.status) === 0 && (
+              <div>
+                <button type="button" className="button primary" disabled={busy || !workflow.actions.markReady.allowed} onClick={sendForReview}>
+                  <Send size={16} /> Mark ready for student review
+                </button>
+                {workflow.actions.markReady.reason && <small>{workflow.actions.markReady.reason}</small>}
+              </div>
+            )}
+
+            {stepOf(workflow.status) === 1 && (
+              <div>
+                <button type="button" className="button primary" disabled={busy || !workflow.actions.process.allowed} onClick={process}>
+                  <ShieldCheck size={16} /> Process schedule
+                </button>
+                {workflow.actions.process.reason && <small>{workflow.actions.process.reason}</small>}
+              </div>
+            )}
+
+            {stepOf(workflow.status) === 2 && !reopening && (
+              <div>
+                <button type="button" className="button secondary" disabled={busy} onClick={() => setReopening(true)}>
+                  <RotateCcw size={16} /> Reopen schedule
+                </button>
+                <small>Processed on {formatWhen(workflow.processedAt)}.</small>
+              </div>
+            )}
+          </div>
+
+          {reopening && (
+            <form className="bw-reopen" onSubmit={reopen}>
+              <label htmlFor="reopen-reason">Why is this schedule being reopened?</label>
+              <textarea
+                id="reopen-reason"
+                value={reason}
+                rows={3}
+                maxLength={500}
+                required
+                placeholder="For example: the student needs a different lab group"
+                onChange={(e) => setReason(e.target.value)}
+              />
+
+              <div>
+                <button type="button" className="button secondary" disabled={busy} onClick={() => setReopening(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="button primary" disabled={busy}>
+                  Reopen as a draft
+                </button>
+              </div>
+            </form>
+          )}
+
+          {workflow.history.length > 0 && (
+            <ul className="bw-history">
+              {workflow.history.slice(0, 4).map((item) => (
+                <li key={item.id}>
+                  <strong>{item.action}</strong> by {item.by?.fullName ?? "someone"} on {formatWhen(item.at)}
+                  {item.reason && <span> · “{item.reason}”</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
 
       <section className="bs-progress">

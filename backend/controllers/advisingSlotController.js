@@ -6,6 +6,7 @@ import {
   getDraftOverview,
   removeGroup,
 } from "../services/advisingSlotService.js";
+import { getWorkflow, markReady, processSchedule, reopenSchedule } from "../services/advisingWorkflowService.js";
 
 function sendError(res, error, label) {
   if (error instanceof AdvisingSlotError) {
@@ -61,5 +62,43 @@ export async function remove(req, res) {
     return res.status(200).json(await removeGroup(req.user, req.params.studentId, req.params.courseId, req.params.type));
   } catch (error) {
     return sendError(res, error, "remove");
+  }
+}
+
+/* ----------------------------------------------------------- Requirements 80-82 */
+
+// GET /api/advising-schedules/students/:studentId/workflow
+export async function showWorkflow(req, res) {
+  try {
+    return res.status(200).json(await getWorkflow(req.user, req.params.studentId));
+  } catch (error) {
+    return sendError(res, error, "showWorkflow");
+  }
+}
+
+// POST /api/advising-schedules/students/:studentId/ready   (Requirement 80)
+export async function ready(req, res) {
+  try {
+    return res.status(200).json(await markReady(req.user, req.params.studentId));
+  } catch (error) {
+    return sendError(res, error, "ready");
+  }
+}
+
+// POST /api/advising-schedules/students/:studentId/process   (Requirement 81)
+export async function processNow(req, res) {
+  try {
+    return res.status(200).json(await processSchedule(req.user, req.params.studentId));
+  } catch (error) {
+    return sendError(res, error, "processNow");
+  }
+}
+
+// POST /api/advising-schedules/students/:studentId/reopen   { reason }   (Requirement 82)
+export async function reopen(req, res) {
+  try {
+    return res.status(200).json(await reopenSchedule(req.user, req.params.studentId, req.body));
+  } catch (error) {
+    return sendError(res, error, "reopen");
   }
 }
