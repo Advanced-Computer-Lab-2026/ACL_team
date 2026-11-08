@@ -24,6 +24,7 @@ import dashboardRoutes from "./routes/dashboardRoutes.js";
 import pendingWorkRoutes from "./routes/pendingWorkRoutes.js";
 import slotChangeRequestRoutes from "./routes/slotChangeRequestRoutes.js";
 import swapRequestRoutes from "./routes/swapRequestRoutes.js";
+import advisingScheduleRoutes from "./routes/advisingScheduleRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
 import currentTermRoutes from "./routes/currentTermRoutes.js";
@@ -109,6 +110,7 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/pending-work", pendingWorkRoutes);
 app.use("/api/slot-change-requests", slotChangeRequestRoutes);
+app.use("/api/advising-schedules", advisingScheduleRoutes);
 
 // =========================
 // Whole-schedule swaps (Member 7 - Reqs 35-39)

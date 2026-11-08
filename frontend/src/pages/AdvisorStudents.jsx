@@ -301,6 +301,13 @@ function AdvisorStudents() {
                         onClick={() => openStudent(student)}
                       >
                         View Details
+                      </button>{" "}
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => navigate(`/advising-schedules/${student.studentId}`)}
+                      >
+                        Build schedule
                       </button>
                     </td>
                   </tr>
