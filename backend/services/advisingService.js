@@ -1264,3 +1264,131 @@ export async function listExtraHoursRequestsForCoordinator({ query, filters = {}
 
   return { requests };
 }
+/*
+============================================================
+REQUIREMENT 87
+Coordinator approves or rejects an extra-hours request with a response note.
+============================================================
+*/
+export async function decideExtraHoursRequest({ requestId, decision, note, coordinatorId }) {
+  if (!coordinatorId || !mongoose.isValidObjectId(coordinatorId)) {
+    throw new AdvisingError(401, "UNAUTHENTICATED", "You need to be signed in.");
+  }
+
+  const coordinator = await User.findOne({ _id: coordinatorId, role: "coordinator", active: true });
+  if (!coordinator) {
+    throw new AdvisingError(403, "COORDINATOR_NOT_FOUND", "Only a coordinator can decide extra-hours requests.");
+  }
+
+  if (!mongoose.isValidObjectId(requestId)) {
+    throw new AdvisingError(400, "INVALID_REQUEST_ID", "Invalid request ID.");
+  }
+  if (decision !== "approved" && decision !== "rejected") {
+    throw new AdvisingError(400, "INVALID_DECISION", "Decision must be approved or rejected.");
+  }
+
+  const decisionNote = String(note || "").trim();
+  if (!decisionNote) {
+    throw new AdvisingError(400, "NOTE_REQUIRED", "Please provide a response note.");
+  }
+
+  const request = await ExtraHoursRequest.findById(requestId);
+  if (!request) {
+    throw new AdvisingError(404, "REQUEST_NOT_FOUND", "Extra-hours request was not found.");
+  }
+  if (request.decision !== "pending") {
+    throw new AdvisingError(409, "ALREADY_DECIDED", "This request has already been decided.");
+  }
+
+  if (decision === "approved") {
+    // Approval confirms the eligibility rules and the itemized cost
+    const student = await User.findOne({ _id: request.student, role: "student" }).select("advisingReason gpa");
+    const probation =
+      student?.advisingReason === "probation" ||
+      (typeof student?.gpa === "number" && student.gpa >= PROBATION_GPA);
+
+    if (probation) {
+      throw new AdvisingError(
+        400,
+        "PROBATION_STUDENT",
+        "This student is on probation, so extra hours cannot be approved."
+      );
+    }
+
+    const recomputedCost = request.items.reduce((sum, i) => sum + i.hours * i.pricePerHour, 0);
+    if (recomputedCost !== request.totalCost) {
+      throw new AdvisingError(409, "COST_MISMATCH", "The itemized cost does not match the request total.");
+    }
+  }
+
+  // Update only if it is still pending, so two coordinators cannot both decide it
+  const updated = await ExtraHoursRequest.findOneAndUpdate(
+    { _id: requestId, decision: "pending" },
+    {
+      $set: {
+        decision,
+        decisionNote,
+        decidedBy: coordinator._id,
+        decidedAt: new Date(),
+        // Approved requests wait for the student to choose how to settle (req 90).
+        // Approval alone does NOT activate the hours or add courses to the schedule.
+        settlementStatus: decision === "approved" ? "awaitingPaymentChoice" : "notAvailable",
+      },
+    },
+    { new: true }
+  );
+
+  if (!updated) {
+    throw new AdvisingError(409, "ALREADY_DECIDED", "This request has already been decided.");
+  }
+
+  // Notify the student and the requesting advisor (decision email/notification failures must not undo it)
+  try {
+    const approved = decision === "approved";
+
+    await notifyUser(updated.student, {
+      title: approved ? "Extra hours approved" : "Extra hours rejected",
+      message: approved
+        ? `Your request for ${updated.requestedHours} extra hour(s) was approved. Choose how to settle it. Coordinator note: ${decisionNote}`
+        : `Your request for ${updated.requestedHours} extra hour(s) was rejected. Coordinator note: ${decisionNote}`,
+      type: "advising",
+      link: "/",
+    });
+
+    await notifyUser(updated.advisor, {
+      title: approved ? "Extra-hours request approved" : "Extra-hours request rejected",
+      message: `Your extra-hours request for ${updated.requestedHours} hour(s) was ${decision}. Coordinator note: ${decisionNote}`,
+      type: "advising",
+      link: "/advising",
+    });
+  } catch (error) {
+    console.error("Failed to send extra-hours decision notification:", error.message);
+  }
+
+  return { request: updated };
+}
+
+/*
+============================================================
+REQUIREMENT 88
+Advising student views their Coordinator-approved extra-hours requests.
+============================================================
+*/
+export async function getMyApprovedExtraHours(userId) {
+  if (!userId || !mongoose.isValidObjectId(userId)) {
+    throw new AdvisingError(401, "UNAUTHENTICATED", "You need to be signed in.");
+  }
+
+  const student = await User.findOne({ _id: userId, role: "student", studentType: "advising" })
+    .select("_id");
+  if (!student) {
+    throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
+  }
+
+  const requests = await ExtraHoursRequest.find({ student: student._id, decision: "approved" })
+    .select("items requestedHours totalCost decisionNote decidedAt settlementOption settlementStatus createdAt")
+    .sort({ decidedAt: -1 })
+    .lean();
+
+  return { requests };
+}

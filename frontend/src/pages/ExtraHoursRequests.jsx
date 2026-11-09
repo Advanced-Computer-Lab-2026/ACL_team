@@ -1,11 +1,17 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { getExtraHoursRequestsForCoordinator, getAdvisors } from "../services/advisingService";
+import {
+  getExtraHoursRequestsForCoordinator,
+  decideExtraHoursRequest,
+  getAdvisors,
+} from "../services/advisingService";
+import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
 
 /*
- * Requirements 84, 85, 86
- * Coordinator: view, search and filter all extra-hours requests.
+ * Requirements 84, 85, 86, 87
+ * Coordinator: view, search and filter all extra-hours requests,
+ * then approve or reject a pending request with a response note.
  */
 
 const FILTER_KEYS = ["advisorId", "decision", "settlementOption", "settlementStatus"];
@@ -22,12 +28,15 @@ const SETTLEMENT_OPTIONS = [
   { value: "none", label: "Not chosen yet" },
 ];
 
-// TODO: align these values with the settlement statuses of requirements 88-92
+// Status names come from requirement 95
 const SETTLEMENT_STATUSES = [
-  { value: "notAvailable", label: "Not available yet" },
-  { value: "awaitingPaymentChoice", label: "Awaiting payment choice" },
+  { value: "notAvailable", label: "Not applicable yet" },
+  { value: "awaitingPaymentChoice", label: "Awaiting Payment Choice" },
   { value: "paid", label: "Paid" },
-  { value: "addedToInstallment", label: "Added to installment" },
+  { value: "deferredToNextInstallment", label: "Deferred to Next Installment" },
+  { value: "failed", label: "Failed" },
+  { value: "cancelled", label: "Cancelled" },
+  { value: "refunded", label: "Refunded" },
 ];
 
 function labelFor(list, value, fallback = "—") {
@@ -40,6 +49,8 @@ function errorMessage(err, fallback) {
 
 function ExtraHoursRequests() {
   const { user } = useAuth();
+  const confirm = useConfirm();
+  const toast = useToast();
   const isCoordinator = user?.role === "coordinator";
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -55,6 +66,12 @@ function ExtraHoursRequests() {
   const [expandedId, setExpandedId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  // Requirement 87: response notes (one draft per request) and decision state
+  const [notes, setNotes] = useState({});
+  const [deciding, setDeciding] = useState(false);
+  const [decisionError, setDecisionError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   function updateParams(changes) {
     setSearchParams(
@@ -86,7 +103,7 @@ function ExtraHoursRequests() {
     return () => clearTimeout(timer);
   }, [searchInput]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Load whenever the search or filters change
+  // Load whenever the search, filters or a decision change
   useEffect(() => {
     if (!isCoordinator) {
       setLoading(false);
@@ -115,7 +132,7 @@ function ExtraHoursRequests() {
     return () => {
       cancelled = true;
     };
-  }, [searchParams, isCoordinator]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searchParams, isCoordinator, reloadKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function handleFilterChange(e) {
     updateParams({ [e.target.name]: e.target.value });
@@ -124,6 +141,46 @@ function ExtraHoursRequests() {
   function clearFilters() {
     setSearchInput("");
     setSearchParams({}, { replace: true });
+  }
+
+  // Requirement 87: approve or reject with a response note
+  async function handleDecision(request, decision) {
+    const note = (notes[request._id] || "").trim();
+    setDecisionError("");
+
+    if (!note) {
+      setDecisionError("Please write a response note before deciding.");
+      return;
+    }
+
+    const studentName = request.student?.fullName || "this student";
+    const approving = decision === "approved";
+
+    const confirmed = await confirm({
+      title: approving ? "Approve this request?" : "Reject this request?",
+      message: approving
+        ? `${request.requestedHours} extra hour(s) (EGP ${request.totalCost}) for ${studentName} will be approved and offered to the student to settle. The hours are not active until the student settles.`
+        : `The extra-hours request for ${studentName} will be rejected.`,
+      confirmLabel: approving ? "Approve request" : "Reject request",
+      tone: approving ? undefined : "danger",
+    });
+    if (!confirmed) return;
+
+    try {
+      setDeciding(true);
+      await decideExtraHoursRequest(request._id, decision, note);
+      toast.success(approving ? "Request approved." : "Request rejected.");
+      setNotes((prev) => {
+        const next = { ...prev };
+        delete next[request._id];
+        return next;
+      });
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setDecisionError(errorMessage(err, "Could not save the decision."));
+    } finally {
+      setDeciding(false);
+    }
   }
 
   if (!isCoordinator) {
@@ -256,7 +313,10 @@ function ExtraHoursRequests() {
                         <button
                           type="button"
                           className="secondary-button"
-                          onClick={() => setExpandedId(expandedId === r._id ? null : r._id)}
+                          onClick={() => {
+                            setDecisionError("");
+                            setExpandedId(expandedId === r._id ? null : r._id);
+                          }}
                         >
                           {expandedId === r._id ? "Hide" : "Details"}
                         </button>
@@ -304,6 +364,47 @@ function ExtraHoursRequests() {
                               <strong>Coordinator response:</strong> {r.decisionNote}
                               {r.decidedBy?.fullName ? ` (${r.decidedBy.fullName})` : ""}
                             </p>
+                          )}
+
+                          {/* Requirement 87: decision form, only while the request is pending */}
+                          {r.decision === "pending" && (
+                            <div className="lookup-form" style={{ marginTop: "16px" }}>
+                              <label htmlFor={`decision-note-${r._id}`}>Response note (required)</label>
+                              <textarea
+                                id={`decision-note-${r._id}`}
+                                rows={3}
+                                maxLength={1000}
+                                value={notes[r._id] || ""}
+                                onChange={(e) =>
+                                  setNotes((prev) => ({ ...prev, [r._id]: e.target.value }))
+                                }
+                              />
+
+                              {decisionError && (
+                                <div className="assign-feedback error" style={{ marginTop: "8px" }}>
+                                  {decisionError}
+                                </div>
+                              )}
+
+                              <div className="lookup-row" style={{ marginTop: "12px" }}>
+                                <button
+                                  type="button"
+                                  className="button primary"
+                                  disabled={deciding}
+                                  onClick={() => handleDecision(r, "approved")}
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  className="button secondary"
+                                  disabled={deciding}
+                                  onClick={() => handleDecision(r, "rejected")}
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            </div>
                           )}
                         </td>
                       </tr>

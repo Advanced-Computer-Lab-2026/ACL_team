@@ -16,6 +16,8 @@ import {
   requestExtraHours,
   getExtraHoursRequests,
   getAllExtraHoursRequests,
+  getMyExtraHours,
+  decideExtraHours,
 } from "../controllers/advisingController.js";
 
 import {
@@ -248,5 +250,7 @@ router.post("/students/:studentId/extra-hours-requests", requireAdvisorOnly, req
 router.get("/students/:studentId/extra-hours-requests", requireAdvisorOnly, getExtraHoursRequests);
 
 router.get("/extra-hours-requests", requireCoordinator, getAllExtraHoursRequests);
+router.patch("/extra-hours-requests/:requestId/decision",requireCoordinator,decideExtraHours);
+router.get("/my/extra-hours-requests", requireStudent, getMyExtraHours);
 export default router;
 

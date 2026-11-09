@@ -135,3 +135,17 @@ export async function getExtraHoursRequestsForCoordinator(query, filters = {}) {
   const response = await api.get("/advising/extra-hours-requests", { params });
   return response.data;
 }
+export async function decideExtraHoursRequest(requestId, decision, note) {
+  const response = await api.patch(`/advising/extra-hours-requests/${requestId}/decision`, {
+    decision,
+    note,
+  });
+  return response.data;
+}
+/**
+ * Requirement 88: the advising student's own approved extra-hours requests.
+ */
+export async function getMyExtraHoursRequests() {
+  const response = await api.get("/advising/my/extra-hours-requests");
+  return response.data;
+}

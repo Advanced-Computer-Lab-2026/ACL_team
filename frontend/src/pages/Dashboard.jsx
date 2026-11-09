@@ -512,6 +512,7 @@ function AdvisingStudentView({ data }) {
             { to: "/preferences", label: "Preferences", hint: "Days, times and groups", icon: SlidersHorizontal },
             { to: "/wallet", label: "Wallet", hint: "Balance and top-ups", icon: WalletCards },
             { to: "/my/transcript", label: "Transcript", hint: "Your grades", icon: FileText },
+            // { to: "/my/extra-hours", label: "Extra hours", hint: "Approved requests and costs", icon: ClipboardList },
           ]}
       />
 
