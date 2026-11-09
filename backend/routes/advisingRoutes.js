@@ -18,6 +18,7 @@ import {
   getAllExtraHoursRequests,
   getMyExtraHours,
   decideExtraHours,
+  chooseMyExtraHoursSettlement,
 } from "../controllers/advisingController.js";
 
 import {
@@ -252,4 +253,9 @@ router.get("/students/:studentId/extra-hours-requests", requireAdvisorOnly, getE
 router.get("/extra-hours-requests", requireCoordinator, getAllExtraHoursRequests);
 router.patch("/extra-hours-requests/:requestId/decision",requireCoordinator,decideExtraHours);
 router.get("/my/extra-hours-requests", requireStudent, getMyExtraHours);
+router.patch(
+  "/my/extra-hours-requests/:requestId/settlement",
+  requireAdvisingStudent,
+  chooseMyExtraHoursSettlement
+);
 export default router;

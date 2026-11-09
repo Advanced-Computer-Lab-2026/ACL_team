@@ -113,6 +113,14 @@ export const NAV_LINKS = [
   },
 
   {
+    to: "/my/extra-hours",
+    label: "Extra hours",
+    icon: ClipboardList,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
     to: "/students",
     label: "Student Directory",
     icon: Users,

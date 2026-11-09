@@ -33,6 +33,10 @@ const schema = new mongoose.Schema(
     decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     decidedAt: Date,
     settlementOption: { type: String, enum: ["payNow", "nextInstallment"] },
+    // notAvailable until a coordinator decides. Approval sets
+    // awaitingPaymentChoice. Req 90 sets choiceConfirmed when the student
+    // saves payNow or nextInstallment. Later payment requirements set
+    // paid, deferredToNextInstallment, failed, cancelled, or refunded.
     settlementStatus: { type: String, default: "notAvailable" },
   },
   { timestamps: true }

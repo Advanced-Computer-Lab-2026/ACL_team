@@ -15,6 +15,7 @@ import {
   listExtraHoursRequestsForCoordinator,
   decideExtraHoursRequest,
   getMyApprovedExtraHours,
+  chooseExtraHoursSettlement,
 } from "../services/advisingService.js";
 
 function handleError(res, error) {
@@ -281,6 +282,30 @@ export async function getMyExtraHours(req, res) {
     const userId = req.user?._id || req.user?.id;
     const result = await getMyApprovedExtraHours(userId);
     return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 90
+ * Advising student: save pay-now or next-installment for an approved request.
+ */
+export async function chooseMyExtraHoursSettlement(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    const result = await chooseExtraHoursSettlement({
+      userId,
+      requestId: req.params.requestId,
+      option: body.option,
+      amountSupplied: Object.prototype.hasOwnProperty.call(body, "amount"),
+    });
+
+    return res.status(200).json({
+      message: "Your choice is confirmed. Payment or installment processing is still pending.",
+      ...result,
+    });
   } catch (error) {
     return handleError(res, error);
   }
