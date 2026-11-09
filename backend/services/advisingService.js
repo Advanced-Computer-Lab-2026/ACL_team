@@ -1352,7 +1352,7 @@ export async function decideExtraHoursRequest({ requestId, decision, note, coord
         ? `Your request for ${updated.requestedHours} extra hour(s) was approved. Choose how to settle it. Coordinator note: ${decisionNote}`
         : `Your request for ${updated.requestedHours} extra hour(s) was rejected. Coordinator note: ${decisionNote}`,
       type: "advising",
-      link: "/",
+      link: approved ? "/my/extra-hours" : "/",
     });
 
     await notifyUser(updated.advisor, {
@@ -1391,4 +1391,109 @@ export async function getMyApprovedExtraHours(userId) {
     .lean();
 
   return { requests };
+}
+
+/*
+============================================================
+REQUIREMENT 90
+Advising student chooses to pay an approved extra-hours request now
+or add its amount to the next installment.
+
+Saving the choice does not charge a wallet, call a gateway, create a
+deferred charge or financial record, or change the schedule.
+============================================================
+*/
+export async function chooseExtraHoursSettlement({ userId, requestId, option, amountSupplied }) {
+  if (!userId || !mongoose.isValidObjectId(userId)) {
+    throw new AdvisingError(401, "UNAUTHENTICATED", "You need to be signed in.");
+  }
+
+  const student = await User.findOne({
+    _id: userId,
+    role: "student",
+    studentType: "advising",
+    active: true,
+  }).select("_id");
+  if (!student) {
+    throw new AdvisingError(
+      403,
+      "ADVISING_STUDENT_ONLY",
+      "Only an advising student can choose how to settle an extra-hours request."
+    );
+  }
+
+  if (!mongoose.isValidObjectId(requestId)) {
+    throw new AdvisingError(400, "INVALID_REQUEST_ID", "Invalid request ID.");
+  }
+  if (!SETTLEMENT_OPTIONS.includes(option)) {
+    throw new AdvisingError(
+      400,
+      "INVALID_SETTLEMENT_OPTION",
+      "Choose pay now or the next installment."
+    );
+  }
+  if (amountSupplied) {
+    throw new AdvisingError(
+      400,
+      "AMOUNT_NOT_ACCEPTED",
+      "The approved amount is fixed. Do not send an amount."
+    );
+  }
+
+  const request = await ExtraHoursRequest.findById(requestId);
+  if (!request || String(request.student) !== String(student._id)) {
+    throw new AdvisingError(404, "REQUEST_NOT_FOUND", "Extra-hours request was not found.");
+  }
+
+  if (request.settlementOption) {
+    throw new AdvisingError(
+      409,
+      "CHOICE_ALREADY_CONFIRMED",
+      "A settlement choice was already confirmed for this request."
+    );
+  }
+  if (request.decision !== "approved" || request.settlementStatus !== "awaitingPaymentChoice") {
+    throw new AdvisingError(
+      409,
+      "CHOICE_NOT_AVAILABLE",
+      "This request is not waiting for a payment choice."
+    );
+  }
+
+  const recomputedCost = request.items.reduce((sum, item) => sum + item.hours * item.pricePerHour, 0);
+  if (recomputedCost !== request.totalCost) {
+    throw new AdvisingError(
+      409,
+      "COST_MISMATCH",
+      "The itemized cost does not match the approved total."
+    );
+  }
+
+  // Match every precondition in one update so a second choice cannot overwrite the first.
+  const updated = await ExtraHoursRequest.findOneAndUpdate(
+    {
+      _id: requestId,
+      student: student._id,
+      decision: "approved",
+      settlementStatus: "awaitingPaymentChoice",
+      settlementOption: null,
+    },
+    {
+      $set: {
+        settlementOption: option,
+        settlementStatus: "choiceConfirmed",
+      },
+    },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    throw new AdvisingError(
+      409,
+      "CHOICE_ALREADY_CONFIRMED",
+      "A settlement choice was already confirmed for this request."
+    );
+  }
+
+  return { request: updated };
 }

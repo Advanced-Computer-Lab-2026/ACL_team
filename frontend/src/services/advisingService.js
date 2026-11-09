@@ -149,3 +149,14 @@ export async function getMyExtraHoursRequests() {
   const response = await api.get("/advising/my/extra-hours-requests");
   return response.data;
 }
+
+/**
+ * Requirement 90: save pay-now or next-installment. The body has no amount.
+ */
+export async function chooseExtraHoursSettlement(requestId, option) {
+  const response = await api.patch(
+    `/advising/my/extra-hours-requests/${requestId}/settlement`,
+    { option }
+  );
+  return response.data;
+}

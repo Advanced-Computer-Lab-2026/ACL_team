@@ -3062,3 +3062,33 @@ p.acad-card {
     grid-template-columns: 1fr;
   }
 }
+
+.settlement-choice {
+  margin-top: 16px;
+}
+
+.settlement-choice p {
+  margin: 8px 0 0;
+}
+
+.settlement-choice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.settlement-choice-actions .button {
+  flex: 1 1 180px;
+}
+
+@media (max-width: 700px) {
+  .settlement-choice-actions {
+    flex-direction: column;
+  }
+
+  .settlement-choice-actions .button {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+}
