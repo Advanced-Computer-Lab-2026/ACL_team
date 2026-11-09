@@ -8,8 +8,12 @@ import {
   getMyYears,
   getMyTranscript,
 } from "../services/advisingService";
+import { useToast } from "../components/feedbackContext.js";
+import RemovalRequestModal from "../components/RemovalRequestModal";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { useAuth } from "../context/useAuth.js";
+import ExtraHoursPanel from "../components/ExtraHoursPanel";
 
 function errorMessage(err, fallback) {
   return (
@@ -29,10 +33,13 @@ function joinList(value, empty = "—") {
 }
 
 /*
- * Requirements 53, 54, 55, 56, 61
+ * Requirements 53, 54, 55, 56, 61, 64
  * mode = "advisor"     -> /students/:studentId/advising            (all tabs)
  * mode = "coordinator" -> /coordinator/students/:studentId/academic (all tabs)
  * mode = "self"        -> /my/academic-history, /my/transcript      (no mandatory tab)
+ *
+ * Requirement 64: only advisors (mode = "advisor") can request the removal
+ * of a mandatory course.
  */
 // A, A+ and A- share one colour, and so on down to F
 function gradeClass(grade) {
@@ -213,6 +220,8 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   const { studentId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const toast = useToast();
+  const { user } = useAuth();
   const isSelf = mode === "self";
 
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -225,6 +234,9 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   const [transcript, setTranscript] = useState(null);
   const [transcriptLoading, setTranscriptLoading] = useState(false);
   const [transcriptError, setTranscriptError] = useState("");
+
+  // Requirement 64: the mandatory course the advisor is requesting to remove
+  const [removalCourse, setRemovalCourse] = useState(null);
 
   const backTarget =
     mode === "advisor"
@@ -355,10 +367,21 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
     doc.save(`Transcript_${student.studentId || "student"}_${fileYear}.pdf`);
   }
 
+  // Requirement 64: reload only the history so the course button changes
+  // to "Removal pending" without reloading the whole page.
+  async function refreshHistory() {
+    try {
+      setHistory(await getStudentAcademicHistory(studentId));
+    } catch (err) {
+      setPageError(errorMessage(err, "Failed to reload the student's academic information."));
+    }
+  }
+
   const tabs = [
     { id: "history", label: "Academic History" },
     { id: "transcript", label: "Transcript" },
     ...(isSelf ? [] : [{ id: "mandatory", label: "Mandatory Candidates" }]),
+    ...(mode === "advisor" ? [{ id: "extra", label: "Extra Hours" }] : []),
   ];
 
   if (loading) {
@@ -381,6 +404,9 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   }
 
   const student = history?.student || {};
+    const myId = String(user?._id || user?.id || "");
+  const isAssignedAdvisor =
+    mode === "advisor" && myId && String(student.assignedAdvisor?.id) === myId;
   const mandatory = history?.mandatoryCandidates || [];
   const mandatoryHours = mandatory.reduce((sum, c) => sum + (c.creditHours || 0), 0);
 
@@ -508,6 +534,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                     <th>Recommended Semester</th>
                     <th>Offering Season</th>
                     <th>Prerequisites</th>
+                    {mode === "advisor" && <th>Action</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -521,6 +548,25 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                       <td>{c.recommendedSemester ?? "—"}</td>
                       <td>{joinList(c.offeringSeason)}</td>
                       <td>{joinList(c.prerequisites, "None")}</td>
+                     {mode === "advisor" && (
+  <td>
+    {!isAssignedAdvisor ? (
+      <span>Assigned advisor only</span>
+    ) : c.removalPending ? (
+      <button type="button" className="button secondary" disabled>
+        Removal pending
+      </button>
+    ) : (
+      <button
+        type="button"
+        className="button secondary"
+        onClick={() => setRemovalCourse(c)}
+      >
+        Request removal
+      </button>
+    )}
+  </td>
+)}
                     </tr>
                   ))}
                 </tbody>
@@ -529,6 +575,27 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
           </div>
         )}
       </div>
+        {activeTab === "extra" && mode === "advisor" && (
+          <ExtraHoursPanel
+            studentId={studentId}
+            history={history}
+            canRequest={Boolean(isAssignedAdvisor)}
+          />
+        )}
+      {/* Requirement 64: request the removal of a mandatory course */}
+      {removalCourse && (
+        <RemovalRequestModal
+          studentId={studentId}
+          course={removalCourse}
+          remaining={history?.remaining || []}
+          onClose={() => setRemovalCourse(null)}
+          onSubmitted={() => {
+            setRemovalCourse(null);
+            toast.success("Removal request submitted.");
+            refreshHistory();
+          }}
+        />
+      )}
     </div>
   );
 }

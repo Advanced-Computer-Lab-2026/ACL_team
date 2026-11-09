@@ -19,6 +19,8 @@ import ExtraHoursFinancialRecordDetails from "./pages/ExtraHoursFinancialRecordD
 import MyExtraHoursFinancialHistory from "./pages/MyExtraHoursFinancialHistory.jsx";
 import CourseSlotDetails from "./pages/CourseSlotDetails";
 import EligibleSwapGroups from "./pages/EligibleSwapGroups";
+import ExtraHoursRequests from "./pages/ExtraHoursRequests";
+import MyExtraHours from "./pages/MyExtraHours";
 // Member 7 - Whole-schedule swaps (Reqs 35-39)
 import SwapRequests from "./pages/SwapRequests.jsx";
 import AssignStandardGroup from "./pages/AssignStandardGroup";
@@ -488,10 +490,18 @@ function App() {
                           <Placeholder title="Requests" />
                         }
                       />
-
+                      <Route 
+                        path="/coordinator/extra-hours" 
+                        element={<ExtraHoursRequests />} 
+                      />
+                      <Route 
+                        path="/my/extra-hours" 
+                        element={<MyExtraHours />} 
+                      />
+    
                     </Routes>
 
-                  </main>
+                  </main> 
 
                 </div>
               </ProtectedRoute>

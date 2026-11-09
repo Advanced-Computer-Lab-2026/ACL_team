@@ -9,6 +9,12 @@ import {
   searchAndFilterAdvisingStudents,
   getStudentAcademicHistory,
   getStudentTranscriptByYear,
+  createMandatoryRemovalRequest,
+  createExtraHoursRequest,
+  listStudentExtraHoursRequests,
+  listExtraHoursRequestsForCoordinator,
+  decideExtraHoursRequest,
+  getMyApprovedExtraHours,
 } from "../services/advisingService.js";
 
 function handleError(res, error) {
@@ -192,6 +198,88 @@ export async function getTranscript(req, res) {
     const { year } = req.params;
     const result = await getStudentTranscriptByYear(studentId, year);
 
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+export async function requestMandatoryRemoval(req, res) {
+  try {
+    const { studentId, courseCode } = req.params;
+    const { reasonType, reason, relatedCourseCode } = req.body || {};
+    const advisorId = req.user?._id || req.user?.id;
+
+    const result = await createMandatoryRemovalRequest({
+      studentId, courseCode, reasonType, reason, relatedCourseCode, advisorId,
+    });
+
+    return res.status(201).json({ message: "Removal request submitted.", ...result });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+export async function requestExtraHours(req, res) {
+  try {
+    const { studentId } = req.params;
+    const { items, note } = req.body || {};
+    const advisorId = req.user?._id || req.user?.id;
+
+    const result = await createExtraHoursRequest({ studentId, items, note, advisorId });
+    return res.status(201).json({ message: "Extra-hours request submitted.", ...result });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+export async function getExtraHoursRequests(req, res) {
+  try {
+    const result = await listStudentExtraHoursRequests(req.params.studentId);
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+/*
+ * Requirements 84, 85, 86
+ * Coordinator: all extra-hours requests with search and filters.
+ */
+export async function getAllExtraHoursRequests(req, res) {
+  try {
+    const { query, ...filters } = req.query;
+    const result = await listExtraHoursRequestsForCoordinator({ query, filters });
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+/*
+ * Requirement 87
+ * Coordinator: approve or reject an extra-hours request.
+ */
+export async function decideExtraHours(req, res) {
+  try {
+    const { requestId } = req.params;
+    const { decision, note } = req.body || {};
+    const coordinatorId = req.user?._id || req.user?.id;
+
+    const result = await decideExtraHoursRequest({ requestId, decision, note, coordinatorId });
+
+    return res.status(200).json({
+      message: decision === "approved" ? "Request approved." : "Request rejected.",
+      ...result,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+/*
+ * Requirement 88
+ * Advising student: my Coordinator-approved extra-hours requests.
+ */
+export async function getMyExtraHours(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const result = await getMyApprovedExtraHours(userId);
     return res.status(200).json(result);
   } catch (error) {
     return handleError(res, error);
