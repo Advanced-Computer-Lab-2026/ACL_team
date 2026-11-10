@@ -37,7 +37,7 @@ const ROUTE_ACCESS = [
   { path: "/preferences", roles: ["student"], studentTypes: ["advising"] },
   { path: "/my/academic-history", roles: ["student"], studentTypes: ["advising"] },
   { path: "/my/transcript", roles: ["student"], studentTypes: ["advising"] },
-    // { to: "/my/extra-hours", roles: ["student"],studentTypes: ["advising"] },
+  { path: "/my/extra-hours", roles: ["student"],studentTypes: ["advising"] },
 
   // Advisors and coordinators
   { path: "/advisor/students", roles: ["advisor"] },
