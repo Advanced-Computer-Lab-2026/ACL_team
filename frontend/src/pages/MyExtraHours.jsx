@@ -22,6 +22,8 @@ import { useConfirm, useToast } from "../components/feedbackContext.js";
  * pay from the wallet, or continue to Paymob hosted checkout.
  * Requirement 92: link a next-installment request to a draft, preview the
  * outstanding charge, and confirm it. Confirmation does not debit the wallet.
+ * Requirement 93: retry a failed card payment only when the server says the
+ * request is eligible. The retry uses the existing Paymob checkout.
  */
 
 const SETTLEMENT_STATUS_LABELS = {
@@ -887,9 +889,14 @@ function MyExtraHours() {
               )}
 
               {cardFailed && (
-                <p className="error-message" role="alert">
-                  The card payment was declined. Nothing was activated.
-                </p>
+                <div className="settlement-choice">
+                  <p className="error-message" role="alert">
+                    The card payment was declined. Nothing was activated.
+                  </p>
+                  {r.retryEligible === true && (
+                    <CardRetry requestId={r._id} amount={r.totalCost} />
+                  )}
+                </div>
               )}
 
               {installment && (
@@ -905,6 +912,63 @@ function MyExtraHours() {
           );
         })}
     </div>
+  );
+}
+
+function CardRetry({ requestId, amount }) {
+  const confirm = useConfirm();
+  const redirectingRef = useRef(false);
+  const [phase, setPhase] = useState("idle");
+  const [error, setError] = useState("");
+
+  async function handleRetry() {
+    if (redirectingRef.current) return;
+    redirectingRef.current = true;
+    setPhase("confirming");
+    setError("");
+
+    const confirmed = await confirm({
+      title: "Try card payment again?",
+      message: `This opens a new Paymob checkout for the approved amount of ${money(amount)}. You will leave this page. Coming back does not by itself mean the payment succeeded.`,
+      confirmLabel: "Continue to Paymob",
+    });
+    if (!confirmed) {
+      redirectingRef.current = false;
+      setPhase("idle");
+      return;
+    }
+
+    setPhase("opening");
+    try {
+      const result = await payExtraHoursWithGateway(requestId);
+      if (!result?.checkoutUrl) {
+        redirectingRef.current = false;
+        setPhase("idle");
+        setError("Paymob did not return a checkout page.");
+        return;
+      }
+      window.location.assign(result.checkoutUrl);
+    } catch (err) {
+      redirectingRef.current = false;
+      setPhase("idle");
+      setError(errorMessage(err, "The card payment did not start."));
+    }
+  }
+
+  return (
+    <>
+      {error && <p className="error-message" role="alert">{error}</p>}
+      <div className="settlement-choice-actions">
+        <button
+          type="button"
+          className="button primary"
+          disabled={phase !== "idle"}
+          onClick={handleRetry}
+        >
+          {phase === "opening" ? "Opening checkout..." : "Try card payment again"}
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -980,6 +1044,9 @@ export function ExtraHoursPaymentReturn() {
           <p>
             <strong>Approved amount:</strong> {money(status.amount)}
           </p>
+        )}
+        {status?.retryEligible === true && (
+          <CardRetry requestId={requestId} amount={status.amount} />
         )}
         {!settled && !error && <p role="status">Confirming payment.</p>}
       </section>

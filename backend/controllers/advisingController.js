@@ -423,6 +423,7 @@ export async function payMyExtraHoursRequest(req, res) {
         userId,
         requestId: req.params.requestId,
         amountSupplied,
+        body,
       });
       return res.status(200).json({
         message: "Continue on the Paymob checkout page. Returning here does not confirm payment.",

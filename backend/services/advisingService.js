@@ -7,6 +7,7 @@ import Course from "../models/Course.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import MandatoryRemovalRequest, { REMOVAL_REASON_TYPES } from "../models/MandatoryRemovalRequest.js";
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
+import { extraHoursGatewayRetryEligible } from "./extraHoursGatewayPaymentService.js";
 
 export class AdvisingError extends Error {
   constructor(status, code, message) {
@@ -1385,12 +1386,33 @@ export async function getMyApprovedExtraHours(userId) {
     throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
   }
 
-  const requests = await ExtraHoursRequest.find({ student: student._id, decision: "approved" })
+  const stored = await ExtraHoursRequest.find({ student: student._id, decision: "approved" })
     .select(
-      "items requestedHours totalCost decisionNote decidedAt settlementOption settlementStatus paidAt paymentMethod activation deferredConfirmation createdAt"
+      "items requestedHours totalCost decisionNote decidedAt settlementOption settlementStatus paidAt paymentMethod activation deferredConfirmation createdAt decision gatewayAttempt previousGatewayAttempts settledCapture"
     )
     .sort({ decidedAt: -1 })
     .lean();
+
+  const requests = [];
+  for (const request of stored) {
+    const retryEligible = await extraHoursGatewayRetryEligible(request);
+    requests.push({
+      _id: request._id,
+      items: request.items,
+      requestedHours: request.requestedHours,
+      totalCost: request.totalCost,
+      decisionNote: request.decisionNote,
+      decidedAt: request.decidedAt,
+      settlementOption: request.settlementOption,
+      settlementStatus: request.settlementStatus,
+      paidAt: request.paidAt,
+      paymentMethod: request.paymentMethod,
+      activation: request.activation,
+      deferredConfirmation: request.deferredConfirmation,
+      createdAt: request.createdAt,
+      retryEligible,
+    });
+  }
 
   return { requests };
 }
