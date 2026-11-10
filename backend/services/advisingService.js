@@ -1015,7 +1015,7 @@ REQUIREMENT 83
 Advisor requests extra credit hours for an advising student.
 ============================================================
 */
-const MAX_TOTAL_HOURS = 34;
+const MAX_TOTAL_HOURS = 40;
 const MAX_EXTRA_NOT_GRADUATING = 3;
 const REPEATED_PRICE_PER_HOUR = 1000;     // EGP
 const NEW_PRICE_PER_HOUR = 800;           // EGP
