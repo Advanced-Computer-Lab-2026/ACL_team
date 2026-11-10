@@ -2,7 +2,7 @@ import "dotenv/config";
 import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
-
+import "dotenv/config";
 // Course / scheduling routes
 import courseOfferingRoutes from "./routes/courseOfferingRoutes.js";
 import assignStandardGroupRoutes from "./routes/assignStandardGroupRoutes.js";
@@ -32,7 +32,7 @@ import currentTermRoutes from "./routes/currentTermRoutes.js";
 import graduationPlanRoutes from "./routes/graduationPlanRoutes.js";
 // Member 7 - Exit exams (Reqs 108, 109, 115)
 import exitExamRoutes from "./routes/exitExamRoutes.js";
-
+import calendarRoutes from "./routes/calendarRoutes.js";
 // Login
 import authRoutes from "./routes/authRoutes.js";
 import paymobCallbackRoutes from "./routes/paymobCallbackRoutes.js";
@@ -131,7 +131,7 @@ app.use("/api/courses", courseRoutes);
 // Wallet
 // =========================
 app.use("/api/me/wallet", walletRoutes);
-
+app.use("/api/calendar", calendarRoutes);
 // =========================
 // Extra-hours financial records (Req 98 list, Req 99 search)
 // =========================
