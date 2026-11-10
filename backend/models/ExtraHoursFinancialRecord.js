@@ -121,6 +121,23 @@ extraHoursFinancialRecordSchema.index(
   }
 );
 
+// One real deferred charge per request. Uniqueness is on requestReference.
+// The partial filter admits only payment rows that are still deferred, so
+// demo rows and paid payments stay outside this index. This is the existing
+// database index of the same name.
+extraHoursFinancialRecordSchema.index(
+  { requestReference: 1 },
+  {
+    unique: true,
+    name: "one_deferred_payment_per_request",
+    partialFilterExpression: {
+      origin: "payment",
+      settlementOption: "deferred",
+      status: "deferred",
+    },
+  }
+);
+
 const ExtraHoursFinancialRecord = mongoose.model(
   "ExtraHoursFinancialRecord",
   extraHoursFinancialRecordSchema

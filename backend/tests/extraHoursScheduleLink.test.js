@@ -285,7 +285,7 @@ describe("schedule link and payment preview", { concurrency: false }, () => {
     assert.equal(after.requests[0].schedule, undefined);
   });
 
-  test("pending, rejected, next-installment, paid, and gateway-started requests cannot be linked", async () => {
+  test("pending, rejected, paid, and gateway-started requests cannot be linked", async () => {
     const advisor = await createUser({ role: "advisor" });
     const student = await createUser({ role: "student" });
     const term = await createTerm("Winter");
@@ -300,13 +300,11 @@ describe("schedule link and payment preview", { concurrency: false }, () => {
       settlementOption: undefined,
       settlementStatus: "notAvailable",
     });
-    const installment = await createRequest(student, advisor, { settlementOption: "nextInstallment" });
     const paid = await createRequest(student, advisor, { settlementStatus: "paid" });
     const started = await createRequest(student, advisor, { settlementStatus: "gatewayPending" });
 
     const pendingResponse = await link(student, pending._id, { scheduleId: String(schedule._id) });
     const rejectedResponse = await link(student, rejected._id, { scheduleId: String(schedule._id) });
-    const installmentResponse = await link(student, installment._id, { scheduleId: String(schedule._id) });
     const paidResponse = await link(student, paid._id, { scheduleId: String(schedule._id) });
     const startedResponse = await link(student, started._id, { scheduleId: String(schedule._id) });
 
@@ -314,8 +312,6 @@ describe("schedule link and payment preview", { concurrency: false }, () => {
     assert.equal(pendingResponse.body.error.code, "REQUEST_NOT_APPROVED");
     assert.equal(rejectedResponse.status, 409);
     assert.equal(rejectedResponse.body.error.code, "REQUEST_NOT_APPROVED");
-    assert.equal(installmentResponse.status, 409);
-    assert.equal(installmentResponse.body.error.code, "PAY_NOW_REQUIRED");
     assert.equal(paidResponse.status, 409);
     assert.equal(paidResponse.body.error.code, "LINK_NOT_AVAILABLE");
     assert.equal(startedResponse.status, 409);

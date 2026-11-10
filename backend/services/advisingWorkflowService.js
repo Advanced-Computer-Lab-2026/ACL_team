@@ -115,9 +115,10 @@ async function blockers(schedule, term) {
   else if (!PROCESSABLE.includes(status)) process = `A schedule that is ${status} cannot be processed.`;
   else if (issues.length) process = `${issues.length} thing${issues.length === 1 ? "" : "s"} must be fixed first.`;
 
-  // Requirement 91: an advising schedule cannot be processed above the
-  // standard allowance unless the extra hours were paid and activated.
-  // This does not change courses, slots, wallets, or financial records.
+  // An advising schedule cannot be processed above the standard allowance
+  // unless the extra hours were paid and activated, or confirmed onto the
+  // next installment and activated. This does not change courses, slots,
+  // wallets, or financial records.
   let creditHours = null;
   if (process === null && schedule.studentType === "advising") {
     const account = await User.findById(schedule.student)
@@ -128,7 +129,7 @@ async function blockers(schedule, term) {
       schedule: schedule._id,
       term: term._id,
     })
-      .select("decision settlementStatus schedule term activation")
+      .select("decision settlementOption settlementStatus schedule term activation")
       .lean();
     const gate = evaluateProcessingAllowance({ student: account, schedule, term, requests });
     if (gate.blocked) {

@@ -18,9 +18,11 @@ import {
   chooseExtraHoursSettlement,
 } from "../services/advisingService.js";
 import {
+  getExtraHoursInstallmentPreview,
   getExtraHoursPaymentPreview,
   linkExtraHoursSchedule,
 } from "../services/extraHoursScheduleLinkService.js";
+import { confirmExtraHoursInstallment } from "../services/extraHoursInstallmentConfirmationService.js";
 import { payExtraHoursWithWallet } from "../services/extraHoursWalletPaymentService.js";
 import {
   getExtraHoursGatewayStatus,
@@ -322,7 +324,8 @@ export async function chooseMyExtraHoursSettlement(req, res) {
 
 /*
  * Requirement 91: link a pay-now request to a draft the student selects.
- * Does not charge a wallet or change the schedule.
+ * Requirement 92: a confirmed next-installment request uses the same link.
+ * Does not charge a wallet, create a deferred charge, or change the schedule.
  */
 export async function linkMyExtraHoursSchedule(req, res) {
   try {
@@ -358,6 +361,48 @@ export async function getMyExtraHoursPaymentPreview(req, res) {
       requestId: req.params.requestId,
     });
     return res.status(200).json(preview);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 92, checkpoint 1.
+ * Read the approved amount, wallet balance, installment label, linked draft,
+ * and academic eligibility. This does not create a charge or activate courses.
+ */
+export async function getMyExtraHoursInstallmentPreview(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const preview = await getExtraHoursInstallmentPreview({
+      userId,
+      requestId: req.params.requestId,
+    });
+    return res.status(200).json(preview);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 92, checkpoint 2.
+ * Confirm the next installment, store one deferred charge, and apply the
+ * approved hours and courses. The approved amount is never taken from the body.
+ */
+export async function confirmMyExtraHoursInstallment(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    const result = await confirmExtraHoursInstallment({
+      userId,
+      requestId: req.params.requestId,
+      body,
+    });
+
+    return res.status(200).json({
+      message: "The approved amount was added to your next installment. The hours and courses are now applied.",
+      ...result,
+    });
   } catch (error) {
     return handleError(res, error);
   }

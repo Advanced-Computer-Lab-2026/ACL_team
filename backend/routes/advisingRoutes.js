@@ -21,6 +21,8 @@ import {
   chooseMyExtraHoursSettlement,
   linkMyExtraHoursSchedule,
   getMyExtraHoursPaymentPreview,
+  getMyExtraHoursInstallmentPreview,
+  confirmMyExtraHoursInstallment,
   payMyExtraHoursRequest,
   getMyExtraHoursGatewayStatus,
 } from "../controllers/advisingController.js";
@@ -271,6 +273,16 @@ router.get(
   "/my/extra-hours-requests/:requestId/payment-preview",
   requireAdvisingStudent,
   getMyExtraHoursPaymentPreview
+);
+router.get(
+  "/my/extra-hours-requests/:requestId/installment-preview",
+  requireAdvisingStudent,
+  getMyExtraHoursInstallmentPreview
+);
+router.post(
+  "/my/extra-hours-requests/:requestId/installment-confirmation",
+  requireAdvisingStudent,
+  confirmMyExtraHoursInstallment
 );
 router.get(
   "/my/extra-hours-requests/:requestId/payment-status",

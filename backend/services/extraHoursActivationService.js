@@ -62,7 +62,25 @@ function hoursOf(value) {
   return Number.isFinite(hours) ? hours : null;
 }
 
-// Paid requests for this schedule, excluding this request and any repeated id.
+// A confirmed next-installment request counts only after its activation is
+// stored on this schedule and term. A saved choice does not.
+function isConfirmedDeferred(other, schedule, term) {
+  const scheduleId = idOf(schedule);
+  const termId = idOf(term);
+  if (!scheduleId || !termId) return false;
+  if (other?.decision !== "approved") return false;
+  if (other?.settlementOption !== "nextInstallment") return false;
+  if (other?.settlementStatus !== "deferredToNextInstallment") return false;
+  if (idOf(other.schedule) !== scheduleId || idOf(other.term) !== termId) return false;
+
+  const activation = other.activation;
+  return Boolean(activation?.appliedAt) && idOf(activation.schedule) === scheduleId;
+}
+
+// Paid requests for this schedule, plus confirmed deferred activations.
+// This request and any repeated id count once. A choice that is only saved
+// does not count. Deferred hours come from the activation, and the charge
+// stays deferred.
 export function paidExtraHours(request, schedule, otherRequests = []) {
   const scheduleId = idOf(schedule);
   const selfId = idOf(request);
@@ -72,10 +90,16 @@ export function paidExtraHours(request, schedule, otherRequests = []) {
   for (const other of otherRequests) {
     const otherId = idOf(other);
     if (!otherId || otherId === selfId || seen.has(otherId)) continue;
-    if (other?.settlementStatus !== "paid") continue;
-    if (idOf(other.schedule) !== scheduleId) continue;
 
-    const hours = hoursOf(other.requestedHours);
+    let hours = null;
+    if (other?.settlementStatus === "paid" && idOf(other.schedule) === scheduleId) {
+      hours = hoursOf(other.requestedHours);
+    } else if (isConfirmedDeferred(other, schedule, schedule?.term)) {
+      hours = hoursOf(other.activation?.extraHoursApplied);
+    } else {
+      continue;
+    }
+
     if (hours == null || hours < 0) continue;
     seen.add(otherId);
     total += hours;
@@ -380,9 +404,9 @@ export async function loadActivation({ request, session }) {
   const otherRequests = await ExtraHoursRequest.find({
     _id: { $ne: request._id },
     schedule: schedule._id,
-    settlementStatus: "paid",
+    settlementStatus: { $in: ["paid", "deferredToNextInstallment"] },
   })
-    .select("schedule settlementStatus requestedHours")
+    .select("decision settlementOption settlementStatus schedule term requestedHours activation")
     .session(session)
     .lean();
 
@@ -406,8 +430,15 @@ function rejectEvaluation(evaluation) {
  * Apply an eligible request to its linked draft. The caller must already be
  * inside a transaction. This adds missing courses, records the activation,
  * and does not assign slots, change credit hours, or mark the request paid.
+ * expectedOption stays payNow for wallet and card payment. Installment
+ * confirmation passes nextInstallment.
  */
-export async function applyActivation({ request, session, expectedStatus = "choiceConfirmed" }) {
+export async function applyActivation({
+  request,
+  session,
+  expectedStatus = "choiceConfirmed",
+  expectedOption = "payNow",
+}) {
   const state = await loadActivation({ request, session });
   if (!state.evaluation.eligible) rejectEvaluation(state.evaluation);
 
@@ -479,7 +510,7 @@ export async function applyActivation({ request, session, expectedStatus = "choi
       _id: request._id,
       student: request.student,
       decision: "approved",
-      settlementOption: "payNow",
+      settlementOption: expectedOption,
       settlementStatus: expectedStatus,
       schedule: state.schedule._id,
       term: state.schedule.term,
@@ -489,7 +520,10 @@ export async function applyActivation({ request, session, expectedStatus = "choi
   );
 
   if (!recorded) {
-    throw new AdvisingError(409, "PAYMENT_NOT_AVAILABLE", "This request can no longer be paid.");
+    if (expectedOption === "payNow") {
+      throw new AdvisingError(409, "PAYMENT_NOT_AVAILABLE", "This request can no longer be paid.");
+    }
+    throw new AdvisingError(409, "CONFIRMATION_NOT_AVAILABLE", "This request can no longer be confirmed.");
   }
 
   return { evaluation: state.evaluation, schedule: updatedSchedule, activation, request: recorded };
@@ -520,7 +554,8 @@ function selectedCreditHours(schedule) {
   return total;
 }
 
-// Paid, activated requests for this schedule and term. Each request counts once.
+// Paid activations and confirmed next-installment activations for this
+// schedule and term. Each request counts once. The deferred charge stays unpaid.
 function paidActivatedHours(requests, schedule, term) {
   const scheduleId = idOf(schedule);
   const termId = idOf(term);
@@ -530,8 +565,12 @@ function paidActivatedHours(requests, schedule, term) {
   for (const request of requests ?? []) {
     const requestId = idOf(request);
     if (!requestId || seen.has(requestId)) continue;
-    if (request.decision !== "approved" || request.settlementStatus !== "paid") continue;
+    if (request.decision !== "approved") continue;
     if (idOf(request.schedule) !== scheduleId || idOf(request.term) !== termId) continue;
+
+    const paid = request.settlementStatus === "paid";
+    const deferred = isConfirmedDeferred(request, schedule, term);
+    if (!paid && !deferred) continue;
 
     const activation = request.activation;
     if (!activation?.appliedAt || idOf(activation.schedule) !== scheduleId) continue;
@@ -554,16 +593,17 @@ function processingMessage({ selectedHours, allowedHours, standardAllowance, pai
   }
   if (paidExtraHours > 0) {
     const noun = paidExtraHours === 1 ? "hour" : "hours";
-    return `This schedule has ${selectedHours} credit hours. The allowed total is ${allowedHours}, including ${paidExtraHours} paid extra ${noun}.`;
+    return `This schedule has ${selectedHours} credit hours. The allowed total is ${allowedHours}, including ${paidExtraHours} authorized extra ${noun}.`;
   }
   return `This schedule has ${selectedHours} credit hours. The standard allowance is ${allowedHours}, and the extra hours have not been paid.`;
 }
 
 /**
- * Requirement 91 processing gate for an advising schedule.
- * Standard hours come from Requirement 59. Paid extra hours count only when
- * the request was approved, paid, and activated on this schedule and term.
- * This does not write.
+ * Processing gate for an advising schedule.
+ * Standard hours come from Requirement 59. Authorized extra hours are paid
+ * activations from Requirement 91 and confirmed next-installment activations
+ * from Requirement 92. A saved payment choice does not count. This does not
+ * write, and it does not mark a deferred charge paid.
  */
 export function evaluateProcessingAllowance({ student, schedule, term, requests = [] } = {}) {
   if (schedule?.studentType !== "advising") {

@@ -183,6 +183,16 @@ function paidRequest(student, schedule, extra = {}) {
   });
 }
 
+function deferredRequest(student, schedule, extra = {}) {
+  return paidRequest(student, schedule, {
+    settlementOption: "nextInstallment",
+    settlementStatus: "deferredToNextInstallment",
+    paymentMethod: undefined,
+    paidAt: undefined,
+    ...extra,
+  });
+}
+
 async function unchangedMoney(beforeUsers, beforeRecords, beforeTransactions) {
   assert.deepEqual(await User.find().select("walletBalance").lean(), beforeUsers);
   assert.deepEqual(await ExtraHoursFinancialRecord.find().lean(), beforeRecords);
@@ -511,5 +521,112 @@ describe("paid extra hours gate schedule processing", { concurrency: false }, ()
     );
     assert.equal((await StudentSchedule.findById(normalSchedule._id).lean()).status, "Schedule Assigned");
     await unchangedMoney(beforeUsers, beforeRecords, beforeTransactions);
+  });
+
+  test("confirmed deferred hours authorize processing and the charge stays deferred", async () => {
+    const covered = await createStudent();
+    const savedOnly = await createStudent();
+    const short = await createStudent();
+    const coveredSchedule = await createReadySchedule(covered, { creditHours: 32 });
+    const savedSchedule = await createReadySchedule(savedOnly, { creditHours: 32 });
+    const shortSchedule = await createReadySchedule(short, { creditHours: 33 });
+
+    await deferredRequest(covered, coveredSchedule.schedule);
+    await deferredRequest(savedOnly, savedSchedule.schedule, {
+      settlementStatus: "choiceConfirmed",
+    });
+    await deferredRequest(short, shortSchedule.schedule);
+
+    const demo = await ExtraHoursFinancialRecord.create({
+      student: covered._id,
+      requestReference: "DEMO-REQ-DEFERRED",
+      amount: 1600,
+      settlementOption: "deferred",
+      deferredChargeReference: "DEMO-CHG-DEFERRED-001",
+      installmentLabel: "Next university installment",
+      occurredAt: NOW,
+      status: "deferred",
+      origin: "demo",
+      demoKey: "demo-req98-deferred",
+    });
+    const charge = await ExtraHoursFinancialRecord.create({
+      student: covered._id,
+      requestReference: "CHG-GATE-REQUEST",
+      amount: 1600,
+      settlementOption: "deferred",
+      deferredChargeReference: "CHG-GATE-1",
+      installmentLabel: "Next university installment",
+      occurredAt: NOW,
+      status: "deferred",
+      origin: "payment",
+    });
+
+    const processed = await processSchedule(coordinator, covered.studentId, NOW);
+    assert.equal(processed.status, "Processed");
+    await assert.rejects(
+      () => processSchedule(coordinator, savedOnly.studentId, NOW),
+      (error) => error.code === "EXTRA_HOURS_UNPAID"
+    );
+    await assert.rejects(
+      () => processSchedule(coordinator, short.studentId, NOW),
+      (error) => error.code === "EXTRA_HOURS_UNPAID" && /authorized extra/.test(error.message)
+    );
+
+    assert.equal((await ExtraHoursRequest.findOne({ student: covered._id }).lean()).settlementStatus, "deferredToNextInstallment");
+    assert.equal((await ExtraHoursRequest.findOne({ student: covered._id }).lean()).paymentMethod ?? null, null);
+    assert.equal((await ExtraHoursRequest.findOne({ student: savedOnly._id }).lean()).settlementStatus, "choiceConfirmed");
+    assert.equal((await ExtraHoursFinancialRecord.findById(charge._id).lean()).status, "deferred");
+    assert.equal((await ExtraHoursFinancialRecord.findById(charge._id).lean()).deferredChargeReference, "CHG-GATE-1");
+    assert.equal((await ExtraHoursFinancialRecord.findById(demo._id).lean()).demoKey, "demo-req98-deferred");
+    assert.equal((await ExtraHoursFinancialRecord.findById(demo._id).lean()).requestReference, "DEMO-REQ-DEFERRED");
+    assert.equal((await ExtraHoursFinancialRecord.findById(demo._id).lean()).status, "deferred");
+    assert.equal((await User.findById(covered._id).lean()).walletBalance, 2500);
+    assert.equal(await WalletTransaction.countDocuments(), 0);
+    assert.equal((await StudentSchedule.findById(savedSchedule.schedule._id).lean()).status, "Ready for Student Review");
+    assert.equal((await StudentSchedule.findById(shortSchedule.schedule._id).lean()).status, "Ready for Student Review");
+  });
+
+  test("deferred hours stay inside the existing caps and count once", () => {
+    const deferred = {
+      _id: "deferred-1",
+      decision: "approved",
+      settlementOption: "nextInstallment",
+      settlementStatus: "deferredToNextInstallment",
+      schedule: "schedule-1",
+      term: "term-1",
+      activation: {
+        schedule: "schedule-1",
+        extraHoursApplied: 12,
+        appliedAt: NOW,
+      },
+    };
+    const capped = evaluateProcessingAllowance({
+      student: { currentSemester: 8, gpa: 1 },
+      schedule: {
+        _id: "schedule-1",
+        studentType: "advising",
+        courses: [{ _id: "course-1", creditHours: 36 }],
+      },
+      term: { _id: "term-1" },
+      requests: [deferred, { ...deferred }],
+    });
+    const probation = evaluateProcessingAllowance({
+      student: { currentSemester: 5, gpa: 3.7 },
+      schedule: {
+        _id: "schedule-1",
+        studentType: "advising",
+        courses: [{ _id: "course-1", creditHours: 24 }],
+      },
+      term: { _id: "term-1" },
+      requests: [deferred],
+    });
+
+    assert.equal(capped.paidExtraHours, 12);
+    assert.equal(capped.blocked, true);
+    assert.match(capped.message, /34-hour maximum/);
+    assert.equal(probation.paidExtraHours, 0);
+    assert.equal(probation.probation, true);
+    assert.equal(probation.blocked, true);
+    assert.match(probation.message, /cannot increase/);
   });
 });
