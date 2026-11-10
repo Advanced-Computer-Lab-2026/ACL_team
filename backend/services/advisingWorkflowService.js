@@ -1,6 +1,8 @@
+import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import ScheduleActivity from "../models/ScheduleActivity.js";
 import SlotChangeRequest from "../models/SlotChangeRequest.js";
 import StudentSchedule from "../models/StudentSchedule.js";
+import User from "../models/User.js";
 import {
   AdvisingSlotError,
   EDITABLE_STATUSES,
@@ -11,6 +13,7 @@ import {
   overlaps,
   requiredTypes,
 } from "./advisingSlotService.js";
+import { evaluateProcessingAllowance } from "./extraHoursActivationService.js";
 
 /*
 | Requirements 80-82 - the steps of an advising schedule after the slots are chosen.
@@ -112,9 +115,31 @@ async function blockers(schedule, term) {
   else if (!PROCESSABLE.includes(status)) process = `A schedule that is ${status} cannot be processed.`;
   else if (issues.length) process = `${issues.length} thing${issues.length === 1 ? "" : "s"} must be fixed first.`;
 
+  // Requirement 91: an advising schedule cannot be processed above the
+  // standard allowance unless the extra hours were paid and activated.
+  // This does not change courses, slots, wallets, or financial records.
+  let creditHours = null;
+  if (process === null && schedule.studentType === "advising") {
+    const account = await User.findById(schedule.student)
+      .select("currentSemester gpa advisingReason academicStanding")
+      .lean();
+    const requests = await ExtraHoursRequest.find({
+      student: schedule.student,
+      schedule: schedule._id,
+      term: term._id,
+    })
+      .select("decision settlementStatus schedule term activation")
+      .lean();
+    const gate = evaluateProcessingAllowance({ student: account, schedule, term, requests });
+    if (gate.blocked) {
+      process = gate.message;
+      creditHours = { code: gate.code, message: gate.message };
+    }
+  }
+
   const reopen = status === "Processed" ? null : "Only a processed schedule can be reopened.";
 
-  return { issues, markReady, process, reopen, pending };
+  return { issues, markReady, process, reopen, pending, creditHours };
 }
 
 const activityView = (a) => ({
@@ -194,9 +219,11 @@ export async function processSchedule(user, studentId, now = new Date()) {
             ? "APPROVAL_PENDING"
             : schedule.status === "Awaiting Payment Choice"
               ? "PAYMENT_CHOICE_PENDING"
-              : b.issues.length && PROCESSABLE.includes(schedule.status)
-                ? "SCHEDULE_NOT_READY"
-                : "NOT_READY";
+          : b.issues.length && PROCESSABLE.includes(schedule.status)
+            ? "SCHEDULE_NOT_READY"
+            : b.creditHours
+              ? b.creditHours.code
+              : "NOT_READY";
 
     throw new AdvisingSlotError(409, code, b.process, { issues: b.issues });
   }

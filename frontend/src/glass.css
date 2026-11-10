@@ -3092,3 +3092,48 @@ p.acad-card {
     width: 100%;
   }
 }
+
+.schedule-link-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.schedule-link-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: var(--glass-bg);
+}
+
+.schedule-link-option small {
+  display: block;
+  margin-top: 2px;
+}
+
+.activation-preview {
+  margin-top: 12px;
+}
+
+.activation-preview ul,
+.settlement-choice ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.payment-note {
+  margin-top: 12px;
+}
+
+@media (max-width: 700px) {
+  .schedule-link-option,
+  .activation-preview {
+    width: 100%;
+  }
+}

@@ -1023,7 +1023,7 @@ const PROBATION_GPA = 3.7;                // GUC scale: 3.70 or above is probati
 
 // Requirement 59: standard credit-hour allowance by semester.
 // TODO: if your teammate builds this for req 59, import theirs instead.
-function standardAllowanceForSemester(semester) {
+export function standardAllowanceForSemester(semester) {
   const s = Number(semester);
   if (s >= 8) return 24;
   if (s === 7) return 28;
@@ -1386,7 +1386,9 @@ export async function getMyApprovedExtraHours(userId) {
   }
 
   const requests = await ExtraHoursRequest.find({ student: student._id, decision: "approved" })
-    .select("items requestedHours totalCost decisionNote decidedAt settlementOption settlementStatus createdAt")
+    .select(
+      "items requestedHours totalCost decisionNote decidedAt settlementOption settlementStatus paidAt paymentMethod activation createdAt"
+    )
     .sort({ decidedAt: -1 })
     .lean();
 
