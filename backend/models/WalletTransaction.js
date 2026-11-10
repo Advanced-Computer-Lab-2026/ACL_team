@@ -39,6 +39,20 @@ walletTransactionSchema.index(
   }
 );
 
+// One reversal credit per extra-hours request. Debits and unrelated credits,
+// including seeded wallet history, stay outside this index.
+walletTransactionSchema.index(
+  { relatedId: 1 },
+  {
+    unique: true,
+    name: "one_extra_hours_reversal_credit",
+    partialFilterExpression: {
+      relatedType: "extraHoursRequest",
+      type: "credit",
+    },
+  }
+);
+
 const WalletTransaction = mongoose.model(
   "WalletTransaction",
   walletTransactionSchema

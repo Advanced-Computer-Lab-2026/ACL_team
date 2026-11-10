@@ -2095,6 +2095,25 @@ body::after {
   }
 }
 
+.fin-reversal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.fin-reversal-note {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.fin-reversal .button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* ------------------------------------------------------------ login: week card replaces the wave */
 
 .login-week {

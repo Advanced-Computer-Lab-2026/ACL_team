@@ -54,14 +54,37 @@ function serializeRecord(record) {
   };
 }
 
-// Req 101 adds the installment name when the record has one. demoKey stays
-// in the database and is never copied into either response.
+function reversalActor(user) {
+  if (!user) return null;
+
+  if (typeof user === "string" || typeof user.toHexString === "function") {
+    return { id: String(user), fullName: null, role: null };
+  }
+
+  if (user._id == null) return null;
+
+  return {
+    id: String(user._id),
+    fullName: user.fullName ?? null,
+    role: user.role ?? null,
+  };
+}
+
+// Req 101 adds the installment name when the record has one. Req 102 adds
+// the reversal audit to this details response only. demoKey stays in the
+// database and is never copied into either response.
 function serializeRecordDetails(record) {
   const details = serializeRecord(record);
 
   if (record.installmentLabel) {
     details.installmentLabel = record.installmentLabel;
   }
+
+  details.reversedAt = record.reversedAt
+    ? new Date(record.reversedAt).toISOString()
+    : null;
+  details.reversalNote = record.reversalNote ?? null;
+  details.reversedBy = reversalActor(record.reversedBy);
 
   return details;
 }
@@ -239,6 +262,7 @@ export async function getExtraHoursFinancialRecord(id) {
 
   const record = await ExtraHoursFinancialRecord.findById(recordId)
     .populate("student", "fullName studentId")
+    .populate("reversedBy", "fullName role")
     .lean();
 
   if (!record) {
