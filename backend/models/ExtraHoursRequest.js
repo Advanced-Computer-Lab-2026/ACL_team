@@ -67,6 +67,15 @@ const schema = new mongoose.Schema(
       verifiedAt: { type: Date },
       failedAt: { type: Date },
     },
+    // Filled when a next-installment confirmation is stored. Absent until then.
+    // This is an outstanding charge, not a payment.
+    deferredConfirmation: {
+      financialRecord: { type: mongoose.Schema.Types.ObjectId, ref: "ExtraHoursFinancialRecord" },
+      deferredChargeReference: { type: String, trim: true },
+      installmentLabel: { type: String, trim: true },
+      amount: { type: Number, min: 0.01 },
+      confirmedAt: { type: Date },
+    },
     // Filled only after the approved hours are applied to the linked schedule.
     activation: {
       schedule: { type: mongoose.Schema.Types.ObjectId, ref: "StudentSchedule" },

@@ -1387,7 +1387,7 @@ export async function getMyApprovedExtraHours(userId) {
 
   const requests = await ExtraHoursRequest.find({ student: student._id, decision: "approved" })
     .select(
-      "items requestedHours totalCost decisionNote decidedAt settlementOption settlementStatus paidAt paymentMethod activation createdAt"
+      "items requestedHours totalCost decisionNote decidedAt settlementOption settlementStatus paidAt paymentMethod activation deferredConfirmation createdAt"
     )
     .sort({ decidedAt: -1 })
     .lean();

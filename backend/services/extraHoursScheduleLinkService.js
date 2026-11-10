@@ -13,10 +13,19 @@ import { EDITABLE_STATUSES } from "./advisingSlotService.js";
 /*
 | Requirement 91, checkpoint 2.
 | The student explicitly links an approved pay-now request to one of their
-| draft schedules. The preview reads that link and does not write anything.
+| draft schedules. The payment preview reads that link and does not write.
+|
+| Requirement 92, checkpoint 1.
+| A confirmed next-installment request can be linked to a draft and previewed.
+| The installment preview does not create a charge, activate courses, or
+| change the wallet.
 */
 
 const LINKABLE_STATUSES = EDITABLE_STATUSES;
+const LINKABLE_SETTLEMENT_OPTIONS = ["payNow", "nextInstallment"];
+
+// A label for the next university installment. This is not a billing account.
+export const NEXT_INSTALLMENT_LABEL = "Next university installment";
 
 function idOf(value) {
   if (value == null || value === "") return "";
@@ -114,11 +123,11 @@ async function ownPayableRequest(studentId, requestId) {
     throw new AdvisingError(409, "REQUEST_NOT_APPROVED", "Only an approved request can be linked.");
   }
 
-  if (request.settlementOption !== "payNow") {
+  if (!LINKABLE_SETTLEMENT_OPTIONS.includes(request.settlementOption)) {
     throw new AdvisingError(
       409,
-      "PAY_NOW_REQUIRED",
-      "Only a pay-now request can be linked to a schedule."
+      "LINK_NOT_AVAILABLE",
+      "A schedule can be linked only after you choose pay now or the next installment."
     );
   }
 
@@ -232,7 +241,7 @@ async function loadOwnedSchedule(studentId, scheduleId) {
 
 export async function linkExtraHoursSchedule({ userId, requestId, scheduleId }) {
   const student = await requireActiveAdvisingStudent(userId);
-  await ownPayableRequest(student._id, requestId);
+  const request = await ownPayableRequest(student._id, requestId);
   const schedule = await loadOwnedSchedule(student._id, scheduleId);
 
   const updated = await ExtraHoursRequest.findOneAndUpdate(
@@ -240,7 +249,7 @@ export async function linkExtraHoursSchedule({ userId, requestId, scheduleId }) 
       _id: requestId,
       student: student._id,
       decision: "approved",
-      settlementOption: "payNow",
+      settlementOption: request.settlementOption,
       settlementStatus: "choiceConfirmed",
     },
     { $set: { schedule: schedule._id, term: schedule.term } },
@@ -279,51 +288,98 @@ function serializeItems(request) {
   }));
 }
 
+function approvedAmount(request) {
+  const hoursCost = (request.items ?? []).reduce(
+    (sum, item) => sum + Number(item.hours) * Number(item.pricePerHour),
+    0
+  );
+  const subtotal = (request.items ?? []).reduce((sum, item) => sum + Number(item.subtotal), 0);
+
+  if (hoursCost !== request.totalCost || subtotal !== request.totalCost || request.totalCost < 0.01) {
+    throw new AdvisingError(
+      409,
+      "COST_MISMATCH",
+      "The itemized cost does not match the approved total."
+    );
+  }
+
+  return request.totalCost;
+}
+
+async function ownInstallmentRequest(studentId, requestId) {
+  if (!mongoose.isValidObjectId(requestId)) {
+    throw new AdvisingError(400, "INVALID_REQUEST_ID", "Invalid request ID.");
+  }
+
+  const request = await ExtraHoursRequest.findById(requestId);
+  if (!request || String(request.student) !== String(studentId)) {
+    throw new AdvisingError(404, "REQUEST_NOT_FOUND", "Extra-hours request was not found.");
+  }
+
+  if (request.decision !== "approved") {
+    throw new AdvisingError(409, "REQUEST_NOT_APPROVED", "Only an approved request can be previewed.");
+  }
+
+  if (request.settlementOption !== "nextInstallment" || request.settlementStatus !== "choiceConfirmed") {
+    throw new AdvisingError(
+      409,
+      "INSTALLMENT_CHOICE_REQUIRED",
+      "Only a confirmed next-installment request can be previewed."
+    );
+  }
+
+  return request;
+}
+
+// Read the linked draft and the same academic check used before payment.
+// This does not write a schedule, a charge, or a wallet transaction.
+async function readLinkedEligibility(studentId, request) {
+  if (!request.schedule || !request.term) {
+    return { linkedSchedule: null, eligibility: unlinkedActivation(request) };
+  }
+
+  const schedule = await StudentSchedule.findOne({
+    _id: request.schedule,
+    student: studentId,
+  })
+    .populate("courses", "code creditHours")
+    .populate("term", "season academicYear")
+    .lean();
+
+  if (!schedule) {
+    return { linkedSchedule: null, eligibility: missingScheduleActivation() };
+  }
+
+  const codes = (request.items ?? []).map((item) => item.courseCode).filter(Boolean);
+  const courseIds = (schedule.courses ?? []).map((course) => course._id ?? course);
+  const courses = await Course.find({
+    $or: [{ code: { $in: codes } }, { _id: { $in: courseIds } }],
+  })
+    .select("code creditHours")
+    .lean();
+  const otherRequests = await ExtraHoursRequest.find({
+    schedule: schedule._id,
+    settlementStatus: { $in: ["paid", "deferredToNextInstallment"] },
+  })
+    .select("decision settlementOption settlementStatus schedule term requestedHours activation")
+    .lean();
+
+  return {
+    linkedSchedule: scheduleChoice(schedule),
+    eligibility: evaluateActivation({
+      request,
+      schedule: { ...schedule, term: schedule.term?._id ?? schedule.term },
+      courses,
+      otherRequests,
+    }),
+  };
+}
+
 export async function getExtraHoursPaymentPreview({ userId, requestId }) {
   const student = await requireActiveAdvisingStudent(userId);
   const request = await ownPaymentRequest(student._id, requestId);
   const linkableSchedules = await listLinkableSchedules(student._id);
-
-  let linkedSchedule = null;
-  let activation;
-
-  if (!request.schedule || !request.term) {
-    activation = unlinkedActivation(request);
-  } else {
-    const schedule = await StudentSchedule.findOne({
-      _id: request.schedule,
-      student: student._id,
-    })
-      .populate("courses", "code creditHours")
-      .populate("term", "season academicYear")
-      .lean();
-
-    if (!schedule) {
-      activation = missingScheduleActivation();
-    } else {
-      linkedSchedule = scheduleChoice(schedule);
-      const codes = (request.items ?? []).map((item) => item.courseCode).filter(Boolean);
-      const courseIds = (schedule.courses ?? []).map((course) => course._id ?? course);
-      const courses = await Course.find({
-        $or: [{ code: { $in: codes } }, { _id: { $in: courseIds } }],
-      })
-        .select("code creditHours")
-        .lean();
-      const otherRequests = await ExtraHoursRequest.find({
-        schedule: schedule._id,
-        settlementStatus: "paid",
-      })
-        .select("schedule settlementStatus requestedHours")
-        .lean();
-
-      activation = evaluateActivation({
-        request,
-        schedule: { ...schedule, term: schedule.term?._id ?? schedule.term },
-        courses,
-        otherRequests,
-      });
-    }
-  }
+  const { linkedSchedule, eligibility } = await readLinkedEligibility(student._id, request);
 
   return {
     requestId: String(request._id),
@@ -333,8 +389,26 @@ export async function getExtraHoursPaymentPreview({ userId, requestId }) {
     walletBalance: student.walletBalance ?? 0,
     linkableSchedules,
     linkedSchedule,
-    activation,
+    activation: eligibility,
     applied: serializeActivation(request.activation),
     gatewayAvailable: isPaymobConfigured(),
+  };
+}
+
+export async function getExtraHoursInstallmentPreview({ userId, requestId }) {
+  const student = await requireActiveAdvisingStudent(userId);
+  const request = await ownInstallmentRequest(student._id, requestId);
+  const amount = approvedAmount(request);
+  const linkableSchedules = await listLinkableSchedules(student._id);
+  const { linkedSchedule, eligibility } = await readLinkedEligibility(student._id, request);
+
+  return {
+    requestId: String(request._id),
+    amount,
+    walletBalance: student.walletBalance ?? 0,
+    installmentLabel: NEXT_INSTALLMENT_LABEL,
+    linkableSchedules,
+    linkedSchedule,
+    eligibility,
   };
 }

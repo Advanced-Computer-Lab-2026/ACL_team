@@ -146,9 +146,9 @@ async function evaluateOwned(request) {
   const otherRequests = await ExtraHoursRequest.find({
     _id: { $ne: request._id },
     schedule: schedule._id,
-    settlementStatus: "paid",
+    settlementStatus: { $in: ["paid", "deferredToNextInstallment"] },
   })
-    .select("schedule settlementStatus requestedHours")
+    .select("decision settlementOption settlementStatus schedule term requestedHours activation")
     .lean();
 
   return evaluateActivation({

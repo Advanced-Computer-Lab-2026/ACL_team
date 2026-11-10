@@ -305,6 +305,62 @@ test("a second paid request cannot push a non-graduating student past 3 extra ho
   assert.equal(result.extraCap, 3);
 });
 
+test("a confirmed deferred activation counts once, and a saved choice does not", () => {
+  const deferred = {
+    _id: "request-deferred",
+    decision: "approved",
+    settlementOption: "nextInstallment",
+    settlementStatus: "deferredToNextInstallment",
+    schedule: scheduleId,
+    term: termId,
+    requestedHours: 5,
+    activation: {
+      schedule: scheduleId,
+      extraHoursApplied: 1,
+      appliedAt: new Date("2026-11-01T00:00:00.000Z"),
+    },
+  };
+  const savedChoice = {
+    _id: "request-choice",
+    decision: "approved",
+    settlementOption: "nextInstallment",
+    settlementStatus: "choiceConfirmed",
+    schedule: scheduleId,
+    term: termId,
+    requestedHours: 2,
+    activation: {
+      schedule: scheduleId,
+      extraHoursApplied: 2,
+      appliedAt: new Date("2026-11-01T00:00:00.000Z"),
+    },
+  };
+  const otherTerm = {
+    ...deferred,
+    _id: "request-other-term",
+    term: otherTermId,
+  };
+  const notActivated = {
+    ...deferred,
+    _id: "request-not-activated",
+    activation: undefined,
+  };
+  const paid = {
+    _id: paidRequestId,
+    schedule: scheduleId,
+    settlementStatus: "paid",
+    requestedHours: 1,
+  };
+
+  const result = evaluate({
+    requestedHours: 1,
+    otherRequests: [deferred, deferred, savedChoice, otherTerm, notActivated, paid, paid],
+  });
+
+  assert.equal(result.priorExtraHours, 2);
+  assert.equal(result.extraHours, 1);
+  assert.equal(result.allowedHours, 33);
+});
+
 test("a probation request and a request with no allowance snapshot are rejected", () => {
   const probation = evaluate({
     eligibility: {

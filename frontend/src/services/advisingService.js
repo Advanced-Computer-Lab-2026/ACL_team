@@ -214,3 +214,25 @@ export async function getExtraHoursPaymentStatus(requestId) {
   );
   return response.data;
 }
+
+/**
+ * Requirement 92: read-only installment preview. The approved amount comes from the server.
+ */
+export async function getExtraHoursInstallmentPreview(requestId) {
+  const response = await api.get(
+    `/advising/my/extra-hours-requests/${requestId}/installment-preview`
+  );
+  return response.data;
+}
+
+/**
+ * Requirement 92: confirm the next installment. The body has no amount.
+ * The charge stays outstanding, and the approved hours are applied.
+ */
+export async function confirmExtraHoursInstallment(requestId) {
+  const response = await api.post(
+    `/advising/my/extra-hours-requests/${requestId}/installment-confirmation`,
+    {}
+  );
+  return response.data;
+}
