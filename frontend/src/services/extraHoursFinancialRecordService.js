@@ -30,3 +30,9 @@ export function listMyFinancialRecords() {
     .get("/me/extra-hours/financial-records")
     .then((response) => response.data);
 }
+
+export function getMyPaymentDocument(id) {
+  return api
+    .get(`/me/extra-hours/financial-records/${encodeURIComponent(id)}`)
+    .then((response) => response.data);
+}

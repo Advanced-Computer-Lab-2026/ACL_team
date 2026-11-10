@@ -1,5 +1,6 @@
 import ExtraHoursFinancialRecord from "../models/ExtraHoursFinancialRecord.js";
 import User from "../models/User.js";
+import { buildExtraHoursPaymentDocument } from "./extraHoursPaymentDocument.js";
 
 function searchText(value) {
   if (Array.isArray(value)) {
@@ -384,4 +385,27 @@ export async function listMyExtraHoursFinancialRecords(studentId) {
     .lean();
 
   return records.map(serializeRecord);
+}
+
+// Req 94. The owner id is the signed-in user. A missing id, an invalid id,
+// and another student's record all look the same. The result is the payment
+// document built from the stored row, and this read does not save anything.
+export async function getMyExtraHoursPaymentDocument(studentId, id) {
+  const recordId = typeof id === "string" ? id.trim() : "";
+  const ownerId = studentId == null ? "" : String(studentId).trim();
+
+  if (!OBJECT_ID.test(recordId) || !OBJECT_ID.test(ownerId)) {
+    throw new FinancialRecordNotFoundError();
+  }
+
+  const record = await ExtraHoursFinancialRecord.findOne({
+    _id: recordId,
+    student: ownerId,
+  }).lean();
+
+  if (!record) {
+    throw new FinancialRecordNotFoundError();
+  }
+
+  return buildExtraHoursPaymentDocument(record);
 }

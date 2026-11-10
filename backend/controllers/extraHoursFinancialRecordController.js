@@ -1,8 +1,10 @@
+import { PaymentDocumentError } from "../services/extraHoursPaymentDocument.js";
 import {
   exportExtraHoursFinancialRecordsCsv,
   FinancialRecordNotFoundError,
   FinancialRecordQueryError,
   getExtraHoursFinancialRecord,
+  getMyExtraHoursPaymentDocument,
   listExtraHoursFinancialRecords,
   listMyExtraHoursFinancialRecords,
 } from "../services/extraHoursFinancialRecordService.js";
@@ -94,6 +96,42 @@ export async function getFinancialRecord(req, res) {
       error: {
         code: "FINANCIAL_RECORD_FAILED",
         message: "That extra-hours financial record could not be loaded.",
+      },
+    });
+  }
+}
+
+export async function getMyPaymentDocument(req, res) {
+  try {
+    const document = await getMyExtraHoursPaymentDocument(
+      req.user._id,
+      req.params.id
+    );
+    return res.status(200).json({ document });
+  } catch (error) {
+    if (error instanceof FinancialRecordNotFoundError) {
+      return res.status(404).json({
+        error: {
+          code: error.code,
+          message: error.message,
+        },
+      });
+    }
+
+    if (error instanceof PaymentDocumentError) {
+      return res.status(409).json({
+        error: {
+          code: error.code,
+          message: error.message,
+        },
+      });
+    }
+
+    console.error(error);
+    return res.status(500).json({
+      error: {
+        code: "PAYMENT_DOCUMENT_FAILED",
+        message: "That payment document could not be loaded.",
       },
     });
   }
