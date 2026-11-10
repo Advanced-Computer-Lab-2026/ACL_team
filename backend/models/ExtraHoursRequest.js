@@ -12,6 +12,55 @@ const itemSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// One Paymob checkout. The client secret is never stored.
+const gatewayAttemptSchema = new mongoose.Schema(
+  {
+    reference: { type: String },
+    intentionId: { type: String },
+    orderId: { type: String },
+    transactionId: { type: String },
+    amountPiastres: { type: Number },
+    currency: { type: String },
+    // pending, unknown, failed, or verified.
+    outcome: { type: String },
+    verifiedAt: { type: Date },
+    failedAt: { type: Date },
+    // Kept when a later capture replaces a verified decline on an archived attempt.
+    declinedTransactionId: { type: String },
+    declinedAt: { type: Date },
+  },
+  { _id: false }
+);
+
+// The one Paymob capture chosen as this request's payment.
+// Card data and the checkout secret are not stored.
+const settledCaptureSchema = new mongoose.Schema(
+  {
+    reference: { type: String },
+    intentionId: { type: String },
+    orderId: { type: String },
+    transactionId: { type: String },
+    amountPiastres: { type: Number },
+    currency: { type: String },
+    capturedAt: { type: Date },
+  },
+  { _id: false }
+);
+
+// A later verified capture for a different Paymob transaction.
+// This records the external charge for investigation. It is not a refund.
+const duplicateGatewayCaptureSchema = new mongoose.Schema(
+  {
+    reference: { type: String },
+    orderId: { type: String },
+    transactionId: { type: String },
+    amountPiastres: { type: Number },
+    currency: { type: String },
+    detectedAt: { type: Date },
+  },
+  { _id: false }
+);
+
 // Courses this activation added, or approved courses already on the schedule.
 // Optional. Existing requests leave it unset until a later checkpoint records it.
 const activationCourseSchema = new mongoose.Schema(
@@ -55,18 +104,18 @@ const schema = new mongoose.Schema(
     // Set when a verified payment applies this request.
     paidAt: { type: Date },
     paymentMethod: { type: String, enum: ["wallet", "gateway"] },
-    // One Paymob attempt. The client secret is not stored.
-    gatewayAttempt: {
-      reference: { type: String },
-      intentionId: { type: String },
-      orderId: { type: String },
-      transactionId: { type: String },
-      amountPiastres: { type: Number },
-      currency: { type: String },
-      outcome: { type: String },
-      verifiedAt: { type: Date },
-      failedAt: { type: Date },
-    },
+    // The live Paymob attempt. The client secret is not stored.
+    // A retry replaces this with the new attempt and keeps the old one in
+    // previousGatewayAttempts, including its order reference.
+    gatewayAttempt: { type: gatewayAttemptSchema },
+    // Archived Paymob attempts, oldest first. Req 93 keeps every order
+    // reference so a later capture can be matched. This is not deleted when
+    // a new checkout is reserved.
+    previousGatewayAttempts: { type: [gatewayAttemptSchema] },
+    // Set when the first verified capture is accepted. Later captures stay
+    // in duplicateGatewayCaptures.
+    settledCapture: { type: settledCaptureSchema },
+    duplicateGatewayCaptures: { type: [duplicateGatewayCaptureSchema] },
     // Filled when a next-installment confirmation is stored. Absent until then.
     // This is an outstanding charge, not a payment.
     deferredConfirmation: {
