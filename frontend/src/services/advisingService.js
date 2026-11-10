@@ -160,3 +160,57 @@ export async function chooseExtraHoursSettlement(requestId, option) {
   );
   return response.data;
 }
+
+/**
+ * Requirement 91: read-only payment preview. The approved amount comes from the server.
+ */
+export async function getExtraHoursPaymentPreview(requestId) {
+  const response = await api.get(
+    `/advising/my/extra-hours-requests/${requestId}/payment-preview`
+  );
+  return response.data;
+}
+
+/**
+ * Requirement 91: save the schedule the student explicitly selected.
+ */
+export async function linkExtraHoursSchedule(requestId, scheduleId) {
+  const response = await api.post(
+    `/advising/my/extra-hours-requests/${requestId}/schedule-link`,
+    { scheduleId }
+  );
+  return response.data;
+}
+
+/**
+ * Requirement 91: pay the approved amount from the wallet. The body has no amount.
+ */
+export async function payExtraHoursWithWallet(requestId) {
+  const response = await api.post(
+    `/advising/my/extra-hours-requests/${requestId}/payments`,
+    { method: "wallet" }
+  );
+  return response.data;
+}
+
+/**
+ * Requirement 91: start a Paymob checkout. The body has no amount.
+ * The returned URL is Paymob's hosted page. The browser return does not mean paid.
+ */
+export async function payExtraHoursWithGateway(requestId) {
+  const response = await api.post(
+    `/advising/my/extra-hours-requests/${requestId}/payments`,
+    { method: "gateway" }
+  );
+  return response.data;
+}
+
+/**
+ * Requirement 91: read the server's payment state after the browser returns.
+ */
+export async function getExtraHoursPaymentStatus(requestId) {
+  const response = await api.get(
+    `/advising/my/extra-hours-requests/${requestId}/payment-status`
+  );
+  return response.data;
+}

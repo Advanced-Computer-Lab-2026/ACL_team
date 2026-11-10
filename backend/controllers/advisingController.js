@@ -17,6 +17,15 @@ import {
   getMyApprovedExtraHours,
   chooseExtraHoursSettlement,
 } from "../services/advisingService.js";
+import {
+  getExtraHoursPaymentPreview,
+  linkExtraHoursSchedule,
+} from "../services/extraHoursScheduleLinkService.js";
+import { payExtraHoursWithWallet } from "../services/extraHoursWalletPaymentService.js";
+import {
+  getExtraHoursGatewayStatus,
+  startExtraHoursGatewayPayment,
+} from "../services/extraHoursGatewayPaymentService.js";
 
 function handleError(res, error) {
   if (error instanceof AdvisingError) {
@@ -306,6 +315,105 @@ export async function chooseMyExtraHoursSettlement(req, res) {
       message: "Your choice is confirmed. Payment or installment processing is still pending.",
       ...result,
     });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 91: link a pay-now request to a draft the student selects.
+ * Does not charge a wallet or change the schedule.
+ */
+export async function linkMyExtraHoursSchedule(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    if (Object.prototype.hasOwnProperty.call(body, "amount")) {
+      throw new AdvisingError(400, "AMOUNT_NOT_ACCEPTED", "The approved amount is fixed. Do not send an amount.");
+    }
+
+    const result = await linkExtraHoursSchedule({
+      userId,
+      requestId: req.params.requestId,
+      scheduleId: body.scheduleId,
+    });
+
+    return res.status(200).json({
+      message: "This request is linked to the selected schedule.",
+      ...result,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 91: read the approved amount, wallet balance, and activation check.
+ */
+export async function getMyExtraHoursPaymentPreview(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const preview = await getExtraHoursPaymentPreview({
+      userId,
+      requestId: req.params.requestId,
+    });
+    return res.status(200).json(preview);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 91: pay an approved pay-now request from the wallet or Paymob.
+ * The approved amount is never taken from the request body.
+ */
+export async function payMyExtraHoursRequest(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    const amountSupplied = Object.prototype.hasOwnProperty.call(body, "amount");
+
+    if (body.method === "gateway") {
+      const result = await startExtraHoursGatewayPayment({
+        userId,
+        requestId: req.params.requestId,
+        amountSupplied,
+      });
+      return res.status(200).json({
+        message: "Continue on the Paymob checkout page. Returning here does not confirm payment.",
+        checkoutUrl: result.checkoutUrl,
+        request: result.request,
+      });
+    }
+
+    const result = await payExtraHoursWithWallet({
+      userId,
+      requestId: req.params.requestId,
+      method: body.method,
+      amountSupplied,
+    });
+
+    return res.status(200).json({
+      message: "Paid from your wallet. The approved hours and courses are now applied.",
+      ...result,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 91: server payment state for the browser return page.
+ * This does not trust Paymob's redirect query.
+ */
+export async function getMyExtraHoursGatewayStatus(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const status = await getExtraHoursGatewayStatus({
+      userId,
+      requestId: req.params.requestId,
+    });
+    return res.status(200).json(status);
   } catch (error) {
     return handleError(res, error);
   }

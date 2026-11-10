@@ -106,6 +106,21 @@ extraHoursFinancialRecordSchema.index(
   { sparse: true }
 );
 
+// One real paid record per request. The key includes origin and status so it
+// does not replace the general requestReference search index. Demo rows use
+// origin "demo", so they stay out of this index and cannot stand in for a payment.
+extraHoursFinancialRecordSchema.index(
+  { requestReference: 1, origin: 1, status: 1 },
+  {
+    unique: true,
+    name: "one_paid_payment_per_request",
+    partialFilterExpression: {
+      origin: "payment",
+      status: "paid",
+    },
+  }
+);
+
 const ExtraHoursFinancialRecord = mongoose.model(
   "ExtraHoursFinancialRecord",
   extraHoursFinancialRecordSchema

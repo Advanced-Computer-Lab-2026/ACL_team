@@ -35,6 +35,7 @@ import exitExamRoutes from "./routes/exitExamRoutes.js";
 
 // Login
 import authRoutes from "./routes/authRoutes.js";
+import paymobCallbackRoutes from "./routes/paymobCallbackRoutes.js";
 import authenticate from "./middleware/authenticate.js";
 import dns from "node:dns";
 const app = express();
@@ -48,6 +49,9 @@ app.use(express.json());
 // =========================
 // Login does not need a logged-in user, so it is mounted before authenticate
 app.use("/api/auth", authRoutes);
+
+// Paymob's server calls this without a student session. The handler verifies HMAC.
+app.use("/api/payments/paymob", paymobCallbackRoutes);
 
 // Sets req.user from the login token for every route below
 app.use(authenticate);
