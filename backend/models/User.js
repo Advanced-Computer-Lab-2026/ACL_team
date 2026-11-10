@@ -56,6 +56,12 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ["Good Academic Standing", "Probation"],
     },
+    calendar: {
+  provider: { type: String, enum: ["google"] },
+  refreshToken: { type: String, select: false },
+  connectedAt: Date,
+  eventIds: [String],
+},
         // How many semesters in a row the student has ended on probation
     consecutiveProbationSemesters: { type: Number, default: 0, min: 0 },
     // Set when the two-semester warning email was sent
