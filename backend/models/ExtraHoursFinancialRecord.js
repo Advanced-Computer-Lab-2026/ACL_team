@@ -64,6 +64,8 @@ const extraHoursFinancialRecordSchema = new mongoose.Schema(
     // Req 102 keeps the reversal on the same record instead of deleting it.
     reversedAt: { type: Date },
     reversalNote: { type: String, trim: true },
+    // The signed-in coordinator or administrator who reversed this charge.
+    reversedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }
 );
