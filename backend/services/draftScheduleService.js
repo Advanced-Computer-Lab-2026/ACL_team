@@ -6,6 +6,7 @@ import CourseOffering from "../models/CourseOffering.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import AcademicRecord from "../models/AcademicRecord.js";
 import Slot from "../models/Slot.js";
+import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import {
   belongsToMajor,
   calculateBachelorEligibility,
@@ -13,6 +14,9 @@ import {
   getStudentAcademicHistory,
   semesterForMajor,
 } from "./advisingService.js";
+// Slot rules and editable statuses are shared with Requirements 75-78 and 80-82
+import { EDITABLE_STATUSES, describe, offeredGroups, overlaps, requiredTypes } from "./advisingSlotService.js";
+import { evaluateProcessingAllowance } from "./extraHoursActivationService.js";
 
 /*
 ============================================================
@@ -27,9 +31,6 @@ export class DraftScheduleError extends Error {
     this.code = code;
   }
 }
-
-// Statuses in which the Advisor / Coordinator may still change the draft
-export const EDITABLE_STATUSES = ["Draft", "Reopened"];
 
 function termSummary(term) {
   return {
@@ -47,7 +48,7 @@ async function loadStudent(studentId) {
   }
 
   const student = await User.findOne({ _id: studentId, role: "student", studentType: "advising" })
-    .select("fullName email studentId major currentSemester gpa assignedAdvisor")
+    .select("fullName email studentId major currentSemester gpa academicStanding advisingReason assignedAdvisor")
     .populate("assignedAdvisor", "fullName email")
     .lean();
 
@@ -249,19 +250,42 @@ async function eligibleView(student, term, schedule, mandatory) {
 }
 
 /*
+ * Extra hours approved and then paid, or confirmed onto the next installment,
+ * and activated for this draft (Requirements 87, 91 and 92). Read from the
+ * extra-hours flow so both sides count the same hours.
+ */
+async function paidExtraHours(student, schedule, term) {
+  if (!schedule) return 0;
+
+  const requests = await ExtraHoursRequest.find({ student: student._id, schedule: schedule._id, term: term._id })
+    .select("decision settlementOption settlementStatus schedule term activation")
+    .lean();
+  if (!requests.length) return 0;
+
+  // Only the paid hours are used, so the selected courses are not needed here
+  const result = evaluateProcessingAllowance({
+    student,
+    schedule: { _id: schedule._id, studentType: "advising", courses: [] },
+    term,
+    requests,
+  });
+  return result.paidExtraHours || 0;
+}
+
+/*
  * Requirement 73: selected, allowed, extra and remaining credit hours.
  * Extra hours are the selected hours above the allowance; the part of them not
- * covered by approved extra hours still needs approval. Remaining hours are
- * what can still be added within the allowance plus approved extra hours.
+ * covered by approved (paid and activated) extra hours still needs approval.
+ * Remaining hours are what can still be added within the allowance plus
+ * approved extra hours.
  */
-function hoursSummary(schedule, allowance) {
+function hoursSummary(schedule, allowance, approvedExtraHours) {
   const courses = schedule?.courses || [];
   const mandatoryIds = new Set((schedule?.mandatoryCourses || []).map(String));
   const sum = (list) => list.reduce((total, c) => total + (c.creditHours || 0), 0);
 
   const selectedHours = sum(courses);
   const mandatoryHours = sum(courses.filter((c) => mandatoryIds.has(String(c._id))));
-  const approvedExtraHours = schedule?.approvedExtraHours || 0;
   const allowedHours = allowedCourseHours(schedule, allowance);
   const extraHours = Math.max(0, selectedHours - allowedHours);
 
@@ -278,16 +302,6 @@ function hoursSummary(schedule, allowance) {
   };
 }
 
-// Course components that need a slot, from the curriculum's weekly hours
-function requiredSlotTypes(course) {
-  const types = [];
-  if (course.lectureHours > 0) types.push("Lecture");
-  if (course.tutorialHours > 0) types.push("Tutorial");
-  if (course.labHours > 0) types.push("Lab");
-  return types;
-}
-
-const slotLabel = (slot, code) => `${code} ${slot.type} ${slot.groupNumber} (${slot.day} ${slot.startTime}-${slot.endTime})`;
 
 /*
  * Requirement 79: every issue that stops the draft from being processed.
@@ -299,7 +313,6 @@ async function validationView(student, term, schedule, mandatory, hours, allowan
   const issues = [];
   const add = (type, message) => issues.push({ type, message });
   const courses = schedule.courses || [];
-  const codeById = new Map(courses.map((c) => [String(c._id), c.code]));
 
   if (!courses.length) add("NO_COURSES", "The draft has no courses.");
 
@@ -333,29 +346,29 @@ async function validationView(student, term, schedule, mandatory, hours, allowan
     }
   }
 
-  // Slots: every required component, no clashes, free seats
-  const slots = await Slot.find({ _id: { $in: schedule.slots || [] } }).lean();
+  // Slots: every required component, no clashes, free seats.
+  // Uses the same rules and wording as the slot page (Requirements 75-78).
+  const slots = await Slot.find({ _id: { $in: schedule.slots || [] } })
+    .populate("course", "code")
+    .lean();
   for (const course of courses) {
-    const chosenTypes = new Set(slots.filter((s) => String(s.course) === String(course._id)).map((s) => s.type));
-    const missingTypes = requiredSlotTypes(course).filter((type) => !chosenTypes.has(type));
-    if (missingTypes.length) {
-      add("MISSING_SLOT", `${course.code} has no ${missingTypes.join(" / ").toLowerCase()} slot selected.`);
+    const offered = new Set((await offeredGroups(course._id, term._id)).map((g) => g.type));
+    const chosenTypes = new Set(
+      slots.filter((s) => String(s.course?._id) === String(course._id)).map((s) => s.type)
+    );
+    for (const type of requiredTypes(course, offered).filter((t) => !chosenTypes.has(t))) {
+      add("MISSING_SLOT", `${course.code} still needs a ${type.toLowerCase()} group.`);
     }
   }
   for (let i = 0; i < slots.length; i += 1) {
     for (let j = i + 1; j < slots.length; j += 1) {
-      const [a, b] = [slots[i], slots[j]];
-      if (a.day === b.day && a.startTime < b.endTime && b.startTime < a.endTime) {
-        add(
-          "TIMETABLE_CLASH",
-          `${slotLabel(a, codeById.get(String(a.course)) || "Course")} clashes with ` +
-            `${slotLabel(b, codeById.get(String(b.course)) || "course")}.`
-        );
+      if (overlaps(slots[i], slots[j])) {
+        add("TIMETABLE_CLASH", `${describe(slots[i])} overlaps ${describe(slots[j])}.`);
       }
     }
   }
   for (const slot of slots.filter((s) => s.assignedCount >= s.maxCapacity)) {
-    add("SLOT_FULL", `${slotLabel(slot, codeById.get(String(slot.course)) || "Course")} has no free seats.`);
+    add("SLOT_FULL", `${describe(slot)} has no free seats.`);
   }
 
   // Bachelor project: at most two core and two humanities courses with it
@@ -383,7 +396,7 @@ async function draftView(student, term) {
   const schedule = await findSchedule(student._id, term._id);
   const mandatory = await mandatoryView(student, term, schedule);
   const allowance = calculateCreditHourAllowance(student);
-  const hours = hoursSummary(schedule, allowance);
+  const hours = hoursSummary(schedule, allowance, await paidExtraHours(student, schedule, term));
 
   return {
     student,
@@ -606,7 +619,8 @@ export async function addCourse({ viewer, studentId, termId, courseId }) {
   }
 
   const limit =
-    allowedCourseHours(schedule, calculateCreditHourAllowance(student)) + (schedule.approvedExtraHours || 0);
+    allowedCourseHours(schedule, calculateCreditHourAllowance(student)) +
+    (await paidExtraHours(student, schedule, term));
   const hours = current.reduce((sum, c) => sum + (c.creditHours || 0), 0);
   if (hours + course.creditHours > limit) {
     throw new DraftScheduleError(

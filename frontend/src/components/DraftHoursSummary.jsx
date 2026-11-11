@@ -1,6 +1,7 @@
 /*
  * Requirement 73: selected, allowed, extra and remaining credit hours of the
- * draft. Extra hours not covered by approved extra hours need approval.
+ * draft. Approved extra hours are the ones paid for or put on the next
+ * installment (Requirements 91-92); any other extra hours still need approval.
  */
 function DraftHoursSummary({ hours }) {
   return (

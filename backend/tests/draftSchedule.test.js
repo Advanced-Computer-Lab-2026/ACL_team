@@ -12,6 +12,7 @@ import Course from "../models/Course.js";
 import CourseOffering from "../models/CourseOffering.js";
 import AcademicRecord from "../models/AcademicRecord.js";
 import Slot from "../models/Slot.js";
+import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import draftScheduleRoutes from "../routes/draftScheduleRoutes.js";
 
 /*
@@ -401,6 +402,27 @@ async function selectAllMandatory({ advisor, student, term, failed, unattended }
   });
 }
 
+// Extra hours approved, paid and activated for the student's draft (Reqs 87, 91)
+async function setPaidExtraHours(student, hours) {
+  await ExtraHoursRequest.deleteMany({ student: student._id });
+  if (!hours) return;
+
+  const schedule = await StudentSchedule.findOne({ student: student._id });
+  await ExtraHoursRequest.create({
+    student: student._id,
+    advisor: student.assignedAdvisor,
+    items: [],
+    requestedHours: hours,
+    totalCost: hours * 800,
+    decision: "approved",
+    settlementOption: "payNow",
+    settlementStatus: "paid",
+    term: schedule.term,
+    schedule: schedule._id,
+    activation: { schedule: schedule._id, extraHoursApplied: hours, appliedAt: new Date() },
+  });
+}
+
 test("Req 71: other courses can only be added after the mandatory selection", async () => {
   const { advisor, student, term, db1 } = await setupEligible();
 
@@ -459,7 +481,7 @@ test("Req 71: going over the allowance needs approved extra hours", async () => 
   assert.equal(denied.status, 409);
   assert.equal(denied.body.error.code, "EXTRA_HOURS_NOT_APPROVED");
 
-  await StudentSchedule.updateOne({ student: student._id }, { approvedExtraHours: 1 });
+  await setPaidExtraHours(student, 1);
   const allowed = await call(advisor, "POST", coursesPath(student), { termId: term._id, courseId: big._id });
   assert.equal(allowed.status, 200);
 });
@@ -538,7 +560,7 @@ test("Req 73: hours above the allowance are extra; unapproved extra hours are sh
   await selectAllMandatory(context);
   const big = await createCourse("CSEN 510", 5, 21);
   await offer(big, term);
-  await StudentSchedule.updateOne({ student: student._id }, { approvedExtraHours: 5 });
+  await setPaidExtraHours(student, 5);
 
   const { body } = await call(advisor, "POST", coursesPath(student), { termId: term._id, courseId: big._id });
   assert.equal(body.hours.selectedHours, 31);
@@ -546,7 +568,7 @@ test("Req 73: hours above the allowance are extra; unapproved extra hours are sh
   assert.equal(body.hours.unapprovedExtraHours, 0);
   assert.equal(body.hours.remainingHours, 4);
 
-  await StudentSchedule.updateOne({ student: student._id }, { approvedExtraHours: 0 });
+  await setPaidExtraHours(student, 0);
   const after = await call(advisor, "GET", `${draftPath(student)}?termId=${term._id}`);
   assert.equal(after.body.hours.unapprovedExtraHours, 1);
   assert.equal(after.body.hours.remainingHours, 0);
@@ -663,7 +685,7 @@ test("Req 79: slots, clashes, capacity, prerequisites, offerings and hours are a
     "UNPUBLISHED_OFFERING",
   ]);
   const message = (type) => body.issues.find((i) => i.type === type).message;
-  assert.match(message("MISSING_SLOT"), /CSEN 301 has no tutorial slot/);
+  assert.match(message("MISSING_SLOT"), /CSEN 301 still needs a tutorial group/);
   assert.match(message("UNMET_PREREQUISITE"), /CSEN 999/);
   assert.match(message("CREDIT_HOURS"), /1 extra hour/);
 });
@@ -758,7 +780,7 @@ test("Req 60: students who are not eligible cannot get the bachelor project", as
 test("Req 60: at most two core and two humanities courses go with the project", async () => {
   const { advisor, student, term, core, huma } = await setupBachelor();
   await call(advisor, "PUT", bachelorPath(student), { termId: term._id, season: "Winter" });
-  await StudentSchedule.updateOne({ student: student._id }, { approvedExtraHours: 100 });
+  await setPaidExtraHours(student, 100);
 
   for (const course of [core[0], core[1], huma[0], huma[1]]) {
     assert.equal((await addTo(advisor, student, term, course)).status, 200, course.code);
@@ -778,7 +800,7 @@ test("Req 60: courses with the project need approved extra hours", async () => {
   assert.equal(denied.status, 409);
   assert.equal(denied.body.error.code, "EXTRA_HOURS_NOT_APPROVED");
 
-  await StudentSchedule.updateOne({ student: student._id }, { approvedExtraHours: 2 });
+  await setPaidExtraHours(student, 2);
   const { body } = await addTo(advisor, student, term, core[0]);
   assert.equal(body.hours.extraHours, 2);
   assert.equal(body.hours.unapprovedExtraHours, 0);

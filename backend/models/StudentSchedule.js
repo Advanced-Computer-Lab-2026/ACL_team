@@ -64,9 +64,6 @@ const studentScheduleSchema = new mongoose.Schema(
     mandatoryCourses: [{ type: mongoose.Schema.Types.ObjectId, ref: "Course" }],
     // Set once the mandatory selection is saved; other courses come after it
     mandatorySelectedAt: { type: Date },
-    // Hours above the allowance approved through the extra-hours flow
-    // (Requirements 64-69). Other courses may only go over the allowance by this much.
-    approvedExtraHours: { type: Number, default: 0, min: 0 },
     // Req 60: the bachelor project, done in Winter or Spring. Up to four other
     // courses (two core, two humanities) go with it, all as extra hours.
     bachelorProject: {
