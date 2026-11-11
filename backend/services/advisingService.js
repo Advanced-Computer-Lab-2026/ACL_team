@@ -1053,7 +1053,7 @@ export async function createExtraHoursRequest({ studentId, items, note, advisorI
   if (!advisor) throw new AdvisingError(403, "ADVISOR_NOT_FOUND", "Advisor account was not found.");
 
   const student = await User.findOne({ _id: studentId, role: "student", studentType: "advising" })
-    .select("assignedAdvisor advisingReason gpa");
+    .select("assignedAdvisor advisingReason academicStanding gpa");
   if (!student) {
     throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
   }
@@ -1071,11 +1071,8 @@ export async function createExtraHoursRequest({ studentId, items, note, advisorI
     throw new AdvisingError(400, "NO_COURSES_SELECTED", "Select at least one course and the requested hours.");
   }
 
-  // Probation students cannot receive extra hours
-  const probation =
-    student.advisingReason === "probation" ||
-    (typeof student.gpa === "number" && student.gpa >= PROBATION_GPA);
-  if (probation) {
+  // Probation students cannot receive extra hours (same rule as Requirement 59)
+  if (isOnProbation(student)) {
     throw new AdvisingError(400, "PROBATION_STUDENT", "Probation students cannot receive extra hours.");
   }
 
@@ -1137,15 +1134,8 @@ export async function createExtraHoursRequest({ studentId, items, note, advisorI
   const requestedHours = lineItems.reduce((sum, i) => sum + i.hours, 0);
   const totalCost = lineItems.reduce((sum, i) => sum + i.subtotal, 0);
 
-  // Allowance rules (requirements 59 and 83)
-  const standardAllowance = standardAllowanceForSemester(history.student.currentSemester);
-  if (standardAllowance === null) {
-    throw new AdvisingError(
-      400,
-      "ALLOWANCE_NOT_DEFINED",
-      "The standard credit-hour allowance is not defined for this student's semester."
-    );
-  }
+  // Allowance rules (requirements 59 and 83): the standard allowance from Requirement 59
+  const { standardHours: standardAllowance } = calculateCreditHourAllowance(history.student);
 
   const graduatingWithinOneYear = await hasAcceptedGraduationPlan(studentId);
   const headroom = MAX_TOTAL_HOURS - standardAllowance;
@@ -1304,12 +1294,10 @@ export async function decideExtraHoursRequest({ requestId, decision, note, coord
 
   if (decision === "approved") {
     // Approval confirms the eligibility rules and the itemized cost
-    const student = await User.findOne({ _id: request.student, role: "student" }).select("advisingReason gpa");
-    const probation =
-      student?.advisingReason === "probation" ||
-      (typeof student?.gpa === "number" && student.gpa >= PROBATION_GPA);
+    const student = await User.findOne({ _id: request.student, role: "student" })
+      .select("advisingReason academicStanding gpa");
 
-    if (probation) {
+    if (isOnProbation(student)) {
       throw new AdvisingError(
         400,
         "PROBATION_STUDENT",
