@@ -307,14 +307,16 @@ async function validationView(student, term, schedule, mandatory, hours, allowan
   if (mandatory.candidates.length && !schedule.mandatorySelectedAt) {
     add("MANDATORY_NOT_SELECTED", "The mandatory courses have not been selected yet.");
   }
-  for (const c of mandatory.candidates.filter((c) => !c.selected)) {
-    add(
-      "MISSING_MANDATORY",
-      c.offeredInTerm
-        ? `Mandatory course ${c.code} (${c.reason.toLowerCase()}) is not in the draft.`
-        : `Mandatory course ${c.code} (${c.reason.toLowerCase()}) has no published offering this term.`
-    );
+  for (const c of mandatory.candidates.filter((c) => !c.selected && c.offeredInTerm)) {
+    add("MISSING_MANDATORY", `Mandatory course ${c.code} (${c.reason.toLowerCase()}) is not in the draft.`);
   }
+  // Not offered this term, so nothing can be done now: listed as notes, not issues
+  const notes = mandatory.candidates
+    .filter((c) => !c.offeredInTerm)
+    .map((c) => ({
+      type: "MANDATORY_NOT_OFFERED",
+      message: `Mandatory course ${c.code} (${c.reason.toLowerCase()}) has no published offering this term.`,
+    }));
 
   // Offerings and prerequisites
   const published = await publishedCourseIds(term._id);
@@ -373,7 +375,7 @@ async function validationView(student, term, schedule, mandatory, hours, allowan
     );
   }
 
-  return { ready: issues.length === 0, issues };
+  return { ready: issues.length === 0, issues, notes };
 }
 
 // Everything the Build Schedule page needs for one student and term

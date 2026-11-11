@@ -621,7 +621,10 @@ test("Req 79: a new draft lists its missing courses", async () => {
 
   assert.equal(body.validation.ready, false);
   assert.deepEqual(issueTypes(body.validation), ["MANDATORY_NOT_SELECTED", "MISSING_MANDATORY", "NO_COURSES"]);
-  assert.equal(body.validation.issues.filter((i) => i.type === "MISSING_MANDATORY").length, 3);
+  assert.equal(body.validation.issues.filter((i) => i.type === "MISSING_MANDATORY").length, 2);
+  // CSEN 302 is not offered this term, so it is a note rather than an issue
+  assert.equal(body.validation.notes.length, 1);
+  assert.match(body.validation.notes[0].message, /CSEN 302 \(failed\) has no published offering/);
 });
 
 test("Req 79: slots, clashes, capacity, prerequisites, offerings and hours are all reported", async () => {
@@ -653,7 +656,6 @@ test("Req 79: slots, clashes, capacity, prerequisites, offerings and hours are a
   assert.equal(body.ready, false);
   assert.deepEqual(issueTypes(body), [
     "CREDIT_HOURS",
-    "MISSING_MANDATORY",
     "MISSING_SLOT",
     "SLOT_FULL",
     "TIMETABLE_CLASH",
@@ -684,7 +686,7 @@ test("Req 79: a complete draft has no issues", async () => {
   await StudentSchedule.updateOne({ student: student._id }, { slots: [slot._id] });
 
   const { body } = await call(advisor, "GET", validationPath(student, term));
-  assert.deepEqual(body, { ready: true, issues: [] });
+  assert.deepEqual(body, { ready: true, issues: [], notes: [] });
 });
 
 /* ---------------- Requirement 60 ---------------- */
