@@ -32,6 +32,8 @@ const schema = new mongoose.Schema(
     decisionNote: String,
     decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     decidedAt: Date,
+    withdrawnAt: Date,
+withdrawnBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     settlementOption: { type: String, enum: ["payNow", "nextInstallment"] },
     settlementStatus: { type: String, default: "notAvailable" },
   },

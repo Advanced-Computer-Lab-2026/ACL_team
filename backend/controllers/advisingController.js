@@ -15,6 +15,7 @@ import {
   listExtraHoursRequestsForCoordinator,
   decideExtraHoursRequest,
   getMyApprovedExtraHours,
+  withdrawExtraHoursRequest,
 } from "../services/advisingService.js";
 
 function handleError(res, error) {
@@ -283,5 +284,16 @@ export async function getMyExtraHours(req, res) {
     return res.status(200).json(result);
   } catch (error) {
     return handleError(res, error);
+  }
+}
+export async function withdrawExtraHours(req, res) {
+  try {
+    const result = await withdrawExtraHoursRequest({
+      requestId: req.params.requestId,
+      advisorId: req.user?.id || req.user?._id,
+    });
+    res.json(result);
+  } catch (error) {
+    handleError(res, error);
   }
 }

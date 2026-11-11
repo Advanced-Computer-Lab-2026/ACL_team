@@ -1392,3 +1392,44 @@ export async function getMyApprovedExtraHours(userId) {
 
   return { requests };
 }
+/*
+============================================================
+REQUIREMENT 96
+Advisor withdraws an extra-hours request before Coordinator approval.
+============================================================
+*/
+export async function withdrawExtraHoursRequest({ requestId, advisorId }) {
+  if (!advisorId || !mongoose.isValidObjectId(advisorId)) {
+    throw new AdvisingError(401, "UNAUTHENTICATED", "You need to be signed in.");
+  }
+  if (!mongoose.isValidObjectId(requestId)) {
+    throw new AdvisingError(400, "INVALID_REQUEST_ID", "Invalid request ID.");
+  }
+
+  const existing = await ExtraHoursRequest.findById(requestId).select("advisor decision");
+  if (!existing) {
+    throw new AdvisingError(404, "REQUEST_NOT_FOUND", "Extra-hours request was not found.");
+  }
+  if (String(existing.advisor) !== String(advisorId)) {
+    throw new AdvisingError(403, "NOT_REQUESTING_ADVISOR", "Only the advisor who submitted this request can withdraw it.");
+  }
+  if (existing.decision !== "pending") {
+    throw new AdvisingError(
+      409,
+      "CANNOT_WITHDRAW",
+      "Only a request that is still waiting for the Coordinator can be withdrawn. Approved requests use the cancellation or refund flow."
+    );
+  }
+
+  // Only update if it is still pending, so it cannot be withdrawn after the Coordinator decides
+  const updated = await ExtraHoursRequest.findOneAndUpdate(
+    { _id: requestId, decision: "pending" },
+    { $set: { decision: "withdrawn", withdrawnAt: new Date(), withdrawnBy: advisorId } },
+    { new: true }
+  );
+  if (!updated) {
+    throw new AdvisingError(409, "CANNOT_WITHDRAW", "This request was already decided, so it can no longer be withdrawn.");
+  }
+
+  return { request: updated };
+}
