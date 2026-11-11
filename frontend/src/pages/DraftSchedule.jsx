@@ -321,7 +321,7 @@ function DraftSchedule() {
             {/* Step 2 (Requirements 75-78, 80-82): slots, then Ready for Student Review */}
             <button
               className="button primary"
-              onClick={() => navigate(`/advising-schedules/${student.studentId}`)}
+              onClick={() => navigate(`/advising-schedules/${student.studentId}?termId=${termId}`)}
             >
               Next: assign slots and review →
             </button>
