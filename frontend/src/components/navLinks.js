@@ -6,8 +6,11 @@ import {
   ClipboardList,
   FileText,
   GraduationCap,
+  History,
   LayoutDashboard,
+  ListChecks,
   Receipt,
+  Repeat,
   SlidersHorizontal,
   UserCog,
   UserRound,
@@ -55,6 +58,13 @@ export const NAV_LINKS = [
   },
 
   {
+    to: "/schedule-history",
+    label: "History Schedules",
+    icon: History,
+    roles: ["coordinator", "administrator"],
+  },
+
+  {
     to: "/courses",
     label: "Registered Courses",
     icon: BookOpen,
@@ -62,9 +72,26 @@ export const NAV_LINKS = [
   },
 
   {
+    to: "/slot-changes",
+    label: "Slot changes",
+    icon: Repeat,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
     to: "/swap-groups",
     label: "Swap groups",
     icon: ArrowLeftRight,
+    roles: ["student"],
+    studentTypes: ["normal"],
+  },
+
+  // Member 7 - Whole-schedule swaps (Reqs 35-39)
+  {
+    to: "/swap-requests",
+    label: "Swap requests",
+    icon: Repeat,
     roles: ["student"],
     studentTypes: ["normal"],
   },
@@ -86,6 +113,14 @@ export const NAV_LINKS = [
   },
 
   {
+    to: "/my/extra-hours",
+    label: "Extra hours",
+    icon: ClipboardList,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
     to: "/students",
     label: "Student Directory",
     icon: Users,
@@ -97,6 +132,20 @@ export const NAV_LINKS = [
     label: "Financial Records",
     icon: Receipt,
     roles: ["coordinator", "administrator"],
+  },
+
+  {
+    to: "/slot-change-requests",
+    label: "Slot-change requests",
+    icon: Repeat,
+    roles: ["advisor", "coordinator"],
+  },
+
+  {
+    to: "/pending-work",
+    label: "Pending Work",
+    icon: ListChecks,
+    roles: ["coordinator"],
   },
 
   {
@@ -134,6 +183,37 @@ export const NAV_LINKS = [
     to: "/my/transcript",
     label: "My Transcript",
     icon: FileText,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  // Member 7 - Graduation plans (Reqs 103-107, 110-114)
+  {
+    to: "/graduation-plans",
+    label: "Graduation plans",
+    icon: GraduationCap,
+    roles: ["advisor"],
+  },
+
+  {
+    to: "/graduation-plans/review",
+    label: "Graduation plans",
+    icon: GraduationCap,
+    roles: ["coordinator"],
+  },
+
+  // Member 7 - Exit exams (Req 109)
+  {
+    to: "/exit-exams",
+    label: "Exit-exam requests",
+    icon: ClipboardList,
+    roles: ["coordinator"],
+  },
+
+  {
+    to: "/my/graduation-plan",
+    label: "My Graduation Plan",
+    icon: GraduationCap,
     roles: ["student"],
     studentTypes: ["advising"],
   },

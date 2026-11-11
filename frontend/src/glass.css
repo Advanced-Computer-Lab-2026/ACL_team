@@ -2095,6 +2095,25 @@ body::after {
   }
 }
 
+.fin-reversal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.fin-reversal-note {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.fin-reversal .button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* ------------------------------------------------------------ login: week card replaces the wave */
 
 .login-week {
@@ -3142,5 +3161,80 @@ p.acad-card {
 
   .transcript-seasons {
     grid-template-columns: 1fr;
+  }
+}
+
+.settlement-choice {
+  margin-top: 16px;
+}
+
+.settlement-choice p {
+  margin: 8px 0 0;
+}
+
+.settlement-choice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.settlement-choice-actions .button {
+  flex: 1 1 180px;
+}
+
+@media (max-width: 700px) {
+  .settlement-choice-actions {
+    flex-direction: column;
+  }
+
+  .settlement-choice-actions .button {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+}
+
+.schedule-link-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.schedule-link-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: var(--glass-bg);
+}
+
+.schedule-link-option small {
+  display: block;
+  margin-top: 2px;
+}
+
+.activation-preview {
+  margin-top: 12px;
+}
+
+.activation-preview ul,
+.settlement-choice ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.payment-note {
+  margin-top: 12px;
+}
+
+@media (max-width: 700px) {
+  .schedule-link-option,
+  .activation-preview {
+    width: 100%;
   }
 }

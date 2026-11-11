@@ -13,6 +13,19 @@ import {
   getAcademicHistory,
   getTranscript,
   getStudentAdvisingOverview,
+  requestMandatoryRemoval,
+  requestExtraHours,
+  getExtraHoursRequests,
+  getAllExtraHoursRequests,
+  getMyExtraHours,
+  decideExtraHours,
+  chooseMyExtraHoursSettlement,
+  linkMyExtraHoursSchedule,
+  getMyExtraHoursPaymentPreview,
+  getMyExtraHoursInstallmentPreview,
+  confirmMyExtraHoursInstallment,
+  payMyExtraHoursRequest,
+  getMyExtraHoursGatewayStatus,
 } from "../controllers/advisingController.js";
 
 import {
@@ -231,6 +244,57 @@ router.get("/my/history", requireStudent, getMyHistory);
 router.get("/my/years", requireStudent, getMyYears);
 router.get("/my/transcript/:year", requireStudent, getMyTranscript);
 router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
+router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
+
+
+
+
+router.post(
+  "/students/:studentId/mandatory-courses/:courseCode/removal-request",
+  requireAdvisorOnly,
+  requestMandatoryRemoval
+);
+router.post("/students/:studentId/extra-hours-requests", requireAdvisorOnly, requestExtraHours);
+router.get("/students/:studentId/extra-hours-requests", requireAdvisorOnly, getExtraHoursRequests);
+
+router.get("/extra-hours-requests", requireCoordinator, getAllExtraHoursRequests);
+router.patch("/extra-hours-requests/:requestId/decision",requireCoordinator,decideExtraHours);
+router.get("/my/extra-hours-requests", requireStudent, getMyExtraHours);
+router.patch(
+  "/my/extra-hours-requests/:requestId/settlement",
+  requireAdvisingStudent,
+  chooseMyExtraHoursSettlement
+);
+router.post(
+  "/my/extra-hours-requests/:requestId/schedule-link",
+  requireAdvisingStudent,
+  linkMyExtraHoursSchedule
+);
+router.get(
+  "/my/extra-hours-requests/:requestId/payment-preview",
+  requireAdvisingStudent,
+  getMyExtraHoursPaymentPreview
+);
+router.get(
+  "/my/extra-hours-requests/:requestId/installment-preview",
+  requireAdvisingStudent,
+  getMyExtraHoursInstallmentPreview
+);
+router.post(
+  "/my/extra-hours-requests/:requestId/installment-confirmation",
+  requireAdvisingStudent,
+  confirmMyExtraHoursInstallment
+);
+router.get(
+  "/my/extra-hours-requests/:requestId/payment-status",
+  requireAdvisingStudent,
+  getMyExtraHoursGatewayStatus
+);
+router.post(
+  "/my/extra-hours-requests/:requestId/payments",
+  requireAdvisingStudent,
+  payMyExtraHoursRequest
+);
 
 function requireStaff(req, res, next) {
   if (!req.user) {
@@ -253,4 +317,3 @@ function requireStaff(req, res, next) {
 router.get("/students/:studentId/overview", requireStaff, getStudentAdvisingOverview);
 
 export default router;
-

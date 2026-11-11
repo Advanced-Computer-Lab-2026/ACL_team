@@ -17,6 +17,7 @@ import {
   updateTermPublication,
   createOverflowGroupForOffering,
   listTermConflicts,
+  duplicateCourseOfferings,
 } from "../controllers/courseOfferingController.js";
  
 const router = express.Router();
@@ -48,6 +49,9 @@ router.use(restrictTo("administrator"));
  
 router.post("/by-term", getCourseOfferingsByAcademicTerm);
 router.post("/", createCourseOffering);
+
+/* Req 24: copy a previous term's offerings into a target term as unpublished drafts */
+router.post("/duplicate", duplicateCourseOfferings);
  
 router.patch("/term/:termId/publication", updateTermPublication);
  

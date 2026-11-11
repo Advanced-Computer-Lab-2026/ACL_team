@@ -1,0 +1,334 @@
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import {
+  addBachelorProject,
+  addDraftCourse,
+  createStudentDraft,
+  getDraftTerms,
+  getStudentDraft,
+  removeBachelorProject,
+  removeDraftCourse,
+  saveDraft,
+  selectMandatoryCourses,
+} from "../services/draftScheduleService";
+import AdvisingSummary from "../components/AdvisingSummary";
+import MandatoryCourses from "../components/MandatoryCourses";
+import EligibleCourses from "../components/EligibleCourses";
+import DraftHoursSummary from "../components/DraftHoursSummary";
+import SaveDraftPanel from "../components/SaveDraftPanel";
+import ValidationIssues from "../components/ValidationIssues";
+import BachelorProject from "../components/BachelorProject";
+import StudentPreferences from "./StudentPreferences";
+
+function errorMessage(err, fallback) {
+  return err?.response?.data?.error?.message || fallback;
+}
+
+function formatDateTime(value) {
+  return value ? new Date(value).toLocaleString() : "—";
+}
+
+function statusClass(status) {
+  return String(status || "").toLowerCase().replace(/\s+/g, "-");
+}
+
+/*
+ * Building an advising student's schedule (Advisor / Coordinator).
+ * Requirement 60: add the bachelor project (Winter or Spring) for eligible students.
+ * Requirement 62: create an open draft while the student's preferences are shown.
+ * Requirement 63: select the mandatory courses first.
+ * Requirement 70: view the other courses the student is eligible for.
+ * Requirement 71: add an eligible non-mandatory course.
+ * Requirement 72: remove a non-mandatory course.
+ * Requirement 73: selected, allowed, extra and remaining credit hours.
+ * Requirement 74: save an incomplete draft and continue editing later.
+ * Requirement 79: view every validation issue before processing.
+ * Route: /students/:studentId/draft
+ */
+function DraftSchedule() {
+  const { studentId } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const backTarget = location.state?.backTo || `/students/${studentId}/advising`;
+
+  const [terms, setTerms] = useState([]);
+  const [termId, setTermId] = useState("");
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [removingId, setRemovingId] = useState("");
+
+  // Terms still open for advising; the earliest one is selected first
+  useEffect(() => {
+    getDraftTerms()
+      .then(({ terms: open }) => {
+        setTerms(open);
+        setTermId(open[0]?._id || "");
+        if (!open.length) setLoading(false);
+      })
+      .catch((err) => {
+        setError(errorMessage(err, "Failed to load academic terms."));
+        setLoading(false);
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!termId) return;
+    let cancelled = false;
+
+    setLoading(true);
+    setError("");
+    getStudentDraft(studentId, termId)
+      .then((result) => {
+        if (!cancelled) setData(result);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setData(null);
+          setError(errorMessage(err, "Failed to load the draft schedule."));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [studentId, termId]);
+
+  async function handleCreate() {
+    try {
+      setCreating(true);
+      setError("");
+      setData(await createStudentDraft(studentId, termId));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to create the draft schedule."));
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleSaveMandatory(courseIds) {
+    try {
+      setError("");
+      setData(await selectMandatoryCourses(studentId, termId, courseIds));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to save the mandatory courses."));
+    }
+  }
+
+  async function handleAddCourse(courseId) {
+    try {
+      setError("");
+      setData(await addDraftCourse(studentId, termId, courseId));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to add the course."));
+    }
+  }
+
+  async function handleAddBachelor(season) {
+    try {
+      setError("");
+      setData(await addBachelorProject(studentId, termId, season));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to add the bachelor project."));
+    }
+  }
+
+  async function handleRemoveBachelor() {
+    try {
+      setError("");
+      setData(await removeBachelorProject(studentId, termId));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to remove the bachelor project."));
+    }
+  }
+
+  async function handleSaveDraft(notes) {
+    try {
+      setError("");
+      setData(await saveDraft(studentId, termId, notes));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to save the draft."));
+    }
+  }
+
+  async function handleRemoveCourse(courseId) {
+    try {
+      setRemovingId(courseId);
+      setError("");
+      setData(await removeDraftCourse(studentId, termId, courseId));
+    } catch (err) {
+      setError(errorMessage(err, "Failed to remove the course."));
+    } finally {
+      setRemovingId("");
+    }
+  }
+
+  const student = data?.student;
+  const draft = data?.draft;
+
+  return (
+    <div className="page-container build-schedule">
+      <div className="page-heading">
+        <div>
+          <button className="button secondary" onClick={() => navigate(backTarget)}>
+            ← Back to student
+          </button>
+          <p className="eyebrow">ADVISING</p>
+          <h1>Build schedule</h1>
+          {student && (
+            <p className="page-description">
+              {student.fullName} ({student.studentId}) · {student.major} · Semester{" "}
+              {student.currentSemester ?? "—"}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <AdvisingSummary studentId={studentId} />
+
+      <section className="acad-card">
+        <div className="transcript-controls build-schedule-term">
+          <label htmlFor="draft-term">Academic term</label>
+          <select
+            id="draft-term"
+            value={termId}
+            onChange={(e) => setTermId(e.target.value)}
+            disabled={!terms.length}
+          >
+            {terms.map((term) => (
+              <option key={term._id} value={term._id}>
+                {term.season} {term.academicYear} (advising until{" "}
+                {new Date(term.advisingDeadline).toLocaleDateString()})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {!loading && !terms.length && !error && (
+          <p className="acad-empty">No academic term is open for advising right now.</p>
+        )}
+        {error && <p className="error-message">{error}</p>}
+        {loading && termId && <p className="acad-empty">Loading draft...</p>}
+
+        {!loading && data && !draft && (
+          <div className="build-schedule-empty">
+            <h2>No schedule yet</h2>
+            <p>
+              Create an open draft for {data.term.season} {data.term.academicYear}. The student's
+              preferences below are optional and never block the draft.
+            </p>
+            <button className="button primary" onClick={handleCreate} disabled={creating}>
+              {creating ? "Creating..." : "Create draft schedule"}
+            </button>
+          </div>
+        )}
+
+        {!loading && draft && (
+          <div className="build-schedule-draft">
+            <h2>
+              Schedule for {data.term.season} {data.term.academicYear}{" "}
+              <span className={`status-badge ${statusClass(draft.status)}`}>{draft.status}</span>
+            </h2>
+            <p className="acad-empty">
+              Created by {draft.createdBy?.fullName || "—"} on {formatDateTime(draft.createdAt)} ·
+              Last saved {formatDateTime(draft.updatedAt)}
+              {draft.updatedBy?.fullName ? ` by ${draft.updatedBy.fullName}` : ""}
+            </p>
+            {!draft.editable && (
+              <p className="error-message">
+                This schedule is '{draft.status}', so it can't be edited. Only Draft or Reopened
+                schedules can be changed.
+              </p>
+            )}
+
+            <DraftHoursSummary hours={data.hours} />
+
+            <MandatoryCourses
+              key={`${draft._id}-${draft.updatedAt}`}
+              mandatory={data.mandatory}
+              allowance={data.allowance}
+              editable={draft.editable}
+              selectedAt={draft.mandatorySelectedAt}
+              onSave={handleSaveMandatory}
+            />
+
+            <BachelorProject
+              draft={draft}
+              eligibility={data.bachelorEligibility}
+              onAdd={handleAddBachelor}
+              onRemove={handleRemoveBachelor}
+            />
+
+            <EligibleCourses
+              eligible={data.eligible}
+              editable={draft.editable}
+              mandatorySelected={Boolean(draft.mandatorySelectedAt)}
+              onAdd={handleAddCourse}
+            />
+
+            <h3>Courses in this draft</h3>
+            {draft.courses.length === 0 ? (
+              <p className="acad-empty">No courses selected yet.</p>
+            ) : (
+              <div className="acad-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Course</th>
+                      <th>Hours</th>
+                      <th>Type</th>
+                      {draft.editable && <th>Action</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {draft.courses.map((course) => (
+                      <tr key={course._id}>
+                        <td><strong>{course.code}</strong></td>
+                        <td>{course.name}</td>
+                        <td>{course.creditHours}</td>
+                        <td>{course.mandatory ? "Mandatory" : "Elective / other"}</td>
+                        {draft.editable && (
+                          <td>
+                            {course.mandatory ? (
+                              "—"
+                            ) : (
+                              <button
+                                className="button secondary"
+                                onClick={() => handleRemoveCourse(course._id)}
+                                disabled={removingId === course._id}
+                              >
+                                {removingId === course._id ? "Removing..." : "Remove"}
+                              </button>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <ValidationIssues validation={data.validation} />
+
+            <SaveDraftPanel key={`${draft._id}-${draft.savedAt}`} draft={draft} onSave={handleSaveDraft} />
+          </div>
+        )}
+      </section>
+
+      {termId && (
+        <section>
+          <h2>Scheduling preferences</h2>
+          <StudentPreferences studentId={studentId} termId={termId} embedded />
+        </section>
+      )}
+    </div>
+  );
+}
+
+export default DraftSchedule;

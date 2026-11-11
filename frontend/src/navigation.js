@@ -27,11 +27,18 @@ const ROUTE_ACCESS = [
   { path: "/courses", roles: ["student"] },
   { path: "/courses/:courseId", roles: ["student"] },
   { path: "/swap-groups", roles: ["student"], studentTypes: ["normal"] },
+  // Member 7 - Whole-schedule swaps (Reqs 35-39)
+  { path: "/swap-requests", roles: ["student"], studentTypes: ["normal"] },
+  { path: "/slot-changes", roles: ["student"], studentTypes: ["advising"] },
+  { path: "/slot-change-requests", roles: ["advisor", "coordinator"] },
+  { path: "/slot-change-requests/:requestId", roles: ["advisor", "coordinator"] },
   { path: "/wallet", roles: ["student"], studentTypes: ["advising"] },
   { path: "/my/financial-history", roles: ["student"], studentTypes: ["advising"] },
   { path: "/preferences", roles: ["student"], studentTypes: ["advising"] },
   { path: "/my/academic-history", roles: ["student"], studentTypes: ["advising"] },
   { path: "/my/transcript", roles: ["student"], studentTypes: ["advising"] },
+  { path: "/my/extra-hours", roles: ["student"], studentTypes: ["advising"] },
+  { path: "/my/extra-hours/return/:requestId", roles: ["student"], studentTypes: ["advising"] },
 
   // Advisors and coordinators
   { path: "/advisor/students", roles: ["advisor"] },
@@ -40,10 +47,22 @@ const ROUTE_ACCESS = [
   { path: "/student-preferences", roles: ["advisor", "coordinator"] },
   { path: "/students/:studentId/preferences", roles: ["advisor", "coordinator"] },
 
+  // Member 7 - Graduation plans (Reqs 103-107, 110-114)
+  { path: "/graduation-plans", roles: ["advisor"] },
+  { path: "/graduation-plans/students/:studentId", roles: ["advisor"] },
+  { path: "/graduation-plans/review", roles: ["coordinator"] },
+  { path: "/graduation-plans/review/:planId", roles: ["coordinator"] },
+  { path: "/my/graduation-plan", roles: ["student"], studentTypes: ["advising"] },
+  // Member 7 - Exit exams (Req 109)
+  { path: "/exit-exams", roles: ["coordinator"] },
+
   // Coordinators
   { path: "/advising", roles: ["coordinator"] },
   { path: "/assign-group", roles: ["coordinator"] },
+  { path: "/pending-work", roles: ["coordinator"] },
+  { path: "/advising-schedules/:studentId", roles: ["advisor", "coordinator"] },
   { path: "/schedule-templates", roles: ["coordinator"] },
+  { path: "/schedule-history", roles: ["coordinator", "administrator"] },
   { path: "/coordinator/students/:studentId/academic", roles: ["coordinator"] },
 
   // Coordinators and administrators
@@ -54,6 +73,7 @@ const ROUTE_ACCESS = [
 
   // Administrators
   { path: "/offerings", roles: ["administrator"] },
+  { path: "/offerings/copy", roles: ["administrator"] },
   { path: "/course-catalogue", roles: ["administrator"] },
   { path: "/terms", roles: ["administrator"] },
 ];

@@ -40,6 +40,7 @@ const PENDING_REQUEST_TYPES = [
   "None",
 ];
 
+
 function reasonLabel(value) {
   return ADVISING_REASONS.find((r) => r.value === value)?.label || value || "—";
 }
@@ -301,6 +302,13 @@ function AdvisorStudents() {
                         onClick={() => openStudent(student)}
                       >
                         View Details
+                      </button>{" "}
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => navigate(`/advising-schedules/${student.studentId}`)}
+                      >
+                        Build schedule
                       </button>
                     </td>
                   </tr>

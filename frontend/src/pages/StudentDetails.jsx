@@ -134,6 +134,16 @@ function StudentDetails() {
               Academic History & Transcript
             </button>
           )}
+          {/* Requirements 75-78: a coordinator builds an advising student's draft schedule */}
+          {user?.role === "coordinator" && student.studentType === "advising" && (
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => navigate(`/advising-schedules/${student.studentId}`)}
+            >
+              Build schedule
+            </button>
+          )}
           {user?.role === "administrator" && (
             <button
               type="button"

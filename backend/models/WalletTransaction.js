@@ -26,6 +26,33 @@ const walletTransactionSchema = new mongoose.Schema(
 // Loading a student's history, newest first
 walletTransactionSchema.index({ student: 1, createdAt: -1 });
 
+// One wallet debit per extra-hours request. Rows without this related type,
+// including seeded history, are outside the index.
+walletTransactionSchema.index(
+  { relatedId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      relatedType: "extraHoursRequest",
+      type: "debit",
+    },
+  }
+);
+
+// One reversal credit per extra-hours request. Debits and unrelated credits,
+// including seeded wallet history, stay outside this index.
+walletTransactionSchema.index(
+  { relatedId: 1 },
+  {
+    unique: true,
+    name: "one_extra_hours_reversal_credit",
+    partialFilterExpression: {
+      relatedType: "extraHoursRequest",
+      type: "credit",
+    },
+  }
+);
+
 const WalletTransaction = mongoose.model(
   "WalletTransaction",
   walletTransactionSchema

@@ -1,6 +1,9 @@
 import { Router } from "express";
 
-import { getMyFinancialRecords } from "../controllers/extraHoursFinancialRecordController.js";
+import {
+  getMyFinancialRecords,
+  getMyPaymentDocument,
+} from "../controllers/extraHoursFinancialRecordController.js";
 import devCurrentUser from "../middleware/devCurrentUser.js";
 
 const router = Router();
@@ -38,5 +41,8 @@ function requireAdvisingStudent(req, res, next) {
 
 // Req 97: the signed-in advising student sees only their own history.
 router.get("/", requireAdvisingStudent, getMyFinancialRecords);
+
+// Req 94: one receipt or deferred confirmation for the signed-in student.
+router.get("/:id", requireAdvisingStudent, getMyPaymentDocument);
 
 export default router;

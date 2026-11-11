@@ -19,6 +19,10 @@ import ExtraHoursFinancialRecordDetails from "./pages/ExtraHoursFinancialRecordD
 import MyExtraHoursFinancialHistory from "./pages/MyExtraHoursFinancialHistory.jsx";
 import CourseSlotDetails from "./pages/CourseSlotDetails";
 import EligibleSwapGroups from "./pages/EligibleSwapGroups";
+import ExtraHoursRequests from "./pages/ExtraHoursRequests";
+import MyExtraHours, { ExtraHoursPaymentReturn } from "./pages/MyExtraHours";
+// Member 7 - Whole-schedule swaps (Reqs 35-39)
+import SwapRequests from "./pages/SwapRequests.jsx";
 import AssignStandardGroup from "./pages/AssignStandardGroup";
 import StudentDirectory from "./pages/StudentDirectory.jsx";
 import StudentDetails from "./pages/StudentDetails.jsx";
@@ -37,6 +41,12 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 
 // Course / academic pages
 import CourseOfferings from "./pages/CourseOfferings.jsx";
+import PendingWork from "./pages/PendingWork.jsx";
+import BuildSchedule from "./pages/BuildSchedule.jsx";
+import SlotChanges from "./pages/SlotChanges.jsx";
+import StaffSlotChanges from "./pages/StaffSlotChanges.jsx";
+import StaffSlotChangeDetail from "./pages/StaffSlotChangeDetail.jsx";
+import DuplicateOfferings from "./pages/DuplicateOfferings.jsx";
 import Courses from "./pages/Courses.jsx";
 import Terms from "./pages/AcademicTerms.jsx";
 import Notifications from "./pages/Notifications.jsx";
@@ -45,12 +55,21 @@ import StudentPreferencesList from "./pages/StudentPreferencesList.jsx";
 // Advisor pages
 import AdvisorStudents from "./pages/AdvisorStudents";
 import StudentAdvisingDetails from "./pages/StudentAdvisingDetails";
-import BuildSchedule from "./pages/BuildSchedule";
+import DraftSchedule from "./pages/DraftSchedule";
+
+// Member 7 - Graduation plans (Reqs 103-107, 110-114)
+import GraduationPlans from "./pages/GraduationPlans.jsx";
+import GraduationPlanEditor from "./pages/GraduationPlanEditor.jsx";
+import GraduationPlanReview from "./pages/GraduationPlanReview.jsx";
+import GraduationPlanReviewDetail from "./pages/GraduationPlanReviewDetail.jsx";
+import MyGraduationPlan from "./pages/MyGraduationPlan.jsx";
+// Member 7 - Exit exams (Reqs 108, 109, 115)
+import ExitExamRequests from "./pages/ExitExamRequests.jsx";
 
 // Schedule Templates - Req 28 + Req 29
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
+import ScheduleHistoryPage from "./pages/ScheduleHistoryPage.jsx";
 import Sidebar, { SidebarRail } from "./components/Sidebar";
-
 function Placeholder({ title }) {
   return (
     <div>
@@ -115,7 +134,6 @@ function App() {
             path="/welcome"
             element={<Landing theme={theme} toggleTheme={toggleTheme} />}
           />
-
           <Route
             path="/login"
             element={<Login />}
@@ -224,6 +242,37 @@ function App() {
                         element={<EligibleSwapGroups />}
                       />
 
+                      {/* Member 7 - Whole-schedule swaps (Reqs 35-39) */}
+                      <Route
+                        path="/swap-requests"
+                        element={<SwapRequests />}
+                      />
+
+                      <Route
+                        path="/slot-change-requests"
+                        element={<StaffSlotChanges />}
+                      />
+
+                      <Route
+                        path="/slot-change-requests/:requestId"
+                        element={<StaffSlotChangeDetail />}
+                      />
+
+                      <Route
+                        path="/slot-changes"
+                        element={<SlotChanges />}
+                      />
+
+                      <Route
+                        path="/advising-schedules/:studentId"
+                        element={<BuildSchedule />}
+                      />
+
+                      <Route
+                        path="/pending-work"
+                        element={<PendingWork />}
+                      />
+
                       <Route
                         path="/assign-group"
                         element={<AssignStandardGroup />}
@@ -256,6 +305,11 @@ function App() {
                       ========================== */}
 
                       <Route
+                        path="/offerings/copy"
+                        element={<DuplicateOfferings />}
+                      />
+
+                      <Route
                         path="/offerings"
                         element={<CourseOfferings />}
                       />
@@ -269,6 +323,11 @@ function App() {
                       <Route
                         path="/schedule-templates"
                         element={<ScheduleTemplate />}
+                      />
+
+                      <Route
+                        path="/schedule-history"
+                        element={<ScheduleHistoryPage />}
                       />
 
 
@@ -345,7 +404,7 @@ function App() {
 
                       <Route
                         path="/students/:studentId/draft"
-                        element={<BuildSchedule />}
+                        element={<DraftSchedule />}
                       />
 
                       <Route
@@ -384,6 +443,43 @@ function App() {
 
 
                       {/* =========================
+                          GRADUATION PLANS
+                          Member 7 - Reqs 103-107, 110-114
+                      ========================== */}
+
+                      <Route
+                        path="/graduation-plans"
+                        element={<GraduationPlans />}
+                      />
+
+                      <Route
+                        path="/graduation-plans/students/:studentId"
+                        element={<GraduationPlanEditor />}
+                      />
+
+                      <Route
+                        path="/graduation-plans/review"
+                        element={<GraduationPlanReview />}
+                      />
+
+                      <Route
+                        path="/graduation-plans/review/:planId"
+                        element={<GraduationPlanReviewDetail />}
+                      />
+
+                      <Route
+                        path="/my/graduation-plan"
+                        element={<MyGraduationPlan />}
+                      />
+
+                      {/* Member 7 - Exit exams (Req 109) */}
+                      <Route
+                        path="/exit-exams"
+                        element={<ExitExamRequests />}
+                      />
+
+
+                      {/* =========================
                           OTHER PAGES
                       ========================== */}
 
@@ -400,10 +496,22 @@ function App() {
                           <Placeholder title="Requests" />
                         }
                       />
-
+                      <Route 
+                        path="/coordinator/extra-hours" 
+                        element={<ExtraHoursRequests />} 
+                      />
+                      <Route 
+                        path="/my/extra-hours" 
+                        element={<MyExtraHours />} 
+                      />
+                      <Route
+                        path="/my/extra-hours/return/:requestId"
+                        element={<ExtraHoursPaymentReturn />}
+                      />
+    
                     </Routes>
 
-                  </main>
+                  </main> 
 
                 </div>
               </ProtectedRoute>

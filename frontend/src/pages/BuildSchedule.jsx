@@ -1,332 +1,470 @@
-import { useEffect, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, Check, CircleAlert, Lock, MapPin, RefreshCw, RotateCcw, Send, ShieldCheck, Trash2 } from "lucide-react";
+
+import { useConfirm, useToast } from "../components/feedbackContext.js";
 import {
-  addBachelorProject,
-  addDraftCourse,
-  createStudentDraft,
-  getDraftTerms,
-  getStudentDraft,
-  removeBachelorProject,
-  removeDraftCourse,
-  saveDraft,
-  selectMandatoryCourses,
-} from "../services/draftScheduleService";
-import AdvisingSummary from "../components/AdvisingSummary";
-import MandatoryCourses from "../components/MandatoryCourses";
-import EligibleCourses from "../components/EligibleCourses";
-import DraftHoursSummary from "../components/DraftHoursSummary";
-import SaveDraftPanel from "../components/SaveDraftPanel";
-import ValidationIssues from "../components/ValidationIssues";
-import BachelorProject from "../components/BachelorProject";
-import StudentPreferences from "./StudentPreferences";
+  assignGroup,
+  changeGroup,
+  getCourseGroups,
+  getDraft,
+  getWorkflow,
+  markReady,
+  processSchedule,
+  removeGroup,
+  reopenSchedule,
+} from "../services/advisingScheduleService.js";
 
-function errorMessage(err, fallback) {
-  return err?.response?.data?.error?.message || fallback;
+const STEPS = ["Draft", "Ready for review", "Processed"];
+
+// Where a status sits on the three steps: still a draft, with the student or waiting on something, or finished
+const stepOf = (status) => (status === "Processed" ? 2 : ["Draft", "Reopened", "Not Started"].includes(status) ? 0 : 1);
+
+const formatWhen = (value) =>
+  value
+    ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Cairo" })
+    : "";
+
+// A group's meetings, e.g. "Saturday 08:15–09:45 · H1"
+function Meetings({ meetings }) {
+  return (
+    <ul className="bs-meetings">
+      {meetings.map((m) => (
+        <li key={m.slotId}>
+          <strong>
+            {m.day} {m.startTime}–{m.endTime}
+          </strong>
+          <span>
+            <MapPin size={13} /> {m.room}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-function formatDateTime(value) {
-  return value ? new Date(value).toLocaleString() : "—";
-}
-
-function statusClass(status) {
-  return String(status || "").toLowerCase().replace(/\s+/g, "-");
-}
-
-/*
- * Building an advising student's schedule (Advisor / Coordinator).
- * Requirement 60: add the bachelor project (Winter or Spring) for eligible students.
- * Requirement 62: create an open draft while the student's preferences are shown.
- * Requirement 63: select the mandatory courses first.
- * Requirement 70: view the other courses the student is eligible for.
- * Requirement 71: add an eligible non-mandatory course.
- * Requirement 72: remove a non-mandatory course.
- * Requirement 73: selected, allowed, extra and remaining credit hours.
- * Requirement 74: save an incomplete draft and continue editing later.
- * Requirement 79: view every validation issue before processing.
- * Route: /students/:studentId/draft
- */
-function BuildSchedule() {
-  const { studentId } = useParams();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const backTarget = location.state?.backTo || `/students/${studentId}/advising`;
-
-  const [terms, setTerms] = useState([]);
-  const [termId, setTermId] = useState("");
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [removingId, setRemovingId] = useState("");
-
-  // Terms still open for advising; the earliest one is selected first
-  useEffect(() => {
-    getDraftTerms()
-      .then(({ terms: open }) => {
-        setTerms(open);
-        setTermId(open[0]?._id || "");
-        if (!open.length) setLoading(false);
-      })
-      .catch((err) => {
-        setError(errorMessage(err, "Failed to load academic terms."));
-        setLoading(false);
-      });
-  }, []);
-
-  useEffect(() => {
-    if (!termId) return;
-    let cancelled = false;
-
-    setLoading(true);
-    setError("");
-    getStudentDraft(studentId, termId)
-      .then((result) => {
-        if (!cancelled) setData(result);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setData(null);
-          setError(errorMessage(err, "Failed to load the draft schedule."));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [studentId, termId]);
-
-  async function handleCreate() {
-    try {
-      setCreating(true);
-      setError("");
-      setData(await createStudentDraft(studentId, termId));
-    } catch (err) {
-      setError(errorMessage(err, "Failed to create the draft schedule."));
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  async function handleSaveMandatory(courseIds) {
-    try {
-      setError("");
-      setData(await selectMandatoryCourses(studentId, termId, courseIds));
-    } catch (err) {
-      setError(errorMessage(err, "Failed to save the mandatory courses."));
-    }
-  }
-
-  async function handleAddCourse(courseId) {
-    try {
-      setError("");
-      setData(await addDraftCourse(studentId, termId, courseId));
-    } catch (err) {
-      setError(errorMessage(err, "Failed to add the course."));
-    }
-  }
-
-  async function handleAddBachelor(season) {
-    try {
-      setError("");
-      setData(await addBachelorProject(studentId, termId, season));
-    } catch (err) {
-      setError(errorMessage(err, "Failed to add the bachelor project."));
-    }
-  }
-
-  async function handleRemoveBachelor() {
-    try {
-      setError("");
-      setData(await removeBachelorProject(studentId, termId));
-    } catch (err) {
-      setError(errorMessage(err, "Failed to remove the bachelor project."));
-    }
-  }
-
-  async function handleSaveDraft(notes) {
-    try {
-      setError("");
-      setData(await saveDraft(studentId, termId, notes));
-    } catch (err) {
-      setError(errorMessage(err, "Failed to save the draft."));
-    }
-  }
-
-  async function handleRemoveCourse(courseId) {
-    try {
-      setRemovingId(courseId);
-      setError("");
-      setData(await removeDraftCourse(studentId, termId, courseId));
-    } catch (err) {
-      setError(errorMessage(err, "Failed to remove the course."));
-    } finally {
-      setRemovingId("");
-    }
-  }
-
-  const student = data?.student;
-  const draft = data?.draft;
+function GroupCard({ group, hasCurrent, editable, busy, onChoose }) {
+  const blocked = !editable || group.full || group.clashes.length > 0;
+  const used = group.capacity - group.remaining;
 
   return (
-    <div className="page-container build-schedule">
-      <div className="page-heading">
+    <article className={`bs-group${group.assigned ? " assigned" : ""}${group.full ? " full" : ""}`}>
+      <header>
+        <strong>Group {group.groupNumber}</strong>
+        {group.assigned && (
+          <span className="bs-badge on">
+            <Check size={13} /> Assigned
+          </span>
+        )}
+        {!group.assigned && group.full && <span className="bs-badge off">Full</span>}
+      </header>
+
+      <Meetings meetings={group.meetings} />
+
+      <div className="bs-seats">
         <div>
-          <button className="button secondary" onClick={() => navigate(backTarget)}>
-            ← Back to student
-          </button>
-          <p className="eyebrow">ADVISING</p>
-          <h1>Build schedule</h1>
-          {student && (
-            <p className="page-description">
-              {student.fullName} ({student.studentId}) · {student.major} · Semester{" "}
-              {student.currentSemester ?? "—"}
-            </p>
-          )}
+          <i style={{ width: `${group.capacity ? (used / group.capacity) * 100 : 100}%` }} />
         </div>
+        <small>
+          {group.remaining} of {group.capacity} seats free
+        </small>
       </div>
 
-      <AdvisingSummary studentId={studentId} />
+      {group.clashes.length > 0 && !group.assigned && (
+        <p className="bs-clash">
+          <CircleAlert size={15} /> Overlaps {group.clashes[0].with}
+        </p>
+      )}
 
-      <section className="acad-card">
-        <div className="transcript-controls build-schedule-term">
-          <label htmlFor="draft-term">Academic term</label>
-          <select
-            id="draft-term"
-            value={termId}
-            onChange={(e) => setTermId(e.target.value)}
-            disabled={!terms.length}
-          >
-            {terms.map((term) => (
-              <option key={term._id} value={term._id}>
-                {term.season} {term.academicYear} (advising until{" "}
-                {new Date(term.advisingDeadline).toLocaleDateString()})
-              </option>
-            ))}
-          </select>
+      {!group.assigned && (
+        <button type="button" className="button secondary" disabled={blocked || busy} onClick={() => onChoose(group)}>
+          {hasCurrent ? "Change to this group" : "Assign this group"}
+        </button>
+      )}
+    </article>
+  );
+}
+
+// Requirements 75-78: an Advisor or Coordinator builds an advising student's draft schedule
+function BuildSchedule() {
+  const { studentId } = useParams();
+  const toast = useToast();
+  const confirm = useConfirm();
+
+  const [draft, setDraft] = useState(null);
+  const [workflow, setWorkflow] = useState(null);
+  const [reopening, setReopening] = useState(false);
+  const [reason, setReason] = useState("");
+  const [courseId, setCourseId] = useState("");
+  const [groups, setGroups] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadDraft = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const [data, steps] = await Promise.all([getDraft(studentId), getWorkflow(studentId)]);
+
+      setWorkflow(steps);
+
+      setDraft(data);
+      setCourseId((current) => (data.courses.some((c) => c.courseId === current) ? current : data.courses[0]?.courseId ?? ""));
+    } catch (err) {
+      setError(err.response?.data?.message || "The schedule could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, [studentId]);
+
+  const loadGroups = useCallback(async () => {
+    if (!courseId) {
+      setGroups(null);
+      return;
+    }
+
+    try {
+      setGroups(await getCourseGroups(studentId, courseId));
+    } catch (err) {
+      setGroups(null);
+      toast.error(err.response?.data?.message || "The groups could not be loaded.");
+    }
+  }, [studentId, courseId, toast]);
+
+  useEffect(() => {
+    loadDraft();
+  }, [loadDraft]);
+
+  useEffect(() => {
+    loadGroups();
+  }, [loadGroups]);
+
+  async function refresh() {
+    await Promise.all([loadDraft(), loadGroups()]);
+  }
+
+  async function act(run, title) {
+    setBusy(true);
+
+    try {
+      const result = await run();
+
+      toast.success(result.message, title);
+    } catch (err) {
+      toast.error(err.response?.data?.message || "That could not be done.", "Not done");
+    } finally {
+      setBusy(false);
+      await refresh();
+    }
+  }
+
+  const choose = (component) => (group) =>
+    act(
+      () =>
+        component.assignedGroup
+          ? changeGroup(studentId, courseId, component.type, group.groupNumber)
+          : assignGroup(studentId, courseId, component.type, group.groupNumber),
+      component.assignedGroup ? "Group changed" : "Group assigned"
+    );
+
+  // Requirements 80-82: the steps after the slots are chosen
+  async function step(run, title, after) {
+    setBusy(true);
+
+    try {
+      const result = await run();
+
+      toast.success(result.message, title);
+      after?.();
+    } catch (err) {
+      toast.error(err.response?.data?.message || "That could not be done.", "Not done");
+    } finally {
+      setBusy(false);
+      await refresh();
+    }
+  }
+
+  async function sendForReview() {
+    const confirmed = await confirm({
+      title: "Send this schedule to the student?",
+      message: "The student will see the complete schedule, read-only, and can ask for slot changes. You can no longer edit the slots.",
+      confirmLabel: "Mark ready",
+    });
+
+    if (confirmed) await step(() => markReady(studentId), "Ready for review");
+  }
+
+  async function process() {
+    const confirmed = await confirm({
+      title: "Process this schedule?",
+      message: "Processing finalises the schedule. The student can still view and download it, but can no longer ask for slot changes.",
+      confirmLabel: "Process schedule",
+    });
+
+    if (confirmed) await step(() => processSchedule(studentId), "Schedule processed");
+  }
+
+  async function reopen(event) {
+    event.preventDefault();
+
+    if (!reason.trim()) {
+      toast.error("Give a reason for reopening the schedule.", "Reason needed");
+      return;
+    }
+
+    await step(() => reopenSchedule(studentId, reason), "Schedule reopened", () => {
+      setReopening(false);
+      setReason("");
+    });
+  }
+
+  async function remove(component) {
+    const confirmed = await confirm({
+      title: `Remove the ${component.type.toLowerCase()} group?`,
+      message: `${groups.course.code} ${component.type.toLowerCase()} group ${component.assignedGroup} will be removed and its seats freed.`,
+      confirmLabel: "Remove group",
+      tone: "danger",
+    });
+
+    if (confirmed) await act(() => removeGroup(studentId, courseId, component.type), "Group removed");
+  }
+
+  if (error) {
+    return (
+      <div className="bs-page">
+        <div>
+          <Link to="/advisor/students" className="button secondary">
+            <ArrowLeft size={16} /> Back
+          </Link>
         </div>
 
-        {!loading && !terms.length && !error && (
-          <p className="acad-empty">No academic term is open for advising right now.</p>
-        )}
-        {error && <p className="error-message">{error}</p>}
-        {loading && termId && <p className="acad-empty">Loading draft...</p>}
-
-        {!loading && data && !draft && (
-          <div className="build-schedule-empty">
-            <h2>No schedule yet</h2>
-            <p>
-              Create an open draft for {data.term.season} {data.term.academicYear}. The student's
-              preferences below are optional and never block the draft.
-            </p>
-            <button className="button primary" onClick={handleCreate} disabled={creating}>
-              {creating ? "Creating..." : "Create draft schedule"}
-            </button>
+        <div className="error-card" role="alert">
+          <CircleAlert size={20} />
+          <div>
+            <strong>Schedule not available</strong>
+            <span>{error}</span>
           </div>
-        )}
+        </div>
+      </div>
+    );
+  }
 
-        {!loading && draft && (
-          <div className="build-schedule-draft">
-            <h2>
-              Schedule for {data.term.season} {data.term.academicYear}{" "}
-              <span className={`status-badge ${statusClass(draft.status)}`}>{draft.status}</span>
-            </h2>
-            <p className="acad-empty">
-              Created by {draft.createdBy?.fullName || "—"} on {formatDateTime(draft.createdAt)} ·
-              Last saved {formatDateTime(draft.updatedAt)}
-              {draft.updatedBy?.fullName ? ` by ${draft.updatedBy.fullName}` : ""}
+  if (!draft) return <p className="pw-empty">{loading ? "Loading the draft..." : ""}</p>;
+
+  const percent = draft.progress.required ? Math.round((draft.progress.assigned / draft.progress.required) * 100) : 0;
+
+  return (
+    <div className="bs-page">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">Advising student · {draft.term.label}</p>
+          <h1>{draft.student.fullName}</h1>
+          <p className="page-description">
+            {draft.student.studentId} · schedule status <strong>{draft.schedule.status}</strong>
+          </p>
+        </div>
+
+        <button type="button" className="button secondary" onClick={refresh} disabled={loading || busy}>
+          <RefreshCw size={16} className={loading ? "spin" : ""} /> Refresh
+        </button>
+      </div>
+
+      {!draft.editable && (
+        <div className="sc-banner closed" role="status">
+          <Lock size={20} />
+          <div>
+            <strong>This schedule can't be edited</strong>
+            <p>Slots can only be changed while the schedule is a draft.</p>
+          </div>
+        </div>
+      )}
+
+      {workflow && (
+        <section className="bw-panel">
+          <ol className="bw-steps" aria-label="Schedule steps">
+            {STEPS.map((name, index) => (
+              <li key={name} className={index < stepOf(workflow.status) ? "done" : index === stepOf(workflow.status) ? "now" : ""}>
+                <span>{index < stepOf(workflow.status) ? <Check size={14} /> : index + 1}</span>
+                {name}
+              </li>
+            ))}
+          </ol>
+
+          {stepOf(workflow.status) === 1 && workflow.status !== "Ready for Student Review" && (
+            <p className="bw-state">
+              Status: <strong>{workflow.status}</strong>
             </p>
-            {!draft.editable && (
-              <p className="error-message">
-                This schedule is '{draft.status}', so it can't be edited. Only Draft or Reopened
-                schedules can be changed.
-              </p>
-            )}
+          )}
 
-            <DraftHoursSummary hours={data.hours} />
+          {workflow.issues.length > 0 && stepOf(workflow.status) < 2 && (
+            <div className="bw-issues">
+              <h3>
+                <CircleAlert size={17} /> {stepOf(workflow.status) === 0 ? "Before it can go to the student" : "Needs attention before it can be processed"}
+              </h3>
 
-            <MandatoryCourses
-              key={`${draft._id}-${draft.updatedAt}`}
-              mandatory={data.mandatory}
-              allowance={data.allowance}
-              editable={draft.editable}
-              selectedAt={draft.mandatorySelectedAt}
-              onSave={handleSaveMandatory}
-            />
+              <ul>
+                {workflow.issues.map((issue, index) => (
+                  <li key={`${issue.code}-${index}`}>{issue.message}</li>
+                ))}
+              </ul>
+            </div>
+          )}
 
-            <BachelorProject
-              draft={draft}
-              eligibility={data.bachelorEligibility}
-              onAdd={handleAddBachelor}
-              onRemove={handleRemoveBachelor}
-            />
-
-            <EligibleCourses
-              eligible={data.eligible}
-              editable={draft.editable}
-              mandatorySelected={Boolean(draft.mandatorySelectedAt)}
-              onAdd={handleAddCourse}
-            />
-
-            <h3>Courses in this draft</h3>
-            {draft.courses.length === 0 ? (
-              <p className="acad-empty">No courses selected yet.</p>
-            ) : (
-              <div className="acad-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Code</th>
-                      <th>Course</th>
-                      <th>Hours</th>
-                      <th>Type</th>
-                      {draft.editable && <th>Action</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {draft.courses.map((course) => (
-                      <tr key={course._id}>
-                        <td><strong>{course.code}</strong></td>
-                        <td>{course.name}</td>
-                        <td>{course.creditHours}</td>
-                        <td>{course.mandatory ? "Mandatory" : "Elective / other"}</td>
-                        {draft.editable && (
-                          <td>
-                            {course.mandatory ? (
-                              "—"
-                            ) : (
-                              <button
-                                className="button secondary"
-                                onClick={() => handleRemoveCourse(course._id)}
-                                disabled={removingId === course._id}
-                              >
-                                {removingId === course._id ? "Removing..." : "Remove"}
-                              </button>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          <div className="bw-actions">
+            {stepOf(workflow.status) === 0 && (
+              <div>
+                <button type="button" className="button primary" disabled={busy || !workflow.actions.markReady.allowed} onClick={sendForReview}>
+                  <Send size={16} /> Mark ready for student review
+                </button>
+                {workflow.actions.markReady.reason && <small>{workflow.actions.markReady.reason}</small>}
               </div>
             )}
 
-            <ValidationIssues validation={data.validation} />
+            {stepOf(workflow.status) === 1 && (
+              <div>
+                <button type="button" className="button primary" disabled={busy || !workflow.actions.process.allowed} onClick={process}>
+                  <ShieldCheck size={16} /> Process schedule
+                </button>
+                {workflow.actions.process.reason && <small>{workflow.actions.process.reason}</small>}
+              </div>
+            )}
 
-            <SaveDraftPanel key={`${draft._id}-${draft.savedAt}`} draft={draft} onSave={handleSaveDraft} />
+            {stepOf(workflow.status) === 2 && !reopening && (
+              <div>
+                <button type="button" className="button secondary" disabled={busy} onClick={() => setReopening(true)}>
+                  <RotateCcw size={16} /> Reopen schedule
+                </button>
+                <small>Processed on {formatWhen(workflow.processedAt)}.</small>
+              </div>
+            )}
           </div>
-        )}
-      </section>
 
-      {termId && (
-        <section>
-          <h2>Scheduling preferences</h2>
-          <StudentPreferences studentId={studentId} termId={termId} embedded />
+          {reopening && (
+            <form className="bw-reopen" onSubmit={reopen}>
+              <label htmlFor="reopen-reason">Why is this schedule being reopened?</label>
+              <textarea
+                id="reopen-reason"
+                value={reason}
+                rows={3}
+                maxLength={500}
+                required
+                placeholder="For example: the student needs a different lab group"
+                onChange={(e) => setReason(e.target.value)}
+              />
+
+              <div>
+                <button type="button" className="button secondary" disabled={busy} onClick={() => setReopening(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="button primary" disabled={busy}>
+                  Reopen as a draft
+                </button>
+              </div>
+            </form>
+          )}
+
+          {workflow.history.length > 0 && (
+            <ul className="bw-history">
+              {workflow.history.slice(0, 4).map((item) => (
+                <li key={item.id}>
+                  <strong>{item.action}</strong> by {item.by?.fullName ?? "someone"} on {formatWhen(item.at)}
+                  {item.reason && <span> · “{item.reason}”</span>}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
+
+      <section className="bs-progress">
+        <div>
+          <strong>
+            {draft.progress.assigned} of {draft.progress.required}
+          </strong>
+          <span>lecture, tutorial and lab groups assigned</span>
+        </div>
+
+        <div className="bs-bar" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+          <i style={{ width: `${percent}%` }} />
+        </div>
+      </section>
+
+      <div className="bs-layout">
+        <aside className="bs-courses" aria-label="Chosen courses">
+          {draft.courses.map((course) => (
+            <button
+              key={course.courseId}
+              type="button"
+              className={`bs-course${course.courseId === courseId ? " selected" : ""}`}
+              onClick={() => setCourseId(course.courseId)}
+            >
+              <div>
+                <span className="sc-code">{course.code}</span>
+                {course.complete && (
+                  <span className="bs-done">
+                    <Check size={14} />
+                  </span>
+                )}
+              </div>
+              <strong>{course.name}</strong>
+
+              <ul>
+                {course.components.map((c) => (
+                  <li key={c.type} className={c.assigned ? "set" : ""}>
+                    {c.type}
+                    <span>{c.assigned ? `Group ${c.assigned.groupNumber}` : "Not set"}</span>
+                  </li>
+                ))}
+              </ul>
+            </button>
+          ))}
+
+          {draft.courses.length === 0 && <p className="pw-empty">No courses have been chosen for this student yet.</p>}
+        </aside>
+
+        <section className="bs-main">
+          {groups ? (
+            groups.components.map((component) => (
+              <div key={component.type} className="bs-component">
+                <header>
+                  <div>
+                    <h2>{component.type}</h2>
+                    <p>
+                      {groups.course.code} ·{" "}
+                      {component.assignedGroup ? `group ${component.assignedGroup} assigned` : "no group assigned yet"}
+                    </p>
+                  </div>
+
+                  {component.assignedGroup && draft.editable && (
+                    <button type="button" className="button secondary" disabled={busy} onClick={() => remove(component)}>
+                      <Trash2 size={15} /> Remove
+                    </button>
+                  )}
+                </header>
+
+                <div className="bs-groups">
+                  {component.groups.map((group) => (
+                    <GroupCard
+                      key={group.groupNumber}
+                      group={group}
+                      hasCurrent={Boolean(component.assignedGroup)}
+                      editable={groups.editable}
+                      busy={busy}
+                      onChoose={choose(component)}
+                    />
+                  ))}
+
+                  {component.groups.length === 0 && <p className="pw-empty">This course has no {component.type.toLowerCase()} groups this term.</p>}
+                </div>
+              </div>
+            ))
+          ) : (
+            <p className="pw-empty">{courseId ? "Loading the groups..." : "Choose a course to see its groups."}</p>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
