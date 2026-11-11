@@ -10,10 +10,10 @@ import {
 } from "../services/advisingService";
 import { useToast } from "../components/feedbackContext.js";
 import RemovalRequestModal from "../components/RemovalRequestModal";
+import ExtraHoursPanel from "../components/ExtraHoursPanel";
+import { useAuth } from "../context/useAuth.js";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { useAuth } from "../context/useAuth.js";
-import ExtraHoursPanel from "../components/ExtraHoursPanel";
 
 function errorMessage(err, fallback) {
   return (
@@ -381,7 +381,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
     { id: "history", label: "Academic History" },
     { id: "transcript", label: "Transcript" },
     ...(isSelf ? [] : [{ id: "mandatory", label: "Mandatory Candidates" }]),
-    ...(mode === "advisor" ? [{ id: "extra", label: "Extra Hours" }] : []),
+    ...(isSelf ? [] : [{ id: "extraHours", label: "Extra Hours" }]),
   ];
 
   if (loading) {
@@ -404,9 +404,11 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   }
 
   const student = history?.student || {};
-    const myId = String(user?._id || user?.id || "");
+  // Requirements 64 and 83: only the student's assigned advisor can submit requests
   const isAssignedAdvisor =
-    mode === "advisor" && myId && String(student.assignedAdvisor?.id) === myId;
+    mode === "advisor" &&
+    user?.role === "advisor" &&
+    String(student.assignedAdvisor?.id || "") === String(user?._id || user?.id || "");
   const mandatory = history?.mandatoryCandidates || [];
   const mandatoryHours = mandatory.reduce((sum, c) => sum + (c.creditHours || 0), 0);
 
@@ -523,18 +525,18 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
             {mandatory.length === 0 ? (
               <p className="acad-empty">No mandatory candidates found.</p>
             ) : (
-              <div className="acad-table"><table>
+              <div className="acad-table" style={{ overflowX: "auto" }}><table>
                 <thead>
                   <tr>
                     <th>Code</th>
                     <th>Course</th>
+                    {mode === "advisor" && <th>Action</th>}
                     <th>Hours</th>
                     <th>Reason</th>
                     <th>Last Result</th>
                     <th>Recommended Semester</th>
                     <th>Offering Season</th>
                     <th>Prerequisites</th>
-                    {mode === "advisor" && <th>Action</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -542,31 +544,28 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                     <tr key={c.code}>
                       <td>{c.code}</td>
                       <td>{c.name}</td>
+                      {mode === "advisor" && (
+                        <td>
+                          {isAssignedAdvisor ? (
+                            <button
+                              type="button"
+                              className="button secondary"
+                              disabled={c.removalPending}
+                              onClick={() => setRemovalCourse(c)}
+                            >
+                              {c.removalPending ? "Removal pending" : "Request removal"}
+                            </button>
+                          ) : (
+                            <small>Assigned advisor only</small>
+                          )}
+                        </td>
+                      )}
                       <td>{c.creditHours}</td>
                       <td>{c.reason}</td>
                       <td>{c.lastGrade ? `${c.lastGrade} (${c.lastSession})` : "Never attended"}</td>
                       <td>{c.recommendedSemester ?? "—"}</td>
                       <td>{joinList(c.offeringSeason)}</td>
                       <td>{joinList(c.prerequisites, "None")}</td>
-                     {mode === "advisor" && (
-  <td>
-    {!isAssignedAdvisor ? (
-      <span>Assigned advisor only</span>
-    ) : c.removalPending ? (
-      <button type="button" className="button secondary" disabled>
-        Removal pending
-      </button>
-    ) : (
-      <button
-        type="button"
-        className="button secondary"
-        onClick={() => setRemovalCourse(c)}
-      >
-        Request removal
-      </button>
-    )}
-  </td>
-)}
                     </tr>
                   ))}
                 </tbody>
@@ -574,14 +573,16 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
             )}
           </div>
         )}
-      </div>
-        {activeTab === "extra" && mode === "advisor" && (
+
+        {activeTab === "extraHours" && !isSelf && (
           <ExtraHoursPanel
             studentId={studentId}
             history={history}
             canRequest={Boolean(isAssignedAdvisor)}
           />
         )}
+      </div>
+
       {/* Requirement 64: request the removal of a mandatory course */}
       {removalCourse && (
         <RemovalRequestModal
