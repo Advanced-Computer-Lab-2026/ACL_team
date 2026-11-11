@@ -1015,7 +1015,7 @@ REQUIREMENT 83
 Advisor requests extra credit hours for an advising student.
 ============================================================
 */
-const MAX_TOTAL_HOURS = 40;
+const MAX_TOTAL_HOURS = 34;
 const MAX_EXTRA_NOT_GRADUATING = 3;
 const REPEATED_PRICE_PER_HOUR = 1000;     // EGP
 const NEW_PRICE_PER_HOUR = 800;           // EGP
@@ -1036,7 +1036,45 @@ function standardAllowanceForSemester(semester) {
 // can finish within one year.
 // TODO: connect to the graduation-plan model (reqs 103-113) once it exists.
 async function hasAcceptedGraduationPlan(studentId) {
-  return true;
+  return false;
+}
+// One set of rules for submit (req 83) and approval (req 87)
+async function checkExtraHoursEligibility({ student, studentId, requestedHours }) {
+  // 1. Probation students cannot receive extra hours
+  const probation =
+    student.advisingReason === "probation" ||
+    (typeof student.gpa === "number" && student.gpa >= PROBATION_GPA);
+  if (probation) {
+    throw new AdvisingError(400, "PROBATION_STUDENT", "Probation students cannot receive extra hours.");
+  }
+
+  // 2. The standard allowance for the student's semester (req 59)
+  const standardAllowance = standardAllowanceForSemester(student.currentSemester);
+  if (standardAllowance === null) {
+    throw new AdvisingError(400, "ALLOWANCE_NOT_DEFINED", "The standard credit-hour allowance is not defined for this student's semester.");
+  }
+
+  // 3. Never more than 34 total; not graduating within a year: at most 3 above the allowance
+  const graduatingWithinOneYear = await hasAcceptedGraduationPlan(studentId);
+  const headroom = MAX_TOTAL_HOURS - standardAllowance;
+  const maxExtraHours = graduatingWithinOneYear ? headroom : Math.min(MAX_EXTRA_NOT_GRADUATING, headroom);
+  const totalHoursAfter = standardAllowance + requestedHours;
+
+  
+  if (maxExtraHours <= 0) {
+    throw new AdvisingError(400, "NO_EXTRA_HOURS_ALLOWED", `This student's standard allowance (${standardAllowance}) already equals the ${MAX_TOTAL_HOURS}-hour maximum.`);
+  }
+  if (requestedHours > maxExtraHours || totalHoursAfter > MAX_TOTAL_HOURS) {
+    throw new AdvisingError(
+      400,
+      "OVER_EXTRA_ALLOWANCE",
+      graduatingWithinOneYear
+        ? `At most ${maxExtraHours} extra hours are allowed (${MAX_TOTAL_HOURS} total).`
+        : `A student not graduating within one year may add at most ${maxExtraHours} hours above the standard allowance of ${standardAllowance}.`
+    );
+  }
+
+  return { standardAllowance, maxExtraHours, totalHoursAfter, graduatingWithinOneYear };
 }
 
 export async function createExtraHoursRequest({ studentId, items, note, advisorId }) {
@@ -1051,7 +1089,7 @@ export async function createExtraHoursRequest({ studentId, items, note, advisorI
   if (!advisor) throw new AdvisingError(403, "ADVISOR_NOT_FOUND", "Advisor account was not found.");
 
   const student = await User.findOne({ _id: studentId, role: "student", studentType: "advising" })
-    .select("assignedAdvisor advisingReason gpa");
+    .select("assignedAdvisor advisingReason gpa currentSemester");
   if (!student) {
     throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
   }
@@ -1067,14 +1105,6 @@ export async function createExtraHoursRequest({ studentId, items, note, advisorI
 
   if (!Array.isArray(items) || items.length === 0) {
     throw new AdvisingError(400, "NO_COURSES_SELECTED", "Select at least one course and the requested hours.");
-  }
-
-  // Probation students cannot receive extra hours
-  const probation =
-    student.advisingReason === "probation" ||
-    (typeof student.gpa === "number" && student.gpa >= PROBATION_GPA);
-  if (probation) {
-    throw new AdvisingError(400, "PROBATION_STUDENT", "Probation students cannot receive extra hours.");
   }
 
   const existing = await ExtraHoursRequest.findOne({ student: studentId, decision: "pending" });
@@ -1135,39 +1165,9 @@ export async function createExtraHoursRequest({ studentId, items, note, advisorI
   const requestedHours = lineItems.reduce((sum, i) => sum + i.hours, 0);
   const totalCost = lineItems.reduce((sum, i) => sum + i.subtotal, 0);
 
-  // Allowance rules (requirements 59 and 83)
-  const standardAllowance = standardAllowanceForSemester(history.student.currentSemester);
-  if (standardAllowance === null) {
-    throw new AdvisingError(
-      400,
-      "ALLOWANCE_NOT_DEFINED",
-      "The standard credit-hour allowance is not defined for this student's semester."
-    );
-  }
-
-  const graduatingWithinOneYear = await hasAcceptedGraduationPlan(studentId);
-  const headroom = MAX_TOTAL_HOURS - standardAllowance;
-  const maxExtraHours = graduatingWithinOneYear
-    ? headroom
-    : Math.min(MAX_EXTRA_NOT_GRADUATING, headroom);
-  const totalHoursAfter = standardAllowance + requestedHours;
-
-  if (maxExtraHours <= 0) {
-    throw new AdvisingError(
-      400,
-      "NO_EXTRA_HOURS_ALLOWED",
-      `This student's standard allowance (${standardAllowance}) already equals the ${MAX_TOTAL_HOURS}-hour maximum.`
-    );
-  }
-  if (requestedHours > maxExtraHours) {
-    throw new AdvisingError(
-      400,
-      "OVER_EXTRA_ALLOWANCE",
-      graduatingWithinOneYear
-        ? `At most ${maxExtraHours} extra hours are allowed (${MAX_TOTAL_HOURS} total).`
-        : `A student not graduating within one year may add at most ${maxExtraHours} hours above the standard allowance of ${standardAllowance}.`
-    );
-  }
+  // Probation, standard allowance, 34-hour cap and the +3 rule (requirements 59 and 83)
+  const { standardAllowance, maxExtraHours, totalHoursAfter, graduatingWithinOneYear } =
+    await checkExtraHoursEligibility({ student, studentId, requestedHours });
 
   const request = await ExtraHoursRequest.create({
     student: studentId,
@@ -1301,25 +1301,15 @@ export async function decideExtraHoursRequest({ requestId, decision, note, coord
   }
 
   if (decision === "approved") {
-    // Approval confirms the eligibility rules and the itemized cost
-    const student = await User.findOne({ _id: request.student, role: "student" }).select("advisingReason gpa");
-    const probation =
-      student?.advisingReason === "probation" ||
-      (typeof student?.gpa === "number" && student.gpa >= PROBATION_GPA);
+  const student = await User.findOne({ _id: request.student, role: "student" })
+    .select("advisingReason gpa currentSemester");
+  await checkExtraHoursEligibility({ student, studentId: request.student, requestedHours: request.requestedHours });
 
-    if (probation) {
-      throw new AdvisingError(
-        400,
-        "PROBATION_STUDENT",
-        "This student is on probation, so extra hours cannot be approved."
-      );
-    }
-
-    const recomputedCost = request.items.reduce((sum, i) => sum + i.hours * i.pricePerHour, 0);
-    if (recomputedCost !== request.totalCost) {
-      throw new AdvisingError(409, "COST_MISMATCH", "The itemized cost does not match the request total.");
-    }
+  const recomputedCost = request.items.reduce((sum, i) => sum + i.hours * i.pricePerHour, 0);
+  if (recomputedCost !== request.totalCost) {
+    throw new AdvisingError(409, "COST_MISMATCH", "The itemized cost does not match the request total.");
   }
+}
 
   // Update only if it is still pending, so two coordinators cannot both decide it
   const updated = await ExtraHoursRequest.findOneAndUpdate(
