@@ -468,7 +468,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
               })
             }
           >
-            Build schedule
+            Choose courses
           </button>
         </div>
       )}

@@ -177,8 +177,8 @@ function DraftSchedule() {
           <button className="button secondary" onClick={() => navigate(backTarget)}>
             ← Back to student
           </button>
-          <p className="eyebrow">ADVISING</p>
-          <h1>Build schedule</h1>
+          <p className="eyebrow">ADVISING · STEP 1 OF 2</p>
+          <h1>Choose courses</h1>
           {student && (
             <p className="page-description">
               {student.fullName} ({student.studentId}) · {student.major} · Semester{" "}
@@ -317,6 +317,14 @@ function DraftSchedule() {
             <ValidationIssues validation={data.validation} />
 
             <SaveDraftPanel key={`${draft._id}-${draft.savedAt}`} draft={draft} onSave={handleSaveDraft} />
+
+            {/* Step 2 (Requirements 75-78, 80-82): slots, then Ready for Student Review */}
+            <button
+              className="button primary"
+              onClick={() => navigate(`/advising-schedules/${student.studentId}`)}
+            >
+              Next: assign slots and review →
+            </button>
           </div>
         )}
       </section>
