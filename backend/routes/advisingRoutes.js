@@ -12,6 +12,7 @@ import {
   getAdvisorStudents,
   getAcademicHistory,
   getTranscript,
+  getStudentAdvisingOverview,
   requestMandatoryRemoval,
   requestExtraHours,
   getExtraHoursRequests,
@@ -243,8 +244,8 @@ router.get("/my/history", requireStudent, getMyHistory);
 router.get("/my/years", requireStudent, getMyYears);
 router.get("/my/transcript/:year", requireStudent, getMyTranscript);
 router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
-
 router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
+
 
 
 
@@ -294,4 +295,25 @@ router.post(
   requireAdvisingStudent,
   payMyExtraHoursRequest
 );
+
+function requireStaff(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({
+      error: { code: "UNAUTHENTICATED", message: "You need to be signed in." },
+    });
+  }
+  if (!["advisor", "coordinator", "administrator"].includes(req.user.role)) {
+    return res.status(403).json({
+      error: {
+        code: "FORBIDDEN",
+        message: "Only advisors, coordinators and administrators can access this resource.",
+      },
+    });
+  }
+  next();
+}
+
+// Req 59: advising reason, credit-hour allowance, schedule status and bachelor eligibility
+router.get("/students/:studentId/overview", requireStaff, getStudentAdvisingOverview);
+
 export default router;

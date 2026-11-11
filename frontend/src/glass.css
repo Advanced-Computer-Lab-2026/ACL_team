@@ -2857,6 +2857,88 @@ input[aria-invalid="true"] {
   font-size: 1.05rem;
 }
 
+/* Requirement 59: advising summary card */
+.advising-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.advising-summary-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--glass-border);
+}
+
+.advising-summary-grid small,
+.advising-summary-grid span:not(.status-badge) {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.advising-summary-grid strong {
+  font-size: 1.05rem;
+}
+
+/* Build schedule page (Requirements 60, 62, 63, 70-74, 79) */
+.build-schedule-term {
+  margin-bottom: 16px;
+}
+
+.build-schedule-empty h2,
+.build-schedule-draft h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.build-schedule-draft h3 {
+  margin: 20px 0 8px;
+  font-size: 1rem;
+}
+
+.draft-hours {
+  margin: 12px 0 4px;
+}
+
+.draft-hours .error-message {
+  margin: 0;
+}
+
+.validation-issues ul {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.save-draft {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.save-draft textarea {
+  width: 100%;
+}
+
+.mandatory-select .acad-table {
+  margin-bottom: 12px;
+}
+
+.build-schedule-empty p {
+  margin: 0 0 14px;
+  color: var(--muted);
+}
+
 .page-container .template-tabs {
   align-self: flex-start;
   margin-bottom: 0;

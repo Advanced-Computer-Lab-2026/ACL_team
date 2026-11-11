@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useConfirm } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
+import AdvisingSummary from "../components/AdvisingSummary.jsx";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import {
@@ -187,6 +188,11 @@ function StudentDetails() {
           {student.accountStatus}
         </span>
       </div>
+
+      {/* Req 59: Advisors and Coordinators see this on the academic page instead */}
+      {user?.role === "administrator" && student.studentType === "advising" && (
+        <AdvisingSummary studentId={student.id} />
+      )}
 
       <div className="student-details-grid">
         <section className="student-details-card">

@@ -55,6 +55,7 @@ import StudentPreferencesList from "./pages/StudentPreferencesList.jsx";
 // Advisor pages
 import AdvisorStudents from "./pages/AdvisorStudents";
 import StudentAdvisingDetails from "./pages/StudentAdvisingDetails";
+import DraftSchedule from "./pages/DraftSchedule";
 
 // Member 7 - Graduation plans (Reqs 103-107, 110-114)
 import GraduationPlans from "./pages/GraduationPlans.jsx";
@@ -399,6 +400,11 @@ function App() {
                         element={
                           <StudentAdvisingDetails mode="advisor" />
                         }
+                      />
+
+                      <Route
+                        path="/students/:studentId/draft"
+                        element={<DraftSchedule />}
                       />
 
                       <Route

@@ -12,6 +12,7 @@ import { useToast } from "../components/feedbackContext.js";
 import RemovalRequestModal from "../components/RemovalRequestModal";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import AdvisingSummary from "../components/AdvisingSummary";
 import { useAuth } from "../context/useAuth.js";
 import ExtraHoursPanel from "../components/ExtraHoursPanel";
 
@@ -454,6 +455,23 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
           </div>
         </div>
       </div>
+
+      {!isSelf && <AdvisingSummary studentId={studentId} />}
+
+      {!isSelf && (
+        <div>
+          <button
+            className="button primary"
+            onClick={() =>
+              navigate(`/students/${studentId}/draft`, {
+                state: { backTo: location.pathname },
+              })
+            }
+          >
+            Choose courses
+          </button>
+        </div>
+      )}
 
       <div className="template-tabs" role="tablist">
         {tabs.map((tab) => (

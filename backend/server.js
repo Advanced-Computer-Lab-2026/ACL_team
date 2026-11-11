@@ -26,6 +26,7 @@ import slotChangeRequestRoutes from "./routes/slotChangeRequestRoutes.js";
 import swapRequestRoutes from "./routes/swapRequestRoutes.js";
 import advisingScheduleRoutes from "./routes/advisingScheduleRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
+import draftScheduleRoutes from "./routes/draftScheduleRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
 import currentTermRoutes from "./routes/currentTermRoutes.js";
 // Member 7 - Graduation plans (Reqs 103-107, 110-114)
@@ -99,6 +100,11 @@ app.use("/api/student-management", studentDirectoryRoutes);
 // Advising
 // =========================
 app.use("/api/advising", advisingRoutes);
+
+// =========================
+// Advising Drafts (building an advising student's schedule)
+// =========================
+app.use("/api/drafts", draftScheduleRoutes);
 
 // =========================
 // Academic Terms

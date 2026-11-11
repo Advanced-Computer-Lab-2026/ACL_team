@@ -59,6 +59,25 @@ const studentScheduleSchema = new mongoose.Schema(
     processedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     // True when the system placed the student in a random template with free seats
     autoAssigned: { type: Boolean, default: false },
+    // Advising drafts: the mandatory courses (failed / unattended) chosen first.
+    // Always a subset of `courses`; they cannot be removed as normal courses.
+    mandatoryCourses: [{ type: mongoose.Schema.Types.ObjectId, ref: "Course" }],
+    // Set once the mandatory selection is saved; other courses come after it
+    mandatorySelectedAt: { type: Date },
+    // Req 60: the bachelor project, done in Winter or Spring. Up to four other
+    // courses (two core, two humanities) go with it, all as extra hours.
+    bachelorProject: {
+      season: { type: String, enum: ["Winter", "Spring"] },
+      addedAt: { type: Date },
+      addedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    },
+    // Advising drafts: who opened the draft and who last saved a change
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    // Advising drafts: an incomplete draft saved to continue later (Req 74)
+    draftNotes: { type: String, trim: true, maxlength: 2000 },
+    savedAt: { type: Date },
+    savedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }
 );
