@@ -4,9 +4,10 @@ import { useState } from "react";
  * Requirement 63: choose which mandatory (failed / unattended) courses the
  * draft includes. They are selected before other courses and use up the
  * credit-hour allowance first. Courses without a published offering in the
- * term cannot be ticked.
+ * term cannot be ticked. The selection must be saved once (even when nothing
+ * can be ticked) before other courses can be added.
  */
-function MandatoryCourses({ mandatory, allowance, editable, onSave }) {
+function MandatoryCourses({ mandatory, allowance, editable, selectedAt, onSave }) {
   const savedIds = mandatory.candidates.filter((c) => c.selected).map((c) => c.courseId);
   const [chosen, setChosen] = useState(savedIds);
   const [saving, setSaving] = useState(false);
@@ -83,8 +84,8 @@ function MandatoryCourses({ mandatory, allowance, editable, onSave }) {
         </div>
       )}
 
-      {editable && mandatory.candidates.length > 0 && (
-        <button className="button primary" onClick={save} disabled={saving || !changed}>
+      {editable && (
+        <button className="button primary" onClick={save} disabled={saving || (!changed && Boolean(selectedAt))}>
           {saving ? "Saving..." : "Save mandatory selection"}
         </button>
       )}

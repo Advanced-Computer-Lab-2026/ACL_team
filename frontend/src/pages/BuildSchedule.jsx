@@ -246,6 +246,7 @@ function BuildSchedule() {
               mandatory={data.mandatory}
               allowance={data.allowance}
               editable={draft.editable}
+              selectedAt={draft.mandatorySelectedAt}
               onSave={handleSaveMandatory}
             />
 
