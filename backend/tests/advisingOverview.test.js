@@ -153,6 +153,14 @@ test("Req 59: probation (GPA 3.70 or above) cuts 25% rounded up and blocks incre
   assert.equal(calculateCreditHourAllowance({ currentSemester: 3, gpa: 3.69 }).onProbation, false);
 });
 
+test("Req 59: a student recorded as on probation counts as probation, like the extra-hours flow", () => {
+  const recorded = { currentSemester: 5, gpa: 2.5 };
+
+  assert.equal(calculateCreditHourAllowance({ ...recorded, advisingReason: "probation" }).allowedHours, 23);
+  assert.equal(calculateCreditHourAllowance({ ...recorded, academicStanding: "Probation" }).onProbation, true);
+  assert.equal(calculateCreditHourAllowance(recorded).onProbation, false);
+});
+
 /* ---------------- endpoint ---------------- */
 
 test("Req 59: overview returns reason, allowance and a calculated schedule status", async () => {

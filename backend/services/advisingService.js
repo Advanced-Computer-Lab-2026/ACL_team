@@ -1446,10 +1446,18 @@ const ENGLISH_COURSE = /^(AS|SM|CPS|RPW)\s/;
  * the semester 3-4 allowance. Probation students get 25% fewer hours, rounded
  * up, and cannot receive an increase.
  */
-export function calculateCreditHourAllowance({ currentSemester, gpa }) {
-  const semester = currentSemester || 1;
+// Probation: GPA 3.70 or above, or already recorded as on probation. The same
+// rule the extra-hours flow (Requirements 83 and 91-92) uses.
+export function isOnProbation(student) {
+  if (!student) return false;
+  if (student.advisingReason === "probation" || student.academicStanding === "Probation") return true;
+  return typeof student.gpa === "number" && student.gpa >= PROBATION_GPA;
+}
+
+export function calculateCreditHourAllowance(student) {
+  const semester = student.currentSemester || 1;
   const standardHours = semester <= 4 ? 34 : semester <= 6 ? 30 : semester === 7 ? 28 : 24;
-  const onProbation = typeof gpa === "number" && gpa >= PROBATION_GPA;
+  const onProbation = isOnProbation(student);
   const allowedHours = onProbation ? Math.ceil(standardHours * 0.75) : standardHours;
 
   return {
