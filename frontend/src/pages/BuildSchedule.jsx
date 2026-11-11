@@ -238,6 +238,12 @@ function BuildSchedule() {
               Last saved {formatDateTime(draft.updatedAt)}
               {draft.updatedBy?.fullName ? ` by ${draft.updatedBy.fullName}` : ""}
             </p>
+            {!draft.editable && (
+              <p className="error-message">
+                This schedule is '{draft.status}', so it can't be edited. Only Draft or Reopened
+                schedules can be changed.
+              </p>
+            )}
 
             <DraftHoursSummary hours={data.hours} />
 
