@@ -66,6 +66,8 @@ import ExitExamRequests from "./pages/ExitExamRequests.jsx";
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
 import Sidebar, { SidebarRail } from "./components/Sidebar";
 
+import MandatoryRemovalRequests from "./pages/MandatoryRemovalRequests";
+
 function Placeholder({ title }) {
   return (
     <div>
@@ -478,6 +480,7 @@ function App() {
                           <Placeholder title="Requests" />
                         }
                       />
+                      <Route path="/coordinator/mandatory-removals" element={<MandatoryRemovalRequests />} />
 
                     </Routes>
 

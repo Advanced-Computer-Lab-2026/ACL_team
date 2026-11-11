@@ -13,6 +13,8 @@ import {
   getAcademicHistory,
   getTranscript,
   requestMandatoryRemoval,
+  getAllMandatoryRemovalRequests,
+  decideMandatoryRemoval,
 } from "../controllers/advisingController.js";
 
 import {
@@ -238,9 +240,10 @@ router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
 
 router.post(
   "/students/:studentId/mandatory-courses/:courseCode/removal-request",
-  /* your advisor-only middleware */
+ requireAdvisorOnly,
   requestMandatoryRemoval
 );
-
+router.get("/coordinator/mandatory-removals", requireCoordinator, getAllMandatoryRemovalRequests);
+router.patch("/coordinator/mandatory-removals/:requestId/decision", requireCoordinator, decideMandatoryRemoval);
 export default router;
 

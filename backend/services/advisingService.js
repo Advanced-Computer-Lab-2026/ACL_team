@@ -5,7 +5,10 @@ import { sendAdvisorSystemEmail } from "./emailService.js";
 import AcademicRecord from "../models/AcademicRecord.js";
 import Course from "../models/Course.js";
 import StudentSchedule from "../models/StudentSchedule.js";
-import MandatoryRemovalRequest, { REMOVAL_REASON_TYPES } from "../models/MandatoryRemovalRequest.js";
+import MandatoryRemovalRequest from "../models/MandatoryRemovalRequest.js";
+import { REMOVAL_REASON_TYPES } from "../models/MandatoryRemovalRequest.js";
+import Slot from "../models/Slot.js";
+
 
 export class AdvisingError extends Error {
   constructor(status, code, message) {
@@ -1006,4 +1009,184 @@ export async function createMandatoryRemovalRequest({
   });
 
   return { request };
+}
+/*
+============================================================
+REQUIREMENTS 65, 66, 67, 68
+Coordinator lists, searches, filters and opens mandatory-course removal requests.
+============================================================
+*/
+const REMOVAL_STATUSES = ["pending", "approved", "rejected"];
+
+export async function listMandatoryRemovalRequestsForCoordinator({ query, filters = {} }) {
+  const match = {};
+
+  // Requirement 66: student ID, course code, or advisor name / GUC email
+  const q = String(query || "").trim();
+  if (q) {
+    const rx = { $regex: escapeRegex(q), $options: "i" };
+    const [students, advisors] = await Promise.all([
+      User.find({ role: "student", studentId: rx }).select("_id").lean(),
+      User.find({ role: "advisor", $or: [{ fullName: rx }, { email: rx }] }).select("_id").lean(),
+    ]);
+
+    match.$or = [
+      { student: { $in: students.map((s) => s._id) } },
+      { advisor: { $in: advisors.map((a) => a._id) } },
+      { courseCode: rx },
+    ];
+  }
+
+  // Requirement 67: advisor, status and submission date
+  if (filters.advisorId) {
+    if (!mongoose.isValidObjectId(filters.advisorId)) {
+      throw new AdvisingError(400, "INVALID_ADVISOR_FILTER", "Invalid advisor filter.");
+    }
+    match.advisor = filters.advisorId;
+  }
+
+  if (filters.status) {
+    if (!REMOVAL_STATUSES.includes(filters.status)) {
+      throw new AdvisingError(400, "INVALID_STATUS_FILTER", "Invalid status filter.");
+    }
+    match.status = filters.status;
+  }
+
+  if (filters.dateFrom || filters.dateTo) {
+    match.createdAt = {};
+
+    if (filters.dateFrom) {
+      const from = new Date(`${filters.dateFrom}T00:00:00`);
+      if (Number.isNaN(from.getTime())) {
+        throw new AdvisingError(400, "INVALID_DATE_FILTER", "Invalid 'from' date.");
+      }
+      match.createdAt.$gte = from;
+    }
+
+    if (filters.dateTo) {
+      const to = new Date(`${filters.dateTo}T23:59:59.999`);
+      if (Number.isNaN(to.getTime())) {
+        throw new AdvisingError(400, "INVALID_DATE_FILTER", "Invalid 'to' date.");
+      }
+      match.createdAt.$lte = to;
+    }
+  }
+
+  // Requirement 65 and 68: every request with the details needed to open it
+  const requests = await MandatoryRemovalRequest.find(match)
+    .populate("student", "fullName studentId email major currentSemester gpa")
+    .populate("advisor", "fullName email")
+    .populate("decidedBy", "fullName email")
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return { requests };
+}
+
+/*
+============================================================
+REQUIREMENT 69
+Coordinator approves or rejects a mandatory-course removal request.
+Approval removes the course from the mandatory list (the list already
+ignores approved requests) and from any unprocessed draft schedule.
+============================================================
+*/
+async function removeCourseFromUnprocessedDrafts(studentId, courseCode) {
+  const course = await Course.findOne({ code: courseCode }).select("_id").lean();
+  if (!course) return 0;
+
+  const schedules = await StudentSchedule.find({ student: studentId, courses: course._id });
+  let updated = 0;
+
+  for (const schedule of schedules) {
+    // A processed schedule is final and must not change
+    if (normalizeStatus(schedule.status) === normalizeStatus("Processed")) continue;
+
+    const courseSlots = await Slot.find({ _id: { $in: schedule.slots }, course: course._id })
+      .select("_id")
+      .lean();
+    const slotIds = courseSlots.map((s) => String(s._id));
+
+    schedule.courses = schedule.courses.filter((c) => String(c) !== String(course._id));
+    schedule.slots = schedule.slots.filter((s) => !slotIds.includes(String(s)));
+    await schedule.save();
+
+    // Free the seats the removed slots were holding
+    if (slotIds.length) {
+      await Slot.updateMany(
+        { _id: { $in: slotIds }, assignedCount: { $gt: 0 } },
+        { $inc: { assignedCount: -1 } }
+      );
+    }
+
+    updated += 1;
+  }
+
+  return updated;
+}
+
+export async function decideMandatoryRemovalRequest({ requestId, decision, note, coordinatorId }) {
+  if (!coordinatorId || !mongoose.isValidObjectId(coordinatorId)) {
+    throw new AdvisingError(401, "UNAUTHENTICATED", "You need to be signed in.");
+  }
+
+  const coordinator = await User.findOne({ _id: coordinatorId, role: "coordinator", active: true });
+  if (!coordinator) {
+    throw new AdvisingError(403, "COORDINATOR_NOT_FOUND", "Only a coordinator can decide removal requests.");
+  }
+
+  if (!mongoose.isValidObjectId(requestId)) {
+    throw new AdvisingError(400, "INVALID_REQUEST_ID", "Invalid request ID.");
+  }
+  if (decision !== "approved" && decision !== "rejected") {
+    throw new AdvisingError(400, "INVALID_DECISION", "Decision must be approved or rejected.");
+  }
+
+  const decisionNote = String(note || "").trim();
+  if (!decisionNote) {
+    throw new AdvisingError(400, "NOTE_REQUIRED", "Please provide a response note.");
+  }
+
+  const existing = await MandatoryRemovalRequest.findById(requestId).select("status");
+  if (!existing) {
+    throw new AdvisingError(404, "REQUEST_NOT_FOUND", "Removal request was not found.");
+  }
+  if (existing.status !== "pending") {
+    throw new AdvisingError(409, "ALREADY_DECIDED", "This request has already been decided.");
+  }
+
+  // Update only if it is still pending, so two coordinators cannot both decide it
+  const updated = await MandatoryRemovalRequest.findOneAndUpdate(
+    { _id: requestId, status: "pending" },
+    { $set: { status: decision, decisionNote, decidedBy: coordinator._id, decidedAt: new Date() } },
+    { new: true }
+  );
+
+  if (!updated) {
+    throw new AdvisingError(409, "ALREADY_DECIDED", "This request has already been decided.");
+  }
+
+  let draftsUpdated = 0;
+
+  if (decision === "approved") {
+    try {
+      draftsUpdated = await removeCourseFromUnprocessedDrafts(updated.student, updated.courseCode);
+    } catch (error) {
+      // The approval is saved; the coordinator can see it and the list already excludes the course
+      console.error("Failed to remove the course from draft schedules:", error.message);
+    }
+  }
+
+  try {
+    await notifyUser(updated.advisor, {
+      title: decision === "approved" ? "Course removal approved" : "Course removal rejected",
+      message: `Your request to remove ${updated.courseCode} from the mandatory courses was ${decision}. Coordinator note: ${decisionNote}`,
+      type: "advising",
+      link: `/students/${updated.student}/advising`,
+    });
+  } catch (error) {
+    console.error("Failed to send removal decision notification:", error.message);
+  }
+
+  return { request: updated, draftsUpdated };
 }

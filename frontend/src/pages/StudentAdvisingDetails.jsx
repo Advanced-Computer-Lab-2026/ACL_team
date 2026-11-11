@@ -7,7 +7,9 @@ import {
   getMyAcademicHistory,
   getMyYears,
   getMyTranscript,
+  requestMandatoryCourseRemoval,
 } from "../services/advisingService";
+import { useToast } from "../components/feedbackContext.js";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
@@ -45,6 +47,13 @@ const HISTORY_TABS = [
   { id: "completed", label: "Completed" },
   { id: "current", label: "Current" },
   { id: "remaining", label: "Remaining" },
+];
+
+const REMOVAL_REASON_TYPES = [
+  { value: "incorrect_first_makeup", label: "Incorrect designation: first makeup" },
+  { value: "incorrect_second_makeup", label: "Incorrect designation: second makeup" },
+  { value: "deferral_over_157_hours", label: "Deferral: over 157 completed hours" },
+  { value: "deferral_restricted_pair", label: "Deferral: restricted CS / Math / Physics pair" },
 ];
 
 // The three course lists, one at a time, with their counts on the switch
@@ -213,6 +222,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   const { studentId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const toast = useToast();
   const isSelf = mode === "self";
 
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -225,6 +235,11 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   const [transcript, setTranscript] = useState(null);
   const [transcriptLoading, setTranscriptLoading] = useState(false);
   const [transcriptError, setTranscriptError] = useState("");
+  const [requestingCourse, setRequestingCourse] = useState(null);
+  const [removalReasonType, setRemovalReasonType] = useState("");
+  const [removalReason, setRemovalReason] = useState("");
+  const [relatedCourseCode, setRelatedCourseCode] = useState("");
+  const [submittingRemoval, setSubmittingRemoval] = useState(false);
 
   const backTarget =
     mode === "advisor"
@@ -353,6 +368,40 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
 
     const fileYear = String(transcript.year).replace("/", "-");
     doc.save(`Transcript_${student.studentId || "student"}_${fileYear}.pdf`);
+  }
+
+  function startRemovalRequest(course) {
+    setRequestingCourse(course);
+    setRemovalReasonType("");
+    setRemovalReason("");
+    setRelatedCourseCode("");
+  }
+
+  async function submitRemovalRequest(event) {
+    event.preventDefault();
+    if (!requestingCourse) return;
+
+    try {
+      setSubmittingRemoval(true);
+      const request = {
+        reasonType: removalReasonType,
+        reason: removalReason,
+        ...(removalReasonType === "deferral_restricted_pair" ? { relatedCourseCode } : {}),
+      };
+      const result = await requestMandatoryCourseRemoval(studentId, requestingCourse.code, request);
+      setHistory((current) => ({
+        ...current,
+        mandatoryCandidates: current.mandatoryCandidates.map((course) =>
+          course.code === requestingCourse.code ? { ...course, removalPending: true } : course
+        ),
+      }));
+      setRequestingCourse(null);
+      toast.success(result.message || "Removal request submitted.", "Request sent");
+    } catch (err) {
+      toast.error(errorMessage(err, "The removal request could not be submitted."), "Could not send request");
+    } finally {
+      setSubmittingRemoval(false);
+    }
   }
 
   const tabs = [
@@ -497,7 +546,70 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
             {mandatory.length === 0 ? (
               <p className="acad-empty">No mandatory candidates found.</p>
             ) : (
-              <div className="acad-table"><table>
+              <>
+                {requestingCourse && (
+                  <form className="removal-request-form" onSubmit={submitRemovalRequest}>
+                    <h3>Request removal: {requestingCourse.code} · {requestingCourse.name}</h3>
+                    <label htmlFor="removal-reason-type">Reason category</label>
+                    <select
+                      id="removal-reason-type"
+                      value={removalReasonType}
+                      onChange={(event) => {
+                        setRemovalReasonType(event.target.value);
+                        setRelatedCourseCode("");
+                      }}
+                      required
+                    >
+                      <option value="">Select a reason</option>
+                      {REMOVAL_REASON_TYPES.map((reason) => (
+                        <option key={reason.value} value={reason.value}>{reason.label}</option>
+                      ))}
+                    </select>
+                    {removalReasonType === "deferral_restricted_pair" && (
+                      <>
+                        <label htmlFor="related-course-code">Other course in the same term</label>
+                        <select
+                          id="related-course-code"
+                          value={relatedCourseCode}
+                          onChange={(event) => setRelatedCourseCode(event.target.value)}
+                          required
+                        >
+                          <option value="">Select another remaining course</option>
+                          {(history?.remaining || [])
+                            .filter((course) => course.code !== requestingCourse.code)
+                            .map((course) => (
+                              <option key={course.code} value={course.code}>
+                                {course.code} · {course.name}
+                              </option>
+                            ))}
+                        </select>
+                      </>
+                    )}
+                    <label htmlFor="removal-reason">Reason</label>
+                    <textarea
+                      id="removal-reason"
+                      value={removalReason}
+                      onChange={(event) => setRemovalReason(event.target.value)}
+                      maxLength={1000}
+                      rows={4}
+                      required
+                    />
+                    <div className="removal-request-actions">
+                      <button
+                        className="button secondary"
+                        type="button"
+                        onClick={() => setRequestingCourse(null)}
+                        disabled={submittingRemoval}
+                      >
+                        Cancel
+                      </button>
+                      <button className="button primary" type="submit" disabled={submittingRemoval}>
+                        {submittingRemoval ? "Sending..." : "Submit request"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+                <div className="acad-table"><table>
                 <thead>
                   <tr>
                     <th>Code</th>
@@ -508,6 +620,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                     <th>Recommended Semester</th>
                     <th>Offering Season</th>
                     <th>Prerequisites</th>
+                    {mode === "advisor" && <th>Action</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -521,10 +634,26 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                       <td>{c.recommendedSemester ?? "—"}</td>
                       <td>{joinList(c.offeringSeason)}</td>
                       <td>{joinList(c.prerequisites, "None")}</td>
+                      {mode === "advisor" && (
+                        <td>
+                          {c.removalPending ? (
+                            <span>Request pending</span>
+                          ) : (
+                            <button
+                              className="button secondary"
+                              type="button"
+                              onClick={() => startRemovalRequest(c)}
+                            >
+                              Request removal
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
-              </table></div>
+                </table></div>
+              </>
             )}
           </div>
         )}

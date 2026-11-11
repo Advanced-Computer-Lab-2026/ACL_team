@@ -107,3 +107,35 @@ export async function getMyTranscript(year) {
   const response = await api.get(`/advising/my/transcript/${encodeURIComponent(year)}`);
   return response.data;
 }
+
+export async function requestMandatoryCourseRemoval(studentId, courseCode, request) {
+  const response = await api.post(
+    `/advising/students/${studentId}/mandatory-courses/${encodeURIComponent(courseCode)}/removal-request`,
+    request
+  );
+  return response.data;
+}
+
+/**
+ * Requirements 65, 66, 67, 68 (Coordinator)
+ */
+export async function getMandatoryRemovalRequestsForCoordinator(query, filters = {}) {
+  const params = {};
+  if (query) params.query = query;
+  for (const [key, value] of Object.entries(filters || {})) {
+    if (value) params[key] = value;
+  }
+  const response = await api.get("/advising/coordinator/mandatory-removals", { params });
+  return response.data;
+}
+
+/**
+ * Requirement 69 (Coordinator)
+ */
+export async function decideMandatoryRemovalRequest(requestId, decision, note) {
+  const response = await api.patch(`/advising/coordinator/mandatory-removals/${requestId}/decision`, {
+    decision,
+    note,
+  });
+  return response.data;
+}

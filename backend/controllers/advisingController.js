@@ -10,6 +10,8 @@ import {
   getStudentAcademicHistory,
   getStudentTranscriptByYear,
   createMandatoryRemovalRequest,
+  listMandatoryRemovalRequestsForCoordinator,
+  decideMandatoryRemovalRequest,
 } from "../services/advisingService.js";
 
 function handleError(res, error) {
@@ -209,6 +211,40 @@ export async function requestMandatoryRemoval(req, res) {
     });
 
     return res.status(201).json({ message: "Removal request submitted.", ...result });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+/*
+ * Requirements 65, 66, 67, 68
+ * Coordinator: mandatory-course removal requests with search and filters.
+ */
+export async function getAllMandatoryRemovalRequests(req, res) {
+  try {
+    const { query, ...filters } = req.query;
+    const result = await listMandatoryRemovalRequestsForCoordinator({ query, filters });
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 69
+ * Coordinator: approve or reject a mandatory-course removal request.
+ */
+export async function decideMandatoryRemoval(req, res) {
+  try {
+    const { requestId } = req.params;
+    const { decision, note } = req.body || {};
+    const coordinatorId = req.user?._id || req.user?.id;
+
+    const result = await decideMandatoryRemovalRequest({ requestId, decision, note, coordinatorId });
+
+    return res.status(200).json({
+      message: decision === "approved" ? "Removal approved." : "Removal request rejected.",
+      ...result,
+    });
   } catch (error) {
     return handleError(res, error);
   }

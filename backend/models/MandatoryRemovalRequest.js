@@ -14,10 +14,12 @@ const schema = new mongoose.Schema(
     courseCode: { type: String, required: true },
     courseName: String,
     reasonType: { type: String, enum: REMOVAL_REASON_TYPES, required: true },
-    relatedCourseCode: String, // only for deferral_restricted_pair
+    relatedCourseCode: String,
     reason: { type: String, required: true, trim: true, maxlength: 1000 },
     status: { type: String, enum: ["pending", "approved", "rejected"], default: "pending", index: true },
-    
+    decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    decidedAt: Date,
+    decisionNote: String,
   },
   { timestamps: true }
 );
