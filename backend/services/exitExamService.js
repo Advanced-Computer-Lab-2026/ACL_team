@@ -4,6 +4,7 @@ import Course from "../models/Course.js";
 import ExitExamRequest from "../models/ExitExamRequest.js";
 import User from "../models/User.js";
 import { getStudentAcademicHistory } from "./advisingService.js";
+import { notifyRole, notifyStudent } from "./notificationService.js";
 
 /*
 | Member 7 - Exit exams
@@ -184,6 +185,13 @@ export async function requestExitExam(user, { studentId, courseCode, reason } = 
     throw error;
   }
 
+  await notifyRole("coordinator", {
+    title: "Exit-exam request requires review",
+    message: `${student.fullName} (${student.studentId}) has an exit-exam request for ${code} awaiting a decision.`,
+    type: "exitExamSubmitted",
+    link: "/exit-exams",
+  });
+
   return requestView(await ExitExamRequest.findById(request._id).populate(POPULATE_REQUEST).lean());
 }
 
@@ -270,6 +278,12 @@ export async function decideExitExamRequest(user, requestId, { decision, note } 
 
     throw new ExitExamError(409, "REQUEST_NOT_PENDING", `This request was already ${existing.status.toLowerCase()}.`);
   }
+
+  await notifyStudent(updated.student, "advising", {
+    title: `Your exit-exam request was ${approved ? "approved" : "rejected"}`,
+    message: `The coordinator ${approved ? "approved" : "rejected"} your exit-exam request for ${updated.courseCode}.${cleanNote ? ` ${cleanNote}` : ""}`,
+    type: approved ? "exitExamApproved" : "exitExamRejected",
+  });
 
   return requestView(await ExitExamRequest.findById(requestId).populate(POPULATE_REQUEST).lean());
 }

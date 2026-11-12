@@ -4,6 +4,7 @@ import Course from "../models/Course.js";
 import SlotChangeRequest, { SLOT_CHANGE_STATUSES } from "../models/SlotChangeRequest.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
+import { notifyStudent } from "./notificationService.js";
 import Slot from "../models/Slot.js";
 import { parseCairoDate } from "../utils/cairoTime.js";
 import { SlotChangeError } from "./slotChangeRequestService.js";
@@ -385,15 +386,34 @@ export async function resolveSlotChangeRequest(user, requestId, resolution) {
 
     // Schedule Status Management: Revert to 'Ready for Student Review' if no more pending requests
     const stillPending = await SlotChangeRequest.exists({ schedule: request.schedule, status: "Pending" }).session(session);
+    let scheduleReadyForReview = false;
     if (!stillPending) {
-      await StudentSchedule.updateOne(
+      const result = await StudentSchedule.updateOne(
         { _id: request.schedule, status: "Change Request Pending" },
         { $set: { status: "Ready for Student Review", blockingStep: "Student to review the schedule" } },
         { session }
       );
+      scheduleReadyForReview = result.modifiedCount === 1;
     }
 
     await session.commitTransaction();
+    if (scheduleReadyForReview) {
+      await notifyStudent(request.student, "advising", {
+        title: "Your schedule is ready for review",
+        message: "Your advisor has resolved the open slot-change requests. Review your updated schedule.",
+        type: "advisingScheduleReadyForReview",
+        link: "/schedule",
+      });
+    }
+
+    await notifyStudent(request.student, "advising", {
+      title: `Your slot-change request was ${status.toLowerCase()}`,
+      message: responseNote?.trim()
+        ? `Your request for ${request.course.code} was ${status.toLowerCase()}: ${responseNote.trim()}`
+        : `Your request for ${request.course.code} was ${status.toLowerCase()}.`,
+      type: status === "Approved" ? "slotChangeApproved" : "slotChangeRejected",
+      link: "/slot-changes",
+    });
   } catch (error) {
     await session.abortTransaction();
     throw error;
