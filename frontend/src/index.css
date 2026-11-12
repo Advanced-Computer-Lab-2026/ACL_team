@@ -1393,6 +1393,67 @@ input {
   text-align: left;
 }
 
+.payment-document-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(20, 12, 14, 0.45);
+}
+
+.payment-document {
+  width: min(560px, 100%);
+  max-height: min(80vh, 720px);
+  overflow: auto;
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.18);
+}
+
+.payment-document h2 {
+  margin: 0;
+}
+
+.payment-document-status {
+  margin: 8px 0 0;
+  font-weight: 700;
+}
+
+.payment-document dl {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) 1fr;
+  gap: 10px 16px;
+  margin: 20px 0;
+}
+
+.payment-document dt {
+  color: var(--muted, #667085);
+}
+
+.payment-document dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.payment-document-notice {
+  margin: 0 0 20px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(138, 51, 64, 0.08);
+  font-weight: 700;
+}
+
+.payment-document-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+}
+
 /* ---------- Placeholder pages ---------- */
 
 .placeholder-card {

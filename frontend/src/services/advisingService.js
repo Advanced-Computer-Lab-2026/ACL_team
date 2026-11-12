@@ -72,6 +72,15 @@ export async function getStudentAcademicHistory(studentId) {
 }
 
 /**
+ * Requirement 59 (Advisor / Coordinator / Administrator): advising reason,
+ * credit-hour allowance, schedule status and bachelor-project eligibility.
+ */
+export async function getStudentAdvisingOverview(studentId) {
+  const response = await api.get(`/advising/students/${studentId}/overview`);
+  return response.data;
+}
+
+/**
  * Requirement 55 (Advisor / Coordinator): years the student attended.
  */
 export async function getStudentYears(studentId) {
@@ -157,6 +166,82 @@ export async function chooseExtraHoursSettlement(requestId, option) {
   const response = await api.patch(
     `/advising/my/extra-hours-requests/${requestId}/settlement`,
     { option }
+  );
+  return response.data;
+}
+
+/**
+ * Requirement 91: read-only payment preview. The approved amount comes from the server.
+ */
+export async function getExtraHoursPaymentPreview(requestId) {
+  const response = await api.get(
+    `/advising/my/extra-hours-requests/${requestId}/payment-preview`
+  );
+  return response.data;
+}
+
+/**
+ * Requirement 91: save the schedule the student explicitly selected.
+ */
+export async function linkExtraHoursSchedule(requestId, scheduleId) {
+  const response = await api.post(
+    `/advising/my/extra-hours-requests/${requestId}/schedule-link`,
+    { scheduleId }
+  );
+  return response.data;
+}
+
+/**
+ * Requirement 91: pay the approved amount from the wallet. The body has no amount.
+ */
+export async function payExtraHoursWithWallet(requestId) {
+  const response = await api.post(
+    `/advising/my/extra-hours-requests/${requestId}/payments`,
+    { method: "wallet" }
+  );
+  return response.data;
+}
+
+/**
+ * Requirement 91: start a Paymob checkout. The body has no amount.
+ * The returned URL is Paymob's hosted page. The browser return does not mean paid.
+ */
+export async function payExtraHoursWithGateway(requestId) {
+  const response = await api.post(
+    `/advising/my/extra-hours-requests/${requestId}/payments`,
+    { method: "gateway" }
+  );
+  return response.data;
+}
+
+/**
+ * Requirement 91: read the server's payment state after the browser returns.
+ */
+export async function getExtraHoursPaymentStatus(requestId) {
+  const response = await api.get(
+    `/advising/my/extra-hours-requests/${requestId}/payment-status`
+  );
+  return response.data;
+}
+
+/**
+ * Requirement 92: read-only installment preview. The approved amount comes from the server.
+ */
+export async function getExtraHoursInstallmentPreview(requestId) {
+  const response = await api.get(
+    `/advising/my/extra-hours-requests/${requestId}/installment-preview`
+  );
+  return response.data;
+}
+
+/**
+ * Requirement 92: confirm the next installment. The body has no amount.
+ * The charge stays outstanding, and the approved hours are applied.
+ */
+export async function confirmExtraHoursInstallment(requestId) {
+  const response = await api.post(
+    `/advising/my/extra-hours-requests/${requestId}/installment-confirmation`,
+    {}
   );
   return response.data;
 }

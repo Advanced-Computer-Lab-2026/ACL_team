@@ -26,6 +26,7 @@ import slotChangeRequestRoutes from "./routes/slotChangeRequestRoutes.js";
 import swapRequestRoutes from "./routes/swapRequestRoutes.js";
 import advisingScheduleRoutes from "./routes/advisingScheduleRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
+import draftScheduleRoutes from "./routes/draftScheduleRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
 import currentTermRoutes from "./routes/currentTermRoutes.js";
 // Member 7 - Graduation plans (Reqs 103-107, 110-114)
@@ -35,6 +36,7 @@ import exitExamRoutes from "./routes/exitExamRoutes.js";
 import calendarRoutes from "./routes/calendarRoutes.js";
 // Login
 import authRoutes from "./routes/authRoutes.js";
+import paymobCallbackRoutes from "./routes/paymobCallbackRoutes.js";
 import authenticate from "./middleware/authenticate.js";
 import dns from "node:dns";
 const app = express();
@@ -48,6 +50,9 @@ app.use(express.json());
 // =========================
 // Login does not need a logged-in user, so it is mounted before authenticate
 app.use("/api/auth", authRoutes);
+
+// Paymob's server calls this without a student session. The handler verifies HMAC.
+app.use("/api/payments/paymob", paymobCallbackRoutes);
 
 // Sets req.user from the login token for every route below
 app.use(authenticate);
@@ -95,6 +100,11 @@ app.use("/api/student-management", studentDirectoryRoutes);
 // Advising
 // =========================
 app.use("/api/advising", advisingRoutes);
+
+// =========================
+// Advising Drafts (building an advising student's schedule)
+// =========================
+app.use("/api/drafts", draftScheduleRoutes);
 
 // =========================
 // Academic Terms

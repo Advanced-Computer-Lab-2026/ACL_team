@@ -20,7 +20,7 @@ import MyExtraHoursFinancialHistory from "./pages/MyExtraHoursFinancialHistory.j
 import CourseSlotDetails from "./pages/CourseSlotDetails";
 import EligibleSwapGroups from "./pages/EligibleSwapGroups";
 import ExtraHoursRequests from "./pages/ExtraHoursRequests";
-import MyExtraHours from "./pages/MyExtraHours";
+import MyExtraHours, { ExtraHoursPaymentReturn } from "./pages/MyExtraHours";
 // Member 7 - Whole-schedule swaps (Reqs 35-39)
 import SwapRequests from "./pages/SwapRequests.jsx";
 import AssignStandardGroup from "./pages/AssignStandardGroup";
@@ -55,6 +55,7 @@ import StudentPreferencesList from "./pages/StudentPreferencesList.jsx";
 // Advisor pages
 import AdvisorStudents from "./pages/AdvisorStudents";
 import StudentAdvisingDetails from "./pages/StudentAdvisingDetails";
+import DraftSchedule from "./pages/DraftSchedule";
 
 // Member 7 - Graduation plans (Reqs 103-107, 110-114)
 import GraduationPlans from "./pages/GraduationPlans.jsx";
@@ -402,6 +403,11 @@ function App() {
                       />
 
                       <Route
+                        path="/students/:studentId/draft"
+                        element={<DraftSchedule />}
+                      />
+
+                      <Route
                         path="/coordinator/students/:studentId/academic"
                         element={
                           <StudentAdvisingDetails mode="coordinator" />
@@ -497,6 +503,10 @@ function App() {
                       <Route 
                         path="/my/extra-hours" 
                         element={<MyExtraHours />} 
+                      />
+                      <Route
+                        path="/my/extra-hours/return/:requestId"
+                        element={<ExtraHoursPaymentReturn />}
                       />
     
                     </Routes>

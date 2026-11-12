@@ -38,10 +38,12 @@ const ROUTE_ACCESS = [
   { path: "/my/academic-history", roles: ["student"], studentTypes: ["advising"] },
   { path: "/my/transcript", roles: ["student"], studentTypes: ["advising"] },
   { path: "/my/extra-hours", roles: ["student"], studentTypes: ["advising"] },
+  { path: "/my/extra-hours/return/:requestId", roles: ["student"], studentTypes: ["advising"] },
 
   // Advisors and coordinators
   { path: "/advisor/students", roles: ["advisor"] },
   { path: "/students/:studentId/advising", roles: ["advisor", "coordinator"] },
+  { path: "/students/:studentId/draft", roles: ["advisor", "coordinator"] },
   { path: "/student-preferences", roles: ["advisor", "coordinator"] },
   { path: "/students/:studentId/preferences", roles: ["advisor", "coordinator"] },
 

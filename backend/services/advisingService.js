@@ -7,6 +7,7 @@ import Course from "../models/Course.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import MandatoryRemovalRequest, { REMOVAL_REASON_TYPES } from "../models/MandatoryRemovalRequest.js";
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
+import { extraHoursGatewayRetryEligible } from "./extraHoursGatewayPaymentService.js";
 
 export class AdvisingError extends Error {
   constructor(status, code, message) {
@@ -650,7 +651,9 @@ async function loadAdvisingStudent(studentId, { includeNormal = false } = {}) {
   if (!includeNormal) query.studentType = "advising";
 
   const student = await User.findOne(query)
-    .select("fullName email studentId major currentSemester gpa academicStanding assignedAdvisor")
+    .select(
+      "fullName email studentId major currentSemester gpa academicStanding advisingReason assignedAdvisor updatedAt"
+    )
     .populate("assignedAdvisor", "fullName email")
     .lean();
 
@@ -669,14 +672,14 @@ function recordOrder(record) {
   return startYear * 10 + SEASON_ORDER.indexOf(record.season);
 }
 
-function belongsToMajor(course, major) {
+export function belongsToMajor(course, major) {
   if (course.curriculum && course.curriculum.length) {
     return course.curriculum.some((c) => c.major === major);
   }
   return course.major === major || course.major === "both";
 }
 
-function semesterForMajor(course, major) {
+export function semesterForMajor(course, major) {
   const entry = (course.curriculum || []).find((c) => c.major === major);
   return entry ? entry.semester : course.recommendedSemester;
 }
@@ -1019,11 +1022,10 @@ const MAX_TOTAL_HOURS = 34;
 const MAX_EXTRA_NOT_GRADUATING = 3;
 const REPEATED_PRICE_PER_HOUR = 1000;     // EGP
 const NEW_PRICE_PER_HOUR = 800;           // EGP
-const PROBATION_GPA = 3.7;                // GUC scale: 3.70 or above is probation
 
 // Requirement 59: standard credit-hour allowance by semester.
 // TODO: if your teammate builds this for req 59, import theirs instead.
-function standardAllowanceForSemester(semester) {
+export function standardAllowanceForSemester(semester) {
   const s = Number(semester);
   if (s >= 8) return 24;
   if (s === 7) return 28;
@@ -1051,7 +1053,7 @@ export async function createExtraHoursRequest({ studentId, items, note, advisorI
   if (!advisor) throw new AdvisingError(403, "ADVISOR_NOT_FOUND", "Advisor account was not found.");
 
   const student = await User.findOne({ _id: studentId, role: "student", studentType: "advising" })
-    .select("assignedAdvisor advisingReason gpa");
+    .select("assignedAdvisor advisingReason academicStanding gpa");
   if (!student) {
     throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
   }
@@ -1069,11 +1071,8 @@ export async function createExtraHoursRequest({ studentId, items, note, advisorI
     throw new AdvisingError(400, "NO_COURSES_SELECTED", "Select at least one course and the requested hours.");
   }
 
-  // Probation students cannot receive extra hours
-  const probation =
-    student.advisingReason === "probation" ||
-    (typeof student.gpa === "number" && student.gpa >= PROBATION_GPA);
-  if (probation) {
+  // Probation students cannot receive extra hours (same rule as Requirement 59)
+  if (isOnProbation(student)) {
     throw new AdvisingError(400, "PROBATION_STUDENT", "Probation students cannot receive extra hours.");
   }
 
@@ -1135,15 +1134,8 @@ export async function createExtraHoursRequest({ studentId, items, note, advisorI
   const requestedHours = lineItems.reduce((sum, i) => sum + i.hours, 0);
   const totalCost = lineItems.reduce((sum, i) => sum + i.subtotal, 0);
 
-  // Allowance rules (requirements 59 and 83)
-  const standardAllowance = standardAllowanceForSemester(history.student.currentSemester);
-  if (standardAllowance === null) {
-    throw new AdvisingError(
-      400,
-      "ALLOWANCE_NOT_DEFINED",
-      "The standard credit-hour allowance is not defined for this student's semester."
-    );
-  }
+  // Allowance rules (requirements 59 and 83): the standard allowance from Requirement 59
+  const { standardHours: standardAllowance } = calculateCreditHourAllowance(history.student);
 
   const graduatingWithinOneYear = await hasAcceptedGraduationPlan(studentId);
   const headroom = MAX_TOTAL_HOURS - standardAllowance;
@@ -1302,12 +1294,10 @@ export async function decideExtraHoursRequest({ requestId, decision, note, coord
 
   if (decision === "approved") {
     // Approval confirms the eligibility rules and the itemized cost
-    const student = await User.findOne({ _id: request.student, role: "student" }).select("advisingReason gpa");
-    const probation =
-      student?.advisingReason === "probation" ||
-      (typeof student?.gpa === "number" && student.gpa >= PROBATION_GPA);
+    const student = await User.findOne({ _id: request.student, role: "student" })
+      .select("advisingReason academicStanding gpa");
 
-    if (probation) {
+    if (isOnProbation(student)) {
       throw new AdvisingError(
         400,
         "PROBATION_STUDENT",
@@ -1385,12 +1375,161 @@ export async function getMyApprovedExtraHours(userId) {
     throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
   }
 
-  const requests = await ExtraHoursRequest.find({ student: student._id, decision: "approved" })
-    .select("items requestedHours totalCost decisionNote decidedAt settlementOption settlementStatus createdAt")
+  const stored = await ExtraHoursRequest.find({ student: student._id, decision: "approved" })
+    .select(
+      "items requestedHours totalCost decisionNote decidedAt settlementOption settlementStatus paidAt paymentMethod activation deferredConfirmation createdAt decision gatewayAttempt previousGatewayAttempts settledCapture"
+    )
     .sort({ decidedAt: -1 })
     .lean();
 
+  const requests = [];
+  for (const request of stored) {
+    const retryEligible = await extraHoursGatewayRetryEligible(request);
+    requests.push({
+      _id: request._id,
+      items: request.items,
+      requestedHours: request.requestedHours,
+      totalCost: request.totalCost,
+      decisionNote: request.decisionNote,
+      decidedAt: request.decidedAt,
+      settlementOption: request.settlementOption,
+      settlementStatus: request.settlementStatus,
+      paidAt: request.paidAt,
+      paymentMethod: request.paymentMethod,
+      activation: request.activation,
+      deferredConfirmation: request.deferredConfirmation,
+      createdAt: request.createdAt,
+      retryEligible,
+    });
+  }
+
   return { requests };
+}
+
+/*
+============================================================
+M1 – REQUIREMENT 59
+Advising reason, credit-hour allowance, schedule status and
+bachelor-project eligibility.
+============================================================
+*/
+
+const ADVISING_REASON_LABELS = {
+  probation: "Probation",
+  failedCourses: "More than two failed courses in a season",
+  unattendedCourses: "Unattended courses",
+  undeclaredMajor: "Undeclared CS or DMET major",
+  transfer: "Transfer from another major or university",
+};
+
+// GUC scale: 0.7 is the best grade, so a HIGHER GPA is worse
+export const PROBATION_GPA = 3.7;
+
+// English courses are identified by their code prefix (AS, SM, CPS, RPW)
+const ENGLISH_COURSE = /^(AS|SM|CPS|RPW)\s/;
+
+/*
+ * Standard allowance: 34 hours for semesters 3-4, 30 for 5-6, 28 for 7 and
+ * 24 from 8 onward. The sheet gives no figure for semesters 1-2, so they get
+ * the semester 3-4 allowance. Probation students get 25% fewer hours, rounded
+ * up, and cannot receive an increase.
+ */
+// Probation: GPA 3.70 or above, or already recorded as on probation. The same
+// rule the extra-hours flow (Requirements 83 and 91-92) uses.
+export function isOnProbation(student) {
+  if (!student) return false;
+  if (student.advisingReason === "probation" || student.academicStanding === "Probation") return true;
+  return typeof student.gpa === "number" && student.gpa >= PROBATION_GPA;
+}
+
+export function calculateCreditHourAllowance(student) {
+  const semester = student.currentSemester || 1;
+  const standardHours = semester <= 4 ? 34 : semester <= 6 ? 30 : semester === 7 ? 28 : 24;
+  const onProbation = isOnProbation(student);
+  const allowedHours = onProbation ? Math.ceil(standardHours * 0.75) : standardHours;
+
+  return {
+    standardHours,
+    onProbation,
+    reductionHours: standardHours - allowedHours,
+    allowedHours,
+    canRequestIncrease: !onProbation,
+  };
+}
+
+/*
+ * Eligible when every course from semesters 1-6 and every English course
+ * (including RPW) is passed. Up to two FAILED courses from semesters 1-6 are
+ * tolerated as long as all English courses are complete; any other missing
+ * course (unattended, never taken or still in progress) blocks eligibility.
+ */
+export async function calculateBachelorEligibility(student) {
+  const records = await AcademicRecord.find({ student: student._id })
+    .select("courseCode status")
+    .lean();
+
+  const passedCodes = new Set(records.filter((r) => r.status === "passed").map((r) => r.courseCode));
+  const failedCodes = new Set(records.filter((r) => r.status === "failed").map((r) => r.courseCode));
+
+  const courses = await Course.find({ courseType: { $ne: "elective" }, active: { $ne: false } })
+    .select("code name curriculum major recommendedSemester")
+    .lean();
+  const majorCourses = courses.filter((c) => belongsToMajor(c, student.major));
+
+  const missing = (filter) =>
+    majorCourses
+      .filter((c) => filter(c) && !passedCodes.has(c.code))
+      .map((c) => ({ code: c.code, name: c.name }));
+
+  const missingEnglish = missing((c) => ENGLISH_COURSE.test(c.code));
+  const missingCore = missing(
+    (c) => !ENGLISH_COURSE.test(c.code) && (semesterForMajor(c, student.major) || 99) <= 6
+  );
+  const failedCourses = missingCore.filter((c) => failedCodes.has(c.code));
+  const otherMissing = missingCore.filter((c) => !failedCodes.has(c.code));
+
+  const reasons = [];
+  if (missingEnglish.length) {
+    reasons.push(`English courses not complete: ${missingEnglish.map((c) => c.code).join(", ")}`);
+  }
+  if (otherMissing.length) {
+    reasons.push(
+      `Semester 1-6 courses not complete: ${otherMissing.map((c) => c.code).join(", ")}`
+    );
+  }
+  if (failedCourses.length > 2) {
+    reasons.push(
+      `More than two failed semester 1-6 courses: ${failedCourses.map((c) => c.code).join(", ")}`
+    );
+  }
+
+  return {
+    eligible: reasons.length === 0,
+    reasons,
+    failedCourses,
+    missingEnglish,
+    otherMissing,
+  };
+}
+
+export async function getAdvisingOverview(studentId) {
+  const student = await loadAdvisingStudent(studentId);
+
+  const schedule = await StudentSchedule.findOne({ student: student._id, studentType: "advising" })
+    .sort({ updatedAt: -1 })
+    .lean();
+  const { workflowStatus, blockingStep, lastUpdateTime } = calculateWorkflow(student, schedule);
+
+  return {
+    student: studentSummary(student),
+    advisingReason: {
+      code: student.advisingReason || null,
+      label: ADVISING_REASON_LABELS[student.advisingReason] || "Not recorded",
+    },
+    creditHourAllowance: calculateCreditHourAllowance(student),
+    scheduleStatus: { status: workflowStatus, blockingStep, lastUpdateTime },
+    bachelorProject: await calculateBachelorEligibility(student),
+  };
 }
 
 /*

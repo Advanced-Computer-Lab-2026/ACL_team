@@ -12,6 +12,7 @@ import {
   getAdvisorStudents,
   getAcademicHistory,
   getTranscript,
+  getStudentAdvisingOverview,
   requestMandatoryRemoval,
   requestExtraHours,
   getExtraHoursRequests,
@@ -19,6 +20,12 @@ import {
   getMyExtraHours,
   decideExtraHours,
   chooseMyExtraHoursSettlement,
+  linkMyExtraHoursSchedule,
+  getMyExtraHoursPaymentPreview,
+  getMyExtraHoursInstallmentPreview,
+  confirmMyExtraHoursInstallment,
+  payMyExtraHoursRequest,
+  getMyExtraHoursGatewayStatus,
 } from "../controllers/advisingController.js";
 
 import {
@@ -237,8 +244,8 @@ router.get("/my/history", requireStudent, getMyHistory);
 router.get("/my/years", requireStudent, getMyYears);
 router.get("/my/transcript/:year", requireStudent, getMyTranscript);
 router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
-
 router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
+
 
 
 
@@ -258,4 +265,55 @@ router.patch(
   requireAdvisingStudent,
   chooseMyExtraHoursSettlement
 );
+router.post(
+  "/my/extra-hours-requests/:requestId/schedule-link",
+  requireAdvisingStudent,
+  linkMyExtraHoursSchedule
+);
+router.get(
+  "/my/extra-hours-requests/:requestId/payment-preview",
+  requireAdvisingStudent,
+  getMyExtraHoursPaymentPreview
+);
+router.get(
+  "/my/extra-hours-requests/:requestId/installment-preview",
+  requireAdvisingStudent,
+  getMyExtraHoursInstallmentPreview
+);
+router.post(
+  "/my/extra-hours-requests/:requestId/installment-confirmation",
+  requireAdvisingStudent,
+  confirmMyExtraHoursInstallment
+);
+router.get(
+  "/my/extra-hours-requests/:requestId/payment-status",
+  requireAdvisingStudent,
+  getMyExtraHoursGatewayStatus
+);
+router.post(
+  "/my/extra-hours-requests/:requestId/payments",
+  requireAdvisingStudent,
+  payMyExtraHoursRequest
+);
+
+function requireStaff(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({
+      error: { code: "UNAUTHENTICATED", message: "You need to be signed in." },
+    });
+  }
+  if (!["advisor", "coordinator", "administrator"].includes(req.user.role)) {
+    return res.status(403).json({
+      error: {
+        code: "FORBIDDEN",
+        message: "Only advisors, coordinators and administrators can access this resource.",
+      },
+    });
+  }
+  next();
+}
+
+// Req 59: advising reason, credit-hour allowance, schedule status and bachelor eligibility
+router.get("/students/:studentId/overview", requireStaff, getStudentAdvisingOverview);
+
 export default router;
