@@ -2,9 +2,15 @@ import { useEffect, useState } from "react";
 import { getMyExtraHoursRequests } from "../services/advisingService";
 
 /*
- * Requirement 88
- * Advising student: view my Coordinator-approved extra-hours requests.
+ * Requirements 88 and 95
+ * Advising student: view extra-hours requests and their decision/status history.
  */
+
+const DECISION_LABELS = {
+  pending: "Pending",
+  approved: "Approved",
+  rejected: "Rejected",
+};
 
 const SETTLEMENT_STATUS_LABELS = {
   awaitingPaymentChoice: "Awaiting Payment Choice",
@@ -54,14 +60,14 @@ function MyExtraHours() {
     <div className="page-container">
       <div className="page-header">
         <h1>My Extra Hours</h1>
-        <p>Extra credit-hour requests approved by the Coordinator.</p>
+        <p>Your extra credit-hour request decisions and settlement statuses.</p>
       </div>
 
       {loading && <p className="acad-empty acad-card">Loading your requests...</p>}
       {error && <p className="error-message">{error}</p>}
 
       {!loading && !error && requests.length === 0 && (
-        <p className="acad-empty acad-card">You have no approved extra-hours requests.</p>
+        <p className="acad-empty acad-card">You have no extra-hours requests.</p>
       )}
 
       {!loading &&
@@ -69,12 +75,24 @@ function MyExtraHours() {
         requests.map((r) => (
           <section key={r._id} className="acad-card" style={{ marginBottom: "20px" }}>
             <h2>
-              Approved on {r.decidedAt ? new Date(r.decidedAt).toLocaleDateString() : "—"}
+              Submitted {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "—"}
             </h2>
             <p>
-              <strong>Status:</strong>{" "}
+              <strong>Coordinator decision:</strong>{" "}
+              {DECISION_LABELS[r.decision] || r.decision || "Pending"}
+            </p>
+            <p>
+              <strong>Settlement status:</strong>{" "}
               {SETTLEMENT_STATUS_LABELS[r.settlementStatus] || r.settlementStatus || "—"}
             </p>
+            {r.decidedAt && (
+              <p>
+                <strong>Decision date:</strong> {new Date(r.decidedAt).toLocaleString()}
+              </p>
+            )}
+            {r.decisionNote && (
+              <p><strong>Coordinator note:</strong> {r.decisionNote}</p>
+            )}
 
             <div className="acad-table">
               <table>

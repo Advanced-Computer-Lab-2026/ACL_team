@@ -1195,6 +1195,7 @@ export async function listStudentExtraHoursRequests(studentId) {
 
   const requests = await ExtraHoursRequest.find({ student: studentId })
     .populate("advisor", "fullName email")
+    .populate("decidedBy", "fullName email")
     .sort({ createdAt: -1 })
     .lean();
 
@@ -1360,11 +1361,11 @@ export async function decideExtraHoursRequest({ requestId, decision, note, coord
 
 /*
 ============================================================
-REQUIREMENT 88
-Advising student views their Coordinator-approved extra-hours requests.
+REQUIREMENTS 88 AND 95
+Advising student views their extra-hours requests and decision/settlement status.
 ============================================================
 */
-export async function getMyApprovedExtraHours(userId) {
+export async function listMyExtraHoursRequests(userId) {
   if (!userId || !mongoose.isValidObjectId(userId)) {
     throw new AdvisingError(401, "UNAUTHENTICATED", "You need to be signed in.");
   }
@@ -1375,9 +1376,10 @@ export async function getMyApprovedExtraHours(userId) {
     throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
   }
 
-  const requests = await ExtraHoursRequest.find({ student: student._id, decision: "approved" })
-    .select("items requestedHours totalCost decisionNote decidedAt settlementOption settlementStatus createdAt")
-    .sort({ decidedAt: -1 })
+  const requests = await ExtraHoursRequest.find({ student: student._id })
+    .select("items requestedHours totalCost decision decisionNote decidedBy decidedAt settlementOption settlementStatus createdAt")
+    .populate("decidedBy", "fullName email")
+    .sort({ createdAt: -1 })
     .lean();
 
   return { requests };

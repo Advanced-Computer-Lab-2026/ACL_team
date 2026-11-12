@@ -10,6 +10,7 @@ import Course from "../models/Course.js";
 import AcademicRecord from "../models/AcademicRecord.js";
 import AcademicTerm from "../models/AcademicTerm.js";
 import StudentSchedule from "../models/StudentSchedule.js";
+import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import advisingRoutes from "../routes/advisingRoutes.js";
 
 /*
@@ -457,4 +458,72 @@ test("Req 55: a year with no records returns 404", async () => {
 
   assert.equal(res.status, 404);
   assert.equal(res.body.error.code, "NO_RECORDS_FOUND");
+});
+
+test("Req 95: advising students and advisors can view extra-hours decision and settlement history", async () => {
+  const advisor = await createStaff("advisor", "extra-hours-advisor@guc.edu.eg");
+  const coordinator = await createStaff("coordinator", "extra-hours-coordinator@guc.edu.eg");
+  const student = await createStudent({
+    studentId: "64-55555",
+    fullName: "Extra Hours Student",
+    email: "extra-hours-student@student.guc.edu.eg",
+    assignedAdvisor: advisor,
+  });
+
+  const requestDetails = {
+    student: student._id,
+    advisor: advisor._id,
+    items: [{
+      courseCode: "CSEN 301",
+      courseName: "Software Engineering",
+      hours: 1,
+      repeated: false,
+      pricePerHour: 800,
+      subtotal: 800,
+    }],
+    requestedHours: 1,
+    totalCost: 800,
+  };
+
+  await ExtraHoursRequest.create({ ...requestDetails, decision: "pending" });
+  await ExtraHoursRequest.create({
+    ...requestDetails,
+    decision: "rejected",
+    decisionNote: "The request does not meet the eligibility criteria.",
+    decidedBy: coordinator._id,
+    decidedAt: new Date(),
+  });
+  await ExtraHoursRequest.create({
+    ...requestDetails,
+    decision: "approved",
+    decisionNote: "Approved; choose a settlement option.",
+    decidedBy: coordinator._id,
+    decidedAt: new Date(),
+    settlementOption: "payNow",
+    settlementStatus: "awaitingPaymentChoice",
+  });
+
+  const studentHistory = await call(student, "/api/advising/my/extra-hours-requests");
+  assert.equal(studentHistory.status, 200);
+  assert.deepEqual(
+    studentHistory.body.requests.map((request) => request.decision).sort(),
+    ["approved", "pending", "rejected"]
+  );
+  const approvedForStudent = studentHistory.body.requests.find((request) => request.decision === "approved");
+  assert.equal(approvedForStudent.settlementStatus, "awaitingPaymentChoice");
+  assert.equal(approvedForStudent.decisionNote, "Approved; choose a settlement option.");
+  assert.equal(approvedForStudent.decidedBy.fullName, coordinator.fullName);
+
+  const advisorHistory = await call(
+    advisor,
+    `/api/advising/students/${student._id}/extra-hours-requests`
+  );
+  assert.equal(advisorHistory.status, 200);
+  assert.deepEqual(
+    advisorHistory.body.requests.map((request) => request.decision).sort(),
+    ["approved", "pending", "rejected"]
+  );
+  const rejectedForAdvisor = advisorHistory.body.requests.find((request) => request.decision === "rejected");
+  assert.equal(rejectedForAdvisor.decisionNote, "The request does not meet the eligibility criteria.");
+  assert.equal(rejectedForAdvisor.decidedBy.fullName, coordinator.fullName);
 });

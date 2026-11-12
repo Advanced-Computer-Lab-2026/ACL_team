@@ -4,6 +4,20 @@ import { requestExtraHours, getStudentExtraHoursRequests } from "../services/adv
 
 const REPEATED_PRICE = 1000; // EGP per hour, preview only
 const NEW_PRICE = 800;
+const DECISION_LABELS = {
+  pending: "Pending",
+  approved: "Approved",
+  rejected: "Rejected",
+};
+const SETTLEMENT_STATUS_LABELS = {
+  notAvailable: "Not applicable yet",
+  awaitingPaymentChoice: "Awaiting Payment Choice",
+  paid: "Paid",
+  deferredToNextInstallment: "Deferred to Next Installment",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  refunded: "Refunded",
+};
 
 function errorMessage(err, fallback) {
   return err?.response?.data?.error?.message || err?.response?.data?.message || fallback;
@@ -178,12 +192,13 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
           <table>
             <thead>
               <tr>
-                <th>Date</th>
+                <th>Submitted</th>
                 <th>Courses</th>
                 <th>Hours</th>
                 <th>Cost (EGP)</th>
-                <th>Advisor</th>
                 <th>Decision</th>
+                <th>Settlement status</th>
+                <th>Decision history</th>
               </tr>
             </thead>
             <tbody>
@@ -193,8 +208,17 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
                   <td>{r.items.map((i) => `${i.courseCode} (${i.hours}h)`).join(", ")}</td>
                   <td>{r.requestedHours}</td>
                   <td>{r.totalCost}</td>
-                  <td>{r.advisor?.fullName || "—"}</td>
-                  <td>{r.decision}</td>
+                  <td>{DECISION_LABELS[r.decision] || r.decision || "Pending"}</td>
+                  <td>{SETTLEMENT_STATUS_LABELS[r.settlementStatus] || r.settlementStatus || "—"}</td>
+                  <td>
+                    {r.decisionNote || (r.decision === "pending" ? "Awaiting coordinator decision." : "—")}
+                    {r.decidedAt && (
+                      <small style={{ display: "block", marginTop: "4px" }}>
+                        {r.decidedBy?.fullName ? `${r.decidedBy.fullName} · ` : ""}
+                        {new Date(r.decidedAt).toLocaleString()}
+                      </small>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
