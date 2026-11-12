@@ -8,7 +8,11 @@ import { parseCairoDate } from "../utils/cairoTime.js";
 import { getStudentAcademicHistory } from "./advisingService.js";
 import { findApprovedExitExamCourseCode } from "./exitExamService.js";
 import { findCurrentTerm } from "./weeklyScheduleService.js";
-
+import {
+  createNotifications,
+  notifyActiveCoordinators,
+  safelyNotify,
+} from "./inAppNotificationService.js";
 /*
 | Member 7 - Graduation plans
 |
@@ -530,7 +534,18 @@ export async function submitGraduationPlan(user, planId, now = new Date()) {
   }
 
   const saved = await loadPopulatedPlan(plan._id);
-  return planDetail(saved, validatePlan(context, saved.assignments));
+  
+// Req 120: notify coordinators when a graduation plan is submitted.
+await safelyNotify(() =>
+  notifyActiveCoordinators({
+    title: "Graduation plan submitted",
+    message: `A graduation plan for ${saved.student.fullName} has been submitted and requires your review.`,
+    type: "graduation_plan_submitted",
+    link: `/graduation-plans/review/${planId}`,
+  })
+);
+
+return planDetail(saved, validatePlan(context, saved.assignments));
 }
 
 // Requirement 110 (Advisor): every plan I created, including my private Drafts
