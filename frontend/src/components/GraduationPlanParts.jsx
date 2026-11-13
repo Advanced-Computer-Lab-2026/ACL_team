@@ -28,7 +28,10 @@ export function PlanTerms({ terms }) {
         <section key={term.termId} className="gp-term">
           <header>
             <h3>{term.label}</h3>
-            <span className="gp-muted">{term.creditHours} credit hours</span>
+            <span className="gp-muted">
+              {term.creditHours}
+              {term.creditLimit != null ? ` / ${term.creditLimit}` : ""} credit hours
+            </span>
           </header>
 
           <ul>

@@ -5,7 +5,8 @@ import Course from "../models/Course.js";
 import GraduationPlan from "../models/GraduationPlan.js";
 import User from "../models/User.js";
 import { parseCairoDate } from "../utils/cairoTime.js";
-import { getStudentAcademicHistory } from "./advisingService.js";
+import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
+import { calculateCreditHourAllowance, getStudentAcademicHistory } from "./advisingService.js";
 import { findApprovedExitExamCourseCode } from "./exitExamService.js";
 import { findCurrentTerm } from "./weeklyScheduleService.js";
 import {
@@ -34,8 +35,11 @@ import {
 | - One plan per student.
 | - Plan terms are the next Winter, Spring and Summer terms that already exist as
 |   Academic Term records after the current term.
-| - The per-term credit-hour limit is NOT checked yet: it waits for the Req 59
-|   allowance code (see creditLimitFor below).
+| - Per-term credit-hour limit (see creditLimitFor below): every plan term uses
+|   the student's current-semester allowance from Req 59
+|   (calculateCreditHourAllowance, probation already applied). Summer is capped
+|   at 10 hours. A Coordinator-approved extra-hours request linked to the same
+|   term adds its hours, never above 34 in total.
 */
 
 export class GraduationPlanError extends Error {
@@ -55,13 +59,53 @@ function escapeRegex(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+export const SUMMER_CREDIT_CAP = 10;
+export const MAX_TERM_CREDIT_HOURS = 34;
+
 /*
-| HOOK for Requirement 59 (credit-hour allowance, owned by another member).
-| Return the maximum credit hours the student may take in this plan term, or
-| null to skip the check. Until that code is on main, no limit is enforced.
+| Requirement 103: the maximum credit hours the student may take in one plan term.
+| - Winter / Spring: the student's current-semester allowance (Req 59), with
+|   the probation reduction already applied
+| - Summer: at most 10 hours (or the allowance, if that is lower)
+| - plus the hours of Coordinator-approved extra-hours requests linked to that
+|   term (Reqs 83-87), never above 34 in total
 */
-export function creditLimitFor(student, term, termIndex) {
-  return null;
+export function creditLimitFor(student, term, approvedExtraHours = 0) {
+  const { allowedHours } = calculateCreditHourAllowance(student);
+  const base = term?.season === "Summer" ? Math.min(SUMMER_CREDIT_CAP, allowedHours) : allowedHours;
+  const extra = Math.max(Number(approvedExtraHours) || 0, 0);
+
+  return Math.min(base + extra, Math.max(base, MAX_TERM_CREDIT_HOURS));
+}
+
+// Extra-hours requests that were cancelled or refunded no longer raise a limit
+const REVERSED_SETTLEMENTS = ["cancelled", "refunded"];
+
+// The limit for one plan term, using the extra hours loaded with the plan context
+function termCreditLimit(context, term) {
+  return creditLimitFor(context.student, term, context.extraHoursByTerm?.get(idOf(term)) ?? 0);
+}
+
+// Approved extra hours per plan term: Map(termId -> hours)
+async function approvedExtraHoursByTerm(studentId, terms) {
+  if (terms.length === 0) return new Map();
+
+  const requests = await ExtraHoursRequest.find({
+    student: studentId,
+    decision: "approved",
+    term: { $in: terms.map((t) => t._id) },
+    settlementStatus: { $nin: REVERSED_SETTLEMENTS },
+  })
+    .select("term requestedHours")
+    .lean();
+
+  const byTerm = new Map();
+  for (const request of requests) {
+    const key = idOf(request.term);
+    byTerm.set(key, (byTerm.get(key) ?? 0) + (request.requestedHours ?? 0));
+  }
+
+  return byTerm;
 }
 
 /*
@@ -83,7 +127,8 @@ async function loadAdvisingStudent(studentId) {
   }
 
   const student = await User.findOne({ _id: studentId, role: "student", studentType: "advising" })
-    .select("fullName email studentId major currentSemester academicStanding assignedAdvisor")
+    // gpa and advisingReason are needed for the probation rule in the credit-hour limit
+    .select("fullName email studentId major currentSemester academicStanding gpa advisingReason assignedAdvisor")
     .populate("assignedAdvisor", "fullName email")
     .lean();
 
@@ -117,6 +162,7 @@ async function loadPlanContext(student, now) {
   const history = await getStudentAcademicHistory(student._id);
   const planTerms = await findPlanTerms(now);
   const exitExamCode = await approvedExitExamCourseCode(student._id);
+  const extraHoursByTerm = await approvedExtraHoursByTerm(student._id, planTerms);
 
   const failedCodes = new Set(
     (history.mandatoryCandidates ?? []).filter((c) => c.reason === "Failed").map((c) => c.code)
@@ -139,6 +185,7 @@ async function loadPlanContext(student, now) {
     // Prerequisites already satisfied (completed) or being taken now
     satisfiedCodes: new Set([...history.completed, ...history.current].map((c) => c.code)),
     exitExamCode,
+    extraHoursByTerm,
   };
 }
 
@@ -245,7 +292,7 @@ export function validatePlan(context, assignments) {
       .map((a) => context.remainingByCode.get(a.courseCode))
       .filter(Boolean);
     const creditHours = courses.reduce((sum, c) => sum + (c.creditHours ?? 0), 0);
-    const creditLimit = creditLimitFor(context.student, term, index);
+    const creditLimit = termCreditLimit(context, term);
 
     if (creditLimit != null && creditHours > creditLimit) {
       issues.push({
@@ -350,7 +397,15 @@ function contextView(context) {
       academicStanding: context.student.academicStanding,
       assignedAdvisor: personView(context.student.assignedAdvisor),
     },
-    planTerms: context.planTerms.map((t) => ({ id: idOf(t), label: termLabel(t), season: t.season, termStart: t.termStart })),
+    planTerms: context.planTerms.map((t) => ({
+      id: idOf(t),
+      label: termLabel(t),
+      season: t.season,
+      termStart: t.termStart,
+      // Req 103: the most credit hours this student may take in this term
+      creditLimit: termCreditLimit(context, t),
+      approvedExtraHours: context.extraHoursByTerm?.get(idOf(t)) ?? 0,
+    })),
     remaining: context.remaining.map((c) => ({
       code: c.code,
       name: c.name,
