@@ -12,6 +12,7 @@ import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import { extraHoursGatewayRetryEligible } from "./extraHoursGatewayPaymentService.js";
 import { findCurrentTerm } from "./weeklyScheduleService.js";
 import { sumScheduleCourseCreditHours } from "../utils/scheduleCreditHours.js";
+import GraduationPlan from "../models/GraduationPlan.js";
 
 export class AdvisingError extends Error {
   constructor(status, code, message) {
@@ -1125,8 +1126,13 @@ export function standardAllowanceForSemester(semester) {
 // can finish within one year.
 // TODO: connect to the graduation-plan model (reqs 103-113) once it exists.
 //hetet hadi
+// Requirement 113: "graduating within one year" = the Coordinator has accepted
+// the student's graduation plan. A plan places every remaining course in the next
+// Winter, Spring and Summer terms, so an accepted plan means the student can finish
+// within a year. Drafts, submitted plans and rejected plans (which go back to Draft)
+// do not count.
 async function hasAcceptedGraduationPlan(studentId) {
-  return false;
+  return Boolean(await GraduationPlan.exists({ student: studentId, status: "Accepted" }));
 }
 
 async function getCurrentExtraHoursAllowance({ student, studentId, term }) {
