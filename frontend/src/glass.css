@@ -3018,6 +3018,53 @@ p.acad-card {
   max-height: 60vh;
 }
 
+.removal-request-form {
+  display: grid;
+  gap: 8px;
+  max-width: 760px;
+  margin: 0 0 16px;
+  padding: 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-card);
+  background: var(--glass-bg-strong);
+}
+
+.removal-request-form h3 {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 1rem;
+}
+
+.removal-request-form label {
+  margin-top: 4px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.removal-request-form select,
+.removal-request-form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: var(--glass-bg);
+  color: inherit;
+}
+
+.removal-request-form textarea {
+  resize: vertical;
+}
+
+.removal-request-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .acad-table table,
 .transcript-season table {
   width: 100%;

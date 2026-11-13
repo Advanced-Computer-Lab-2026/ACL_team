@@ -161,6 +161,12 @@ export const NAV_LINKS = [
     icon: UserCog,
     roles: ["coordinator"],
   },
+    {
+    to: "/coordinator/mandatory-removals",
+    label: "Removal requests",
+    icon: ClipboardList,
+    roles: ["coordinator"],
+  },
 
   // Member 7 - Advising students, academic history & transcript
   {

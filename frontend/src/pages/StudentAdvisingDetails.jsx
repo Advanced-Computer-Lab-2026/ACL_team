@@ -235,7 +235,6 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   const [transcript, setTranscript] = useState(null);
   const [transcriptLoading, setTranscriptLoading] = useState(false);
   const [transcriptError, setTranscriptError] = useState("");
-
   // Requirement 64: the mandatory course the advisor is requesting to remove
   const [removalCourse, setRemovalCourse] = useState(null);
 
@@ -541,7 +540,8 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
             {mandatory.length === 0 ? (
               <p className="acad-empty">No mandatory candidates found.</p>
             ) : (
-              <div className="acad-table"><table>
+              <>
+                <div className="acad-table"><table>
                 <thead>
                   <tr>
                     <th>Code</th>
@@ -566,29 +566,30 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                       <td>{c.recommendedSemester ?? "—"}</td>
                       <td>{joinList(c.offeringSeason)}</td>
                       <td>{joinList(c.prerequisites, "None")}</td>
-                     {mode === "advisor" && (
-  <td>
-    {!isAssignedAdvisor ? (
-      <span>Assigned advisor only</span>
-    ) : c.removalPending ? (
-      <button type="button" className="button secondary" disabled>
-        Removal pending
-      </button>
-    ) : (
-      <button
-        type="button"
-        className="button secondary"
-        onClick={() => setRemovalCourse(c)}
-      >
-        Request removal
-      </button>
-    )}
-  </td>
-)}
+                      {mode === "advisor" && (
+                        <td>
+                          {!isAssignedAdvisor ? (
+                            <span>Assigned advisor only</span>
+                          ) : c.removalPending ? (
+                            <button type="button" className="button secondary" disabled>
+                              Removal pending
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="button secondary"
+                              onClick={() => setRemovalCourse(c)}
+                            >
+                              Request removal
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
-              </table></div>
+                </table></div>
+              </>
             )}
           </div>
         )}

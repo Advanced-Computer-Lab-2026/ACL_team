@@ -11,6 +11,8 @@ import {
   getStudentTranscriptByYear,
   getAdvisingOverview,
   createMandatoryRemovalRequest,
+  listMandatoryRemovalRequestsForCoordinator,
+  decideMandatoryRemovalRequest,
   createExtraHoursRequest,
   listStudentExtraHoursRequests,
   listExtraHoursRequestsForCoordinator,
@@ -268,6 +270,20 @@ export async function getExtraHoursRequests(req, res) {
     return handleError(res, error);
   }
 }
+
+/*
+ * Requirement 65, 66, 67, 68
+ * Coordinator: all mandatory-course removal requests with search and filters.
+ */
+export async function getAllMandatoryRemovalRequests(req, res) {
+  try {
+    const { query, ...filters } = req.query;
+    const result = await listMandatoryRemovalRequestsForCoordinator({ query, filters });
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
 /*
  * Requirements 84, 85, 86
  * Coordinator: all extra-hours requests with search and filters.
@@ -310,6 +326,27 @@ export async function getMyExtraHours(req, res) {
     const userId = req.user?._id || req.user?.id;
     const result = await getMyApprovedExtraHours(userId);
     return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 69
+ * Coordinator: approve or reject a mandatory-course removal request.
+ */
+export async function decideMandatoryRemoval(req, res) {
+  try {
+    const { requestId } = req.params;
+    const { decision, note } = req.body || {};
+    const coordinatorId = req.user?._id || req.user?.id;
+
+    const result = await decideMandatoryRemovalRequest({ requestId, decision, note, coordinatorId });
+
+    return res.status(200).json({
+      message: decision === "approved" ? "Removal approved." : "Removal request rejected.",
+      ...result,
+    });
   } catch (error) {
     return handleError(res, error);
   }

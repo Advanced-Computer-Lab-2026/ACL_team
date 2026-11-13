@@ -116,11 +116,39 @@ export async function getMyTranscript(year) {
   const response = await api.get(`/advising/my/transcript/${encodeURIComponent(year)}`);
   return response.data;
 }
-export async function requestMandatoryRemoval(studentId, courseCode, payload) {
+export async function requestMandatoryCourseRemoval(studentId, courseCode, request) {
   const response = await api.post(
     `/advising/students/${studentId}/mandatory-courses/${encodeURIComponent(courseCode)}/removal-request`,
-    payload
+    request
   );
+  return response.data;
+}
+
+export async function requestMandatoryRemoval(studentId, courseCode, payload) {
+  return requestMandatoryCourseRemoval(studentId, courseCode, payload);
+}
+
+/**
+ * Requirements 65, 66, 67, 68 (Coordinator)
+ */
+export async function getMandatoryRemovalRequestsForCoordinator(query, filters = {}) {
+  const params = {};
+  if (query) params.query = query;
+  for (const [key, value] of Object.entries(filters || {})) {
+    if (value) params[key] = value;
+  }
+  const response = await api.get("/advising/coordinator/mandatory-removals", { params });
+  return response.data;
+}
+
+/**
+ * Requirement 69 (Coordinator)
+ */
+export async function decideMandatoryRemovalRequest(requestId, decision, note) {
+  const response = await api.patch(`/advising/coordinator/mandatory-removals/${requestId}/decision`, {
+    decision,
+    note,
+  });
   return response.data;
 }
 export async function requestExtraHours(studentId, payload) {
@@ -132,6 +160,7 @@ export async function getStudentExtraHoursRequests(studentId) {
   const response = await api.get(`/advising/students/${studentId}/extra-hours-requests`);
   return response.data;
 }
+
 /**
  * Requirements 84, 85, 86 (Coordinator)
  */
@@ -144,6 +173,7 @@ export async function getExtraHoursRequestsForCoordinator(query, filters = {}) {
   const response = await api.get("/advising/extra-hours-requests", { params });
   return response.data;
 }
+
 export async function decideExtraHoursRequest(requestId, decision, note) {
   const response = await api.patch(`/advising/extra-hours-requests/${requestId}/decision`, {
     decision,

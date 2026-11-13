@@ -14,6 +14,8 @@ import {
   getTranscript,
   getStudentAdvisingOverview,
   requestMandatoryRemoval,
+  getAllMandatoryRemovalRequests,
+  decideMandatoryRemoval,
   requestExtraHours,
   getExtraHoursRequests,
   getAllExtraHoursRequests,
@@ -244,16 +246,18 @@ router.get("/my/history", requireStudent, getMyHistory);
 router.get("/my/years", requireStudent, getMyYears);
 router.get("/my/transcript/:year", requireStudent, getMyTranscript);
 router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
-router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
 
 
 
 
 router.post(
   "/students/:studentId/mandatory-courses/:courseCode/removal-request",
-  requireAdvisorOnly,
+ requireAdvisorOnly,
   requestMandatoryRemoval
 );
+router.get("/coordinator/mandatory-removals", requireCoordinator, getAllMandatoryRemovalRequests);
+router.patch("/coordinator/mandatory-removals/:requestId/decision", requireCoordinator, decideMandatoryRemoval);
+  
 router.post("/students/:studentId/extra-hours-requests", requireAdvisorOnly, requestExtraHours);
 router.get("/students/:studentId/extra-hours-requests", requireAdvisorOnly, getExtraHoursRequests);
 

@@ -28,6 +28,24 @@ export async function createNotification({
   });
 }
 
+export async function notifyUser(recipient, notification) {
+  return createNotification({ ...notification, recipient });
+}
+
+/**
+ * Backward-compatible helper used by older controllers.
+ * Accepts a recipient list plus the shared notification payload.
+ */
+export async function notifyMany(recipients, { title, message, type, link } = {}) {
+  return createNotifications({
+    recipients,
+    title,
+    message,
+    type,
+    link,
+  });
+}
+
 /**
  * Sends the same notification to multiple users.
  */

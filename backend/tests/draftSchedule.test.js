@@ -13,6 +13,8 @@ import CourseOffering from "../models/CourseOffering.js";
 import AcademicRecord from "../models/AcademicRecord.js";
 import Slot from "../models/Slot.js";
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
+import MandatoryRemovalRequest from "../models/MandatoryRemovalRequest.js";
+import { decideMandatoryRemovalRequest } from "../services/advisingService.js";
 import draftScheduleRoutes from "../routes/draftScheduleRoutes.js";
 
 /*
@@ -530,6 +532,98 @@ test("Req 72: mandatory courses cannot be removed as normal courses", async () =
   const missing = await call(advisor, "DELETE", removePath(student, db1, term));
   assert.equal(missing.status, 404);
   assert.equal(missing.body.error.code, "COURSE_NOT_IN_DRAFT");
+});
+
+test("Req 69: an approved mandatory removal clears it from unprocessed schedules and leaves processed schedules alone", async () => {
+  const context = await setupEligible();
+  const { student, term, failed, unattended, coordinator } = context;
+  await selectAllMandatory(context);
+  const schedule = await StudentSchedule.findOne({ student: student._id, term: term._id }).lean();
+
+  const processedTerm = await createTerm({ season: "Summer", advisingDeadlineInDays: 10 });
+  const processedOffering = await offer(failed, processedTerm);
+  const processedSlot = await Slot.create({
+    offering: processedOffering._id,
+    course: failed._id,
+    term: processedTerm._id,
+    type: "Lecture",
+    groupNumber: 1,
+    day: "Sunday",
+    startTime: "08:15",
+    endTime: "09:45",
+    room: "C7.01",
+    maxCapacity: 100,
+    assignedCount: 0,
+  });
+
+  const draftSlot = await createSlot(failed, term, {
+    type: "Lecture",
+    day: "Monday",
+    startTime: "08:15",
+    endTime: "09:45",
+  });
+  await StudentSchedule.updateOne({ _id: schedule._id }, { slots: [draftSlot._id] });
+  const processedSchedule = await StudentSchedule.create({
+    student: student._id,
+    term: processedTerm._id,
+    studentType: "advising",
+    status: "Processed",
+    courses: [failed._id],
+    mandatoryCourses: [failed._id],
+    slots: [processedSlot._id],
+  });
+
+  const request = await MandatoryRemovalRequest.create({
+    student: student._id,
+    advisor: context.advisor._id,
+    courseCode: failed.code,
+    reasonType: "incorrect_first_makeup",
+    reason: "The course was incorrectly marked mandatory.",
+    status: "pending",
+  });
+
+  const result = await decideMandatoryRemovalRequest({
+    requestId: request._id,
+    decision: "approved",
+    note: "Approved after review.",
+    coordinatorId: coordinator._id,
+  });
+
+  assert.equal(result.draftsUpdated, 0);
+
+  let updated = await StudentSchedule.findById(schedule._id).lean();
+  assert.deepEqual(updated.courses.map(String).sort(), [String(failed._id), String(unattended._id)].sort());
+  assert.deepEqual(updated.mandatoryCourses.map(String).sort(), [String(failed._id), String(unattended._id)].sort());
+  assert.ok(updated.slots.map(String).includes(String(draftSlot._id)));
+  const processedBeforeRemoval = await StudentSchedule.findById(processedSchedule._id).lean();
+  assert.deepEqual(processedBeforeRemoval.courses.map(String), [String(failed._id)]);
+
+  const secondRequest = await MandatoryRemovalRequest.create({
+    student: student._id,
+    advisor: context.advisor._id,
+    courseCode: failed.code,
+    reasonType: "incorrect_first_makeup",
+    reason: "The course was incorrectly marked mandatory.",
+    status: "pending",
+  });
+  await StudentSchedule.deleteOne({ _id: { $ne: schedule._id }, student: student._id });
+
+  const removalResult = await decideMandatoryRemovalRequest({
+    requestId: secondRequest._id,
+    decision: "approved",
+    note: "Approved after the processed schedule was removed.",
+    coordinatorId: coordinator._id,
+  });
+
+  assert.equal(removalResult.draftsUpdated, 1);
+
+  updated = await StudentSchedule.findById(schedule._id).lean();
+  assert.deepEqual(updated.courses.map(String), [String(unattended._id)]);
+  assert.deepEqual(updated.mandatoryCourses.map(String), [String(unattended._id)]);
+  assert.ok(!updated.slots.map(String).includes(String(draftSlot._id)));
+
+  const response = await call(context.advisor, "GET", `${draftPath(student)}?termId=${term._id}`);
+  assert.equal(response.body.hours.selectedHours, 6);
 });
 
 /* ---------------- Requirement 73 ---------------- */
