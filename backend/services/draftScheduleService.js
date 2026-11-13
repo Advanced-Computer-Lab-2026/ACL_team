@@ -17,6 +17,7 @@ import {
 // Slot rules and editable statuses are shared with Requirements 75-78 and 80-82
 import { EDITABLE_STATUSES, describe, offeredGroups, overlaps, requiredTypes } from "./advisingSlotService.js";
 import { evaluateProcessingAllowance } from "./extraHoursActivationService.js";
+import { sumScheduleCourseCreditHours } from "../utils/scheduleCreditHours.js";
 
 /*
 ============================================================
@@ -258,7 +259,7 @@ async function paidExtraHours(student, schedule, term) {
   if (!schedule) return 0;
 
   const requests = await ExtraHoursRequest.find({ student: student._id, schedule: schedule._id, term: term._id })
-    .select("decision settlementOption settlementStatus schedule term activation")
+    .select("decision settlementOption settlementStatus schedule term activation eligibility")
     .lean();
   if (!requests.length) return 0;
 
@@ -269,7 +270,7 @@ async function paidExtraHours(student, schedule, term) {
     term,
     requests,
   });
-  return result.paidExtraHours || 0;
+  return result.allowedExtraHours || 0;
 }
 
 /*
@@ -282,10 +283,10 @@ async function paidExtraHours(student, schedule, term) {
 function hoursSummary(schedule, allowance, approvedExtraHours) {
   const courses = schedule?.courses || [];
   const mandatoryIds = new Set((schedule?.mandatoryCourses || []).map(String));
-  const sum = (list) => list.reduce((total, c) => total + (c.creditHours || 0), 0);
-
-  const selectedHours = sum(courses);
-  const mandatoryHours = sum(courses.filter((c) => mandatoryIds.has(String(c._id))));
+  const selectedHours = sumScheduleCourseCreditHours(courses);
+  const mandatoryHours = sumScheduleCourseCreditHours(
+    courses.filter((course) => mandatoryIds.has(String(course._id)))
+  );
   const allowedHours = allowedCourseHours(schedule, allowance);
   const extraHours = Math.max(0, selectedHours - allowedHours);
 

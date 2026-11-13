@@ -375,26 +375,59 @@ describe("paid extra hours gate schedule processing", { concurrency: false }, ()
     assert.equal((await StudentSchedule.findById(overSchedule.schedule._id).lean()).status, "Ready for Student Review");
   });
 
-  test("paid extra hours cannot authorize more than 34 credit hours", async () => {
-    const atMaximum = await createStudent({ currentSemester: 8 });
-    const aboveMaximum = await createStudent({ currentSemester: 8 });
-    await createReadySchedule(atMaximum, { creditHours: 34 });
-    const above = await createReadySchedule(aboveMaximum, { creditHours: 36 });
-    await paidRequest(atMaximum, (await StudentSchedule.findOne({ student: atMaximum._id })), {
+  test("non-graduating requests allow standard plus three, while graduating requests stay capped at 34", async () => {
+    const atNonGraduatingMaximum = await createStudent({ currentSemester: 3 });
+    const aboveNonGraduatingMaximum = await createStudent({ currentSemester: 3 });
+    const graduatingAtMaximum = await createStudent({ currentSemester: 5 });
+    const graduatingAboveMaximum = await createStudent({ currentSemester: 5 });
+
+    await createReadySchedule(atNonGraduatingMaximum, { creditHours: 37 });
+    const aboveNonGraduating = await createReadySchedule(aboveNonGraduatingMaximum, { creditHours: 38 });
+    await createReadySchedule(graduatingAtMaximum, { creditHours: 34 });
+    const graduatingAbove = await createReadySchedule(graduatingAboveMaximum, { creditHours: 35 });
+
+    const nonGraduatingSchedule = await StudentSchedule.findOne({ student: atNonGraduatingMaximum._id });
+    await paidRequest(atNonGraduatingMaximum, nonGraduatingSchedule, {
       activation: {
-        schedule: (await StudentSchedule.findOne({ student: atMaximum._id }))._id,
-        extraHoursApplied: 12,
+        schedule: nonGraduatingSchedule._id,
+        extraHoursApplied: 4,
         appliedAt: NOW,
       },
     });
-    const aboveSchedule = above.schedule;
-    await paidRequest(aboveMaximum, aboveSchedule, {
-      activation: { schedule: aboveSchedule._id, extraHoursApplied: 12, appliedAt: NOW },
+    await paidRequest(aboveNonGraduatingMaximum, aboveNonGraduating.schedule, {
+      requestedHours: 4,
+      activation: { schedule: aboveNonGraduating.schedule._id, extraHoursApplied: 4, appliedAt: NOW },
+    });
+    const graduatingSchedule = await StudentSchedule.findOne({ student: graduatingAtMaximum._id });
+    await paidRequest(graduatingAtMaximum, graduatingSchedule, {
+      requestedHours: 4,
+      eligibility: {
+        probation: false,
+        graduatingWithinOneYear: true,
+        standardAllowance: 30,
+        maxExtraHours: 4,
+      },
+      activation: { schedule: graduatingSchedule._id, extraHoursApplied: 4, appliedAt: NOW },
+    });
+    await paidRequest(graduatingAboveMaximum, graduatingAbove.schedule, {
+      requestedHours: 4,
+      eligibility: {
+        probation: false,
+        graduatingWithinOneYear: true,
+        standardAllowance: 30,
+        maxExtraHours: 4,
+      },
+      activation: { schedule: graduatingAbove.schedule._id, extraHoursApplied: 4, appliedAt: NOW },
     });
 
-    assert.equal((await processSchedule(coordinator, atMaximum.studentId, NOW)).status, "Processed");
+    assert.equal((await processSchedule(coordinator, atNonGraduatingMaximum.studentId, NOW)).status, "Processed");
     await assert.rejects(
-      () => processSchedule(coordinator, aboveMaximum.studentId, NOW),
+      () => processSchedule(coordinator, aboveNonGraduatingMaximum.studentId, NOW),
+      (error) => error.code === "EXTRA_HOURS_UNPAID" && /37-hour maximum/.test(error.message)
+    );
+    assert.equal((await processSchedule(coordinator, graduatingAtMaximum.studentId, NOW)).status, "Processed");
+    await assert.rejects(
+      () => processSchedule(coordinator, graduatingAboveMaximum.studentId, NOW),
       (error) => error.code === "EXTRA_HOURS_UNPAID" && /34-hour maximum/.test(error.message)
     );
   });

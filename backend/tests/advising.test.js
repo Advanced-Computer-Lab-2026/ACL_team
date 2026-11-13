@@ -7,11 +7,18 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 
 import User from "../models/User.js";
 import Course from "../models/Course.js";
+import CourseOffering from "../models/CourseOffering.js";
 import AcademicRecord from "../models/AcademicRecord.js";
 import AcademicTerm from "../models/AcademicTerm.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import advisingRoutes from "../routes/advisingRoutes.js";
+import {
+  createExtraHoursRequest,
+  getStudentAcademicHistory,
+  withdrawExtraHoursRequest,
+} from "../services/advisingService.js";
+import { sumScheduleCourseCreditHours } from "../utils/scheduleCreditHours.js";
 
 /*
  * M7 – Requirements 50, 51, 52, 53, 54, 55, 61
@@ -55,6 +62,17 @@ afterEach(async () => {
 /* ---------------- helpers ---------------- */
 
 const DAY = 24 * 60 * 60 * 1000;
+
+test("schedule credit totals count each course only once", () => {
+  assert.equal(
+    sumScheduleCourseCreditHours([
+      { _id: "course-a", creditHours: 8 },
+      { _id: "course-a", creditHours: 8 },
+      { _id: "course-b", creditHours: 9 },
+    ]),
+    17
+  );
+});
 
 async function call(user, path) {
   const app = express();
@@ -526,4 +544,214 @@ test("Req 95: advising students and advisors can view extra-hours decision and s
   const rejectedForAdvisor = advisorHistory.body.requests.find((request) => request.decision === "rejected");
   assert.equal(rejectedForAdvisor.decisionNote, "The request does not meet the eligibility criteria.");
   assert.equal(rejectedForAdvisor.decidedBy.fullName, coordinator.fullName);
+});
+
+test("Req 96: only the requesting advisor can withdraw a pending extra-hours request", async () => {
+  const advisor = await createStaff("advisor", "withdraw-extra-hours-advisor@guc.edu.eg");
+  const otherAdvisor = await createStaff("advisor", "other-withdraw-extra-hours-advisor@guc.edu.eg");
+  const student = await createStudent({
+    studentId: "64-66777",
+    fullName: "Withdraw Extra Hours Student",
+    email: "withdraw-extra-hours-student@student.guc.edu.eg",
+    assignedAdvisor: advisor,
+  });
+  const requestDetails = {
+    student: student._id,
+    advisor: advisor._id,
+    items: [{
+      courseCode: "CSEN 301",
+      courseName: "Software Engineering",
+      hours: 1,
+      repeated: false,
+      pricePerHour: 800,
+      subtotal: 800,
+    }],
+    requestedHours: 1,
+    totalCost: 800,
+  };
+
+  const pending = await ExtraHoursRequest.create({ ...requestDetails, decision: "pending" });
+  const withdrawn = await withdrawExtraHoursRequest({
+    requestId: pending._id,
+    advisorId: advisor._id,
+  });
+  assert.equal(withdrawn.request.decision, "withdrawn");
+  assert.ok(withdrawn.request.withdrawnAt);
+
+  for (const [decision, settlementStatus] of [
+    ["approved", "awaitingPaymentChoice"],
+    ["rejected", "notAvailable"],
+    ["approved", "paid"],
+    ["approved", "deferredToNextInstallment"],
+  ]) {
+    const request = await ExtraHoursRequest.create({
+      ...requestDetails,
+      decision,
+      settlementStatus,
+    });
+    await assert.rejects(
+      withdrawExtraHoursRequest({ requestId: request._id, advisorId: advisor._id }),
+      (error) => error.code === "CANNOT_WITHDRAW"
+    );
+  }
+
+  const otherPending = await ExtraHoursRequest.create({ ...requestDetails, decision: "pending" });
+  await assert.rejects(
+    withdrawExtraHoursRequest({ requestId: otherPending._id, advisorId: otherAdvisor._id }),
+    (error) => error.code === "NOT_REQUESTING_ADVISOR"
+  );
+});
+
+test("extra-hours requests reject courses not offered in the current season", async () => {
+  const advisor = await createStaff("advisor", "seasonal-extra-hours-advisor@guc.edu.eg");
+  const student = await createStudent({
+    studentId: "64-66666",
+    fullName: "Seasonal Extra Hours Student",
+    email: "seasonal-extra-hours-student@student.guc.edu.eg",
+    currentSemester: 3,
+    assignedAdvisor: advisor,
+  });
+  const now = Date.now();
+  const term = await AcademicTerm.create({
+    academicYear: "2026/2027",
+    season: "Spring",
+    termStart: new Date(now - 30 * DAY),
+    termEnd: new Date(now + 90 * DAY),
+    teachingStart: new Date(now - 20 * DAY),
+    teachingEnd: new Date(now + 80 * DAY),
+    advisingDeadline: new Date(now + 10 * DAY),
+    swapDeadline: new Date(now - 25 * DAY),
+  });
+
+  const winterCourse = await createCourse("CSEN 101", 4, both(3), {
+    offeringSeason: ["Winter"],
+  });
+  const springCourse = await createCourse("CSEN 102", 4, both(3), {
+    offeringSeason: ["Spring"],
+  });
+  const evenSemesterCourse = await createCourse("CSEN 110", 4, both(4), {
+    offeringSeason: ["Spring"],
+  });
+  const oneHourCourse = await createCourse("CSEN 109", 1, both(3), {
+    offeringSeason: ["Spring"],
+  });
+  const currentCourses = await Promise.all(
+    [8, 8, 8, 9, 6].map((creditHours, index) =>
+      createCourse(`CSEN ${103 + index}`, creditHours, both(3), {
+        offeringSeason: ["Spring"],
+      })
+    )
+  );
+  await AcademicRecord.create({
+    student: student._id,
+    course: currentCourses[0]._id,
+    courseCode: currentCourses[0].code,
+    academicYear: "2025/2026",
+    season: "Winter",
+    status: "failed",
+    grade: "F",
+    gradePoints: 5,
+    creditHours: currentCourses[0].creditHours,
+  });
+  await CourseOffering.create({ course: currentCourses[0]._id, term: term._id, published: true });
+
+  await assert.rejects(
+    createExtraHoursRequest({
+      studentId: student._id,
+      advisorId: advisor._id,
+      items: [{ courseCode: springCourse.code, hours: 1 }],
+    }),
+    (error) => error.code === "DRAFT_REQUIRED"
+  );
+
+  const emptySchedule = await StudentSchedule.create({
+    student: student._id,
+    term: term._id,
+    studentType: "advising",
+    status: "Draft",
+    courses: [],
+  });
+  await assert.rejects(
+    createExtraHoursRequest({
+      studentId: student._id,
+      advisorId: advisor._id,
+      items: [{ courseCode: springCourse.code, hours: 1 }],
+    }),
+    (error) => error.code === "DRAFT_HAS_NO_COURSES"
+  );
+
+  await StudentSchedule.deleteOne({ _id: emptySchedule._id });
+  const schedule = await StudentSchedule.create({
+    student: student._id,
+    term: term._id,
+    studentType: "advising",
+    status: "Draft",
+    courses: currentCourses.slice(0, 4).map((course) => course._id),
+  });
+
+  const history = await getStudentAcademicHistory(student._id);
+  assert.equal(history.currentTerm.season, "Spring");
+  assert.equal(history.extraHoursAllowance.standardAllowance, 34);
+  assert.equal(history.extraHoursAllowance.maximumTotalHours, 37);
+  assert.equal(history.extraHoursAllowance.currentHours, 33);
+  assert.equal(history.extraHoursAllowance.remainingHours, 4);
+  assert.ok(history.remaining.find((course) => course.code === springCourse.code).offeringSeason.includes("Spring"));
+  assert.ok(!history.remaining.find((course) => course.code === winterCourse.code).offeringSeason.includes("Spring"));
+  assert.equal(history.remaining.find((course) => course.code === evenSemesterCourse.code).recommendedSemester, 2);
+
+  await assert.rejects(
+    createExtraHoursRequest({
+      studentId: student._id,
+      advisorId: advisor._id,
+      items: [{ courseCode: evenSemesterCourse.code, hours: 1 }],
+    }),
+    (error) => error.code === "COURSE_NOT_IN_CURRENT_SEMESTER_PARITY"
+  );
+  assert.equal(await ExtraHoursRequest.countDocuments({ student: student._id }), 0);
+
+  const allowedBeforeMandatorySelection = await createExtraHoursRequest({
+    studentId: student._id,
+    advisorId: advisor._id,
+    items: [{ courseCode: springCourse.code, hours: 1 }],
+  });
+  assert.equal(allowedBeforeMandatorySelection.request.items[0].courseCode, springCourse.code);
+  await ExtraHoursRequest.deleteMany({ student: student._id });
+
+  await StudentSchedule.updateOne(
+    { _id: schedule._id },
+    { mandatoryCourses: [currentCourses[0]._id], mandatorySelectedAt: new Date() }
+  );
+
+  await assert.rejects(
+    createExtraHoursRequest({
+      studentId: student._id,
+      advisorId: advisor._id,
+      items: [{ courseCode: winterCourse.code, hours: 1 }],
+    }),
+    (error) => error.code === "COURSE_NOT_OFFERED_THIS_SEASON"
+  );
+  assert.equal(await ExtraHoursRequest.countDocuments({ student: student._id }), 0);
+
+  await assert.rejects(
+    createExtraHoursRequest({
+      studentId: student._id,
+      advisorId: advisor._id,
+      items: [
+        { courseCode: springCourse.code, hours: 4 },
+        { courseCode: oneHourCourse.code, hours: 1 },
+      ],
+    }),
+    (error) => error.code === "OVER_EXTRA_ALLOWANCE"
+  );
+  assert.equal(await ExtraHoursRequest.countDocuments({ student: student._id }), 0);
+
+  const { request } = await createExtraHoursRequest({
+    studentId: student._id,
+    advisorId: advisor._id,
+    items: [{ courseCode: springCourse.code, hours: 4 }],
+  });
+  assert.equal(request.items[0].courseCode, springCourse.code);
+  assert.equal(request.eligibility.standardAllowance, 34);
+  assert.equal(request.eligibility.maxExtraHours, 3);
+  assert.equal(request.eligibility.totalHoursAfter, 37);
 });
