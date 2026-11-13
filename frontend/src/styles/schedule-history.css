@@ -1,0 +1,113 @@
+.schedule-history-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.schedule-history-filters,
+.schedule-history-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.schedule-history-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.schedule-history-filter input,
+.schedule-history-filter select {
+  min-width: 150px;
+}
+
+.schedule-history-search input {
+  min-width: 240px;
+}
+
+.schedule-history-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.schedule-history-table {
+  min-width: 900px;
+}
+
+.schedule-history-table td {
+  white-space: nowrap;
+}
+
+.schedule-history-table td:last-child {
+  min-width: 180px;
+  white-space: normal;
+}
+
+.schedule-history-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.schedule-history-badge.processed {
+  background: color-mix(in srgb, var(--green) 14%, transparent);
+  color: var(--green);
+}
+
+.schedule-history-badge.reopened {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.schedule-history-empty {
+  padding: 24px 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .schedule-history-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .schedule-history-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .schedule-history-filter {
+    min-width: 0;
+  }
+
+  .schedule-history-actions {
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .schedule-history-filter input,
+  .schedule-history-filter select,
+  .schedule-history-search input {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .schedule-history-actions > button {
+    flex: 1;
+  }
+}

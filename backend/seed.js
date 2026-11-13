@@ -1255,7 +1255,7 @@ async function upsertUser(filter, fields) {
 |--------------------------------------------------------------------------
 */
 
-async function seedDatabase() {
+export async function seedDatabase() {
   try {
     if (!process.env.MONGO_URI) {
       throw new Error("MONGO_URI is missing from your .env file");

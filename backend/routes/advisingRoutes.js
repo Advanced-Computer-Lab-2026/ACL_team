@@ -12,9 +12,22 @@ import {
   getAdvisorStudents,
   getAcademicHistory,
   getTranscript,
+  getStudentAdvisingOverview,
   requestMandatoryRemoval,
   getAllMandatoryRemovalRequests,
   decideMandatoryRemoval,
+  requestExtraHours,
+  getExtraHoursRequests,
+  getAllExtraHoursRequests,
+  getMyExtraHours,
+  decideExtraHours,
+  chooseMyExtraHoursSettlement,
+  linkMyExtraHoursSchedule,
+  getMyExtraHoursPaymentPreview,
+  getMyExtraHoursInstallmentPreview,
+  confirmMyExtraHoursInstallment,
+  payMyExtraHoursRequest,
+  getMyExtraHoursGatewayStatus,
 } from "../controllers/advisingController.js";
 
 import {
@@ -234,7 +247,6 @@ router.get("/my/years", requireStudent, getMyYears);
 router.get("/my/transcript/:year", requireStudent, getMyTranscript);
 router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
 
-router.get("/advisor/advisor-options", requireAdvisorOnly, getAdvisorOptions);
 
 
 
@@ -245,5 +257,67 @@ router.post(
 );
 router.get("/coordinator/mandatory-removals", requireCoordinator, getAllMandatoryRemovalRequests);
 router.patch("/coordinator/mandatory-removals/:requestId/decision", requireCoordinator, decideMandatoryRemoval);
-export default router;
+  
+router.post("/students/:studentId/extra-hours-requests", requireAdvisorOnly, requestExtraHours);
+router.get("/students/:studentId/extra-hours-requests", requireAdvisorOnly, getExtraHoursRequests);
 
+router.get("/extra-hours-requests", requireCoordinator, getAllExtraHoursRequests);
+router.patch("/extra-hours-requests/:requestId/decision",requireCoordinator,decideExtraHours);
+router.get("/my/extra-hours-requests", requireStudent, getMyExtraHours);
+router.patch(
+  "/my/extra-hours-requests/:requestId/settlement",
+  requireAdvisingStudent,
+  chooseMyExtraHoursSettlement
+);
+router.post(
+  "/my/extra-hours-requests/:requestId/schedule-link",
+  requireAdvisingStudent,
+  linkMyExtraHoursSchedule
+);
+router.get(
+  "/my/extra-hours-requests/:requestId/payment-preview",
+  requireAdvisingStudent,
+  getMyExtraHoursPaymentPreview
+);
+router.get(
+  "/my/extra-hours-requests/:requestId/installment-preview",
+  requireAdvisingStudent,
+  getMyExtraHoursInstallmentPreview
+);
+router.post(
+  "/my/extra-hours-requests/:requestId/installment-confirmation",
+  requireAdvisingStudent,
+  confirmMyExtraHoursInstallment
+);
+router.get(
+  "/my/extra-hours-requests/:requestId/payment-status",
+  requireAdvisingStudent,
+  getMyExtraHoursGatewayStatus
+);
+router.post(
+  "/my/extra-hours-requests/:requestId/payments",
+  requireAdvisingStudent,
+  payMyExtraHoursRequest
+);
+
+function requireStaff(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({
+      error: { code: "UNAUTHENTICATED", message: "You need to be signed in." },
+    });
+  }
+  if (!["advisor", "coordinator", "administrator"].includes(req.user.role)) {
+    return res.status(403).json({
+      error: {
+        code: "FORBIDDEN",
+        message: "Only advisors, coordinators and administrators can access this resource.",
+      },
+    });
+  }
+  next();
+}
+
+// Req 59: advising reason, credit-hour allowance, schedule status and bachelor eligibility
+router.get("/students/:studentId/overview", requireStaff, getStudentAdvisingOverview);
+
+export default router;

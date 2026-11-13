@@ -6,6 +6,7 @@ import {
   ClipboardList,
   FileText,
   GraduationCap,
+  History,
   LayoutDashboard,
   ListChecks,
   Receipt,
@@ -57,6 +58,13 @@ export const NAV_LINKS = [
   },
 
   {
+    to: "/schedule-history",
+    label: "History Schedules",
+    icon: History,
+    roles: ["coordinator", "administrator"],
+  },
+
+  {
     to: "/courses",
     label: "Registered Courses",
     icon: BookOpen,
@@ -100,6 +108,14 @@ export const NAV_LINKS = [
     to: "/my/financial-history",
     label: "My Financial History",
     icon: Receipt,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
+    to: "/my/extra-hours",
+    label: "Extra hours",
+    icon: ClipboardList,
     roles: ["student"],
     studentTypes: ["advising"],
   },

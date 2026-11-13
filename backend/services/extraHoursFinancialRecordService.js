@@ -1,5 +1,6 @@
 import ExtraHoursFinancialRecord from "../models/ExtraHoursFinancialRecord.js";
 import User from "../models/User.js";
+import { buildExtraHoursPaymentDocument } from "./extraHoursPaymentDocument.js";
 
 function searchText(value) {
   if (Array.isArray(value)) {
@@ -53,14 +54,37 @@ function serializeRecord(record) {
   };
 }
 
-// Req 101 adds the installment name when the record has one. demoKey stays
-// in the database and is never copied into either response.
+function reversalActor(user) {
+  if (!user) return null;
+
+  if (typeof user === "string" || typeof user.toHexString === "function") {
+    return { id: String(user), fullName: null, role: null };
+  }
+
+  if (user._id == null) return null;
+
+  return {
+    id: String(user._id),
+    fullName: user.fullName ?? null,
+    role: user.role ?? null,
+  };
+}
+
+// Req 101 adds the installment name when the record has one. Req 102 adds
+// the reversal audit to this details response only. demoKey stays in the
+// database and is never copied into either response.
 function serializeRecordDetails(record) {
   const details = serializeRecord(record);
 
   if (record.installmentLabel) {
     details.installmentLabel = record.installmentLabel;
   }
+
+  details.reversedAt = record.reversedAt
+    ? new Date(record.reversedAt).toISOString()
+    : null;
+  details.reversalNote = record.reversalNote ?? null;
+  details.reversedBy = reversalActor(record.reversedBy);
 
   return details;
 }
@@ -238,6 +262,7 @@ export async function getExtraHoursFinancialRecord(id) {
 
   const record = await ExtraHoursFinancialRecord.findById(recordId)
     .populate("student", "fullName studentId")
+    .populate("reversedBy", "fullName role")
     .lean();
 
   if (!record) {
@@ -384,4 +409,27 @@ export async function listMyExtraHoursFinancialRecords(studentId) {
     .lean();
 
   return records.map(serializeRecord);
+}
+
+// Req 94. The owner id is the signed-in user. A missing id, an invalid id,
+// and another student's record all look the same. The result is the payment
+// document built from the stored row, and this read does not save anything.
+export async function getMyExtraHoursPaymentDocument(studentId, id) {
+  const recordId = typeof id === "string" ? id.trim() : "";
+  const ownerId = studentId == null ? "" : String(studentId).trim();
+
+  if (!OBJECT_ID.test(recordId) || !OBJECT_ID.test(ownerId)) {
+    throw new FinancialRecordNotFoundError();
+  }
+
+  const record = await ExtraHoursFinancialRecord.findOne({
+    _id: recordId,
+    student: ownerId,
+  }).lean();
+
+  if (!record) {
+    throw new FinancialRecordNotFoundError();
+  }
+
+  return buildExtraHoursPaymentDocument(record);
 }
