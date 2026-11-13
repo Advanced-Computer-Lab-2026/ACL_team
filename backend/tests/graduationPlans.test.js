@@ -6,10 +6,12 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import AcademicRecord from "../models/AcademicRecord.js";
 import AcademicTerm from "../models/AcademicTerm.js";
 import Course from "../models/Course.js";
+import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import GraduationPlan from "../models/GraduationPlan.js";
 import User from "../models/User.js";
 import {
   GraduationPlanError,
+  creditLimitFor,
   createGraduationPlan,
   decideGraduationPlan,
   deleteGraduationPlan,
@@ -121,6 +123,28 @@ async function submittedPlan() {
   return submitGraduationPlan(fx.advisor, plan.id, NOW);
 }
 
+test("Req 103: credit-hour limit per plan term (Req 59 allowance, Summer cap, approved extra hours)", () => {
+  const winter = { season: "Winter" };
+  const summer = { season: "Summer" };
+
+  // Standard allowance for the current semester
+  assert.equal(creditLimitFor({ currentSemester: 4 }, winter), 34);
+  assert.equal(creditLimitFor({ currentSemester: 5 }, winter), 30);
+  assert.equal(creditLimitFor({ currentSemester: 7 }, winter), 28);
+  assert.equal(creditLimitFor({ currentSemester: 8 }, winter), 24);
+
+  // Probation: 25% fewer hours, rounded up
+  assert.equal(creditLimitFor({ currentSemester: 8, gpa: 3.8 }, winter), 18);
+
+  // Summer is capped at 10
+  assert.equal(creditLimitFor({ currentSemester: 5 }, summer), 10);
+  assert.equal(creditLimitFor({ currentSemester: 8, gpa: 3.8 }, summer), 10);
+
+  // Approved extra hours raise the limit, never above 34
+  assert.equal(creditLimitFor({ currentSemester: 8 }, winter, 3), 27);
+  assert.equal(creditLimitFor({ currentSemester: 3 }, winter, 6), 34);
+});
+
 describe("Graduation plans (Reqs 103-107, 110-114)", { concurrency: false }, () => {
   before(async () => {
     mongo = await MongoMemoryServer.create();
@@ -184,6 +208,57 @@ describe("Graduation plans (Reqs 103-107, 110-114)", { concurrency: false }, () 
     const types = plan.validation.issues.map((issue) => `${issue.type}:${issue.courseCode}`).sort();
     assert.deepEqual(types, ["prerequisite:CSEN 301", "season:MATH 201"]);
     assert.equal(plan.validation.readyToSubmit, false);
+  });
+
+  test("Req 103: a term above the student's credit-hour limit blocks submission", async () => {
+    // Semester 8 -> 24 hours per term; make every course 13 hours
+    await User.updateOne({ _id: fx.student._id }, { $set: { currentSemester: 8 } });
+    await Course.updateMany({}, { $set: { creditHours: 13 } });
+
+    const context = await getPlanEditorContext(fx.advisor, String(fx.student._id), NOW);
+    assert.deepEqual(context.planTerms.map((t) => t.creditLimit), [24, 10, 24]);
+
+    // Winter 2027/2028 gets CSEN 301 + MATH 201 = 26 hours > 24
+    const plan = await createGraduationPlan(fx.advisor, { studentId: String(fx.student._id), assignments: fullPlan() }, NOW);
+    const issue = plan.validation.issues.find((i) => i.type === "creditHours");
+
+    assert.ok(issue, "expected a credit-hours issue");
+    assert.equal(issue.termId, String(fx.terms.winterNext._id));
+    assert.equal(plan.validation.readyToSubmit, false);
+    await expectError(submitGraduationPlan(fx.advisor, plan.id, NOW), "PLAN_NOT_READY");
+  });
+
+  test("Req 103: approved extra hours linked to a term raise its limit; cancelled ones do not", async () => {
+    await User.updateOne({ _id: fx.student._id }, { $set: { currentSemester: 8 } });
+    await Course.updateMany({}, { $set: { creditHours: 13 } });
+
+    const extraHours = (hours, settlementStatus) => ({
+      student: fx.student._id,
+      advisor: fx.advisor._id,
+      items: [{ courseCode: "MATH 201", hours, repeated: true, pricePerHour: 1000, subtotal: hours * 1000 }],
+      requestedHours: hours,
+      totalCost: hours * 1000,
+      decision: "approved",
+      settlementStatus,
+      term: fx.terms.winterNext._id,
+    });
+
+    // A cancelled request does not count
+    await ExtraHoursRequest.create(extraHours(3, "cancelled"));
+    let plan = await createGraduationPlan(fx.advisor, { studentId: String(fx.student._id), assignments: fullPlan() }, NOW);
+    assert.equal(plan.validation.readyToSubmit, false);
+
+    // An approved, paid request linked to Winter 2027/2028: limit 24 + 3 = 27 >= 26
+    await ExtraHoursRequest.create(extraHours(3, "paid"));
+    plan = await updateGraduationPlan(fx.advisor, plan.id, { assignments: fullPlan() }, NOW);
+
+    assert.equal(plan.validation.issues.length, 0);
+    assert.equal(plan.validation.readyToSubmit, true);
+
+    const context = await getPlanEditorContext(fx.advisor, String(fx.student._id), NOW);
+    const winterTerm = context.planTerms.find((t) => t.id === String(fx.terms.winterNext._id));
+    assert.equal(winterTerm.creditLimit, 27);
+    assert.equal(winterTerm.approvedExtraHours, 3);
   });
 
   test("Req 103: a term that is not one of the next terms is refused", async () => {
