@@ -17,6 +17,7 @@ import {
   Users,
   WalletCards,
 } from "lucide-react";
+import { Inbox } from "lucide-react";
 
 export const NAV_LINKS = [
   {
@@ -266,6 +267,25 @@ export const NAV_LINKS = [
     label: "Student Preferences",
     icon: ClipboardList,
     roles: ["advisor", "coordinator"],
+  },
+];
+
+/*
+| Sidebar dropdowns (added by Member 7). For the listed roles, the links whose
+| paths are listed here are shown together under one dropdown item instead of
+| separately. The links themselves stay in NAV_LINKS unchanged, so their pages,
+| access rules and the command palette are not affected. Other roles (e.g. an
+| advisor seeing Slot-change requests) still get the normal single link.
+*/
+export const NAV_GROUPS = [
+  {
+    id: "requests",
+    label: "Requests",
+    icon: Inbox,
+    roles: ["coordinator"],
+    // Slot-change requests (Reqs 43-48), mandatory-course removal requests
+    // (Reqs 65-69) and exit-exam requests (Req 109), in this order
+    paths: ["/slot-change-requests", "/coordinator/mandatory-removals", "/exit-exams"],
   },
 ];
 

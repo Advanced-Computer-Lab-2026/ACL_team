@@ -1,0 +1,87 @@
+/*
+| Small UI fixes (added by Member 7). Loaded after the shared stylesheets in
+| main.jsx. Nothing in the existing stylesheets is changed; these rules only
+| override the specific problems below.
+*/
+
+/* ------------------------------------------------------------ dashboard avatars
+| The "My students" list on the advisor dashboard: `.dash-people span`
+| (polish.css) also matches the round avatar, which is a <span>, and switches
+| it to display:block, so the letter sat in the top-left of the circle.
+| Restore the centring for the avatar only.
+*/
+.dash-people .dash-avatar {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  overflow: visible;
+  white-space: normal;
+}
+
+/* ------------------------------------------------------------ sidebar dropdown
+| The coordinator's "Requests" item (Sidebar.jsx + NAV_GROUPS in navLinks.js).
+| The toggle reuses .sidebar-link, so it looks like every other item.
+*/
+.sidebar-group-toggle {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar-group-toggle span {
+  flex: 1;
+}
+
+.sidebar-group-chevron {
+  flex-shrink: 0;
+  width: 17px !important;
+  height: 17px !important;
+  transition: transform 0.2s ease;
+}
+
+.sidebar-group.open .sidebar-group-chevron {
+  transform: rotate(180deg);
+}
+
+/* One of its pages is open: highlight the toggle lightly (the page itself gets the full highlight) */
+.sidebar-group-toggle.has-active {
+  color: var(--sidebar-text);
+}
+
+.sidebar-subnav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px 18px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(232, 216, 196, 0.18);
+}
+
+.sidebar-link.sidebar-sublink {
+  padding-top: 9px;
+  padding-bottom: 9px;
+  font-size: 0.94rem;
+  gap: 11px;
+}
+
+.sidebar-link.sidebar-sublink svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* ------------------------------------------------------------ filter dropdowns
+| `.filter-grid select:hover` (index.css) uses the `background` shorthand, which
+| resets background-repeat. The dropdown arrow drawn by polish.css then repeated
+| across the whole box on hover (Advising Students, Student Directory, Financial
+| Records ...). Keep a single arrow in every state.
+*/
+.main-content .filter-grid select,
+.main-content .filter-grid select:hover,
+.main-content .filter-grid select:focus {
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px;
+}
