@@ -15,7 +15,7 @@ import { getMyWallet } from "../services/walletService.js";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 
 /*
- * Requirement 88: view Coordinator-approved extra-hours requests.
+ * Requirements 88 and 95: view extra-hours requests and decision/status history.
  * Requirement 90: save pay-now or next-installment. Saving the choice does
  * not charge a wallet, open a gateway, or create a deferred charge.
  * Requirement 91: link a pay-now request to a draft, preview activation,
@@ -26,7 +26,15 @@ import { useConfirm, useToast } from "../components/feedbackContext.js";
  * request is eligible. The retry uses the existing Paymob checkout.
  */
 
+const DECISION_LABELS = {
+  pending: "Pending",
+  approved: "Approved",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
+};
+
 const SETTLEMENT_STATUS_LABELS = {
+  notAvailable: "Not applicable yet",
   awaitingPaymentChoice: "Awaiting Payment Choice",
   choiceConfirmed: "Choice confirmed",
   paid: "Paid",
@@ -764,14 +772,14 @@ function MyExtraHours() {
 
       <div className="page-header">
         <h1>My Extra Hours</h1>
-        <p>Extra credit-hour requests approved by the Coordinator.</p>
+        <p>Your extra credit-hour request decisions and settlement statuses.</p>
       </div>
 
       {loading && <p className="acad-empty acad-card">Loading your requests...</p>}
       {error && <p className="error-message" role="alert">{error}</p>}
 
       {!loading && !error && requests.length === 0 && (
-        <p className="acad-empty acad-card">You have no approved extra-hours requests.</p>
+        <p className="acad-empty acad-card">You have no extra-hours requests.</p>
       )}
 
       {!loading &&
@@ -794,14 +802,29 @@ function MyExtraHours() {
           return (
             <section key={r._id} className="acad-card" style={{ marginBottom: "20px" }}>
               <h2>
-                Approved on {r.decidedAt ? new Date(r.decidedAt).toLocaleDateString() : "—"}
+                Submitted {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "—"}
               </h2>
               <p>
-                <strong>Status:</strong>{" "}
-                {SETTLEMENT_STATUS_LABELS[r.settlementStatus] || r.settlementStatus || "—"}
+                <strong>Coordinator decision:</strong>{" "}
+                {DECISION_LABELS[r.decision] || r.decision || "Pending"}
               </p>
               <p>
-                <strong>Approved total:</strong> {money(r.totalCost)}
+                <strong>Settlement status:</strong>{" "}
+                {SETTLEMENT_STATUS_LABELS[r.settlementStatus] || r.settlementStatus || "—"}
+              </p>
+              {r.decidedAt && (
+                <p>
+                  <strong>Decision date:</strong> {new Date(r.decidedAt).toLocaleString()}
+                </p>
+              )}
+              {r.withdrawnAt && (
+                <p>
+                  <strong>Withdrawn:</strong> {new Date(r.withdrawnAt).toLocaleString()}
+                </p>
+              )}
+              <p>
+                <strong>{r.decision === "approved" ? "Approved total:" : "Requested total:"}</strong>{" "}
+                {money(r.totalCost)}
               </p>
 
               <div className="acad-table">

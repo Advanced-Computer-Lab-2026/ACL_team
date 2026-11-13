@@ -65,6 +65,8 @@ const ROUTE_ACCESS = [
   { path: "/schedule-history", roles: ["coordinator", "administrator"] },
   { path: "/coordinator/students/:studentId/academic", roles: ["coordinator"] },
 { path: "/coordinator/mandatory-removals", roles: ["coordinator"] },
+  { path: "/extra-hours-requests", roles: ["coordinator"] },
+  { path: "/coordinator/extra-hours", roles: ["coordinator"] },
   // Coordinators and administrators
   { path: "/students", roles: ["coordinator", "administrator"] },
   { path: "/students/:studentId", roles: ["coordinator", "administrator"] },

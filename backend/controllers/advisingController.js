@@ -17,7 +17,8 @@ import {
   listStudentExtraHoursRequests,
   listExtraHoursRequestsForCoordinator,
   decideExtraHoursRequest,
-  getMyApprovedExtraHours,
+  listMyExtraHoursRequests,
+  withdrawExtraHoursRequest,
   chooseExtraHoursSettlement,
 } from "../services/advisingService.js";
 import {
@@ -318,18 +319,30 @@ export async function decideExtraHours(req, res) {
   }
 }
 /*
- * Requirement 88
- * Advising student: my Coordinator-approved extra-hours requests.
+ * Requirements 88 and 95
+ * Advising student: my extra-hours requests and their status history.
  */
 export async function getMyExtraHours(req, res) {
   try {
     const userId = req.user?._id || req.user?.id;
-    const result = await getMyApprovedExtraHours(userId);
+    const result = await listMyExtraHoursRequests(userId);
     return res.status(200).json(result);
   } catch (error) {
     return handleError(res, error);
   }
 }
+export async function withdrawExtraHours(req, res) {
+  try {
+    const result = await withdrawExtraHoursRequest({
+      requestId: req.params.requestId,
+      advisorId: req.user?.id || req.user?._id,
+    });
+    return res.json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
 
 /*
  * Requirement 69

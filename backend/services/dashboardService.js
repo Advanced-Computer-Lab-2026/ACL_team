@@ -9,6 +9,7 @@ import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
 import { findTermConflicts } from "../controllers/courseOfferingController.js";
 import { CAIRO } from "../utils/cairoTime.js";
+import { sumScheduleCourseCreditHours } from "../utils/scheduleCreditHours.js";
 
 /*
 | The numbers behind each role's dashboard. One function per role; each returns
@@ -294,7 +295,7 @@ async function studentSchedulePart(user, working, now) {
     },
     today,
     next,
-    creditHours: (schedule.courses ?? []).reduce((sum, c) => sum + Number(c?.creditHours ?? 0), 0),
+    creditHours: sumScheduleCourseCreditHours(schedule.courses),
     courseCount: (schedule.courses ?? []).length,
     classesPerWeek: slots.length,
     daysOff: WEEK_DAYS.filter((day) => !slots.some((s) => s.day === day)),

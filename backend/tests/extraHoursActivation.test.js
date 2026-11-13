@@ -124,31 +124,58 @@ test("the same full course fits when the extra allowance covers its credit hours
   assert.equal(result.projectedHours, 34);
 });
 
-test("a non-graduating student cannot pass 3 extra hours or 34 total hours", () => {
-  const overThree = evaluate({
+test("a non-graduating student can reach standard allowance plus three hours", () => {
+  const atLimit = evaluate({
     requestedHours: 4,
-    schedule: makeSchedule(),
-    courses: [course("course-701", "CSEN 701", 4)],
+    eligibility: {
+      probation: false,
+      graduatingWithinOneYear: false,
+      standardAllowance: 34,
+      maxExtraHours: 3,
+    },
+    schedule: makeSchedule({ courses: [course("course-base", "CSEN 501", 33)] }),
+    courses: [course("course-base", "CSEN 501", 33), course("course-701", "CSEN 701", 4)],
     items: [{ courseCode: "CSEN 701", hours: 4 }],
   });
-  const overThirtyFour = evaluate({
+  const overLimit = evaluate({
     requestedHours: 5,
+    eligibility: {
+      probation: false,
+      graduatingWithinOneYear: false,
+      standardAllowance: 34,
+      maxExtraHours: 3,
+    },
+    schedule: makeSchedule({ courses: [course("course-base", "CSEN 501", 33)] }),
+    courses: [course("course-base", "CSEN 501", 33), course("course-701", "CSEN 701", 5)],
+    items: [{ courseCode: "CSEN 701", hours: 5 }],
+  });
+
+  assert.equal(atLimit.eligible, true);
+  assert.equal(atLimit.remainingRequestableHours, 4);
+  assert.equal(atLimit.allowedHours, 37);
+  assert.equal(atLimit.projectedHours, 37);
+  assert.equal(overLimit.code, "EXTRA_ALLOWANCE_EXCEEDED");
+  assert.equal(overLimit.extraCap, 3);
+});
+
+test("a student graduating within one year remains capped at 34 total hours", () => {
+  const result = evaluate({
+    requestedHours: 4,
     eligibility: {
       probation: false,
       graduatingWithinOneYear: true,
       standardAllowance: 30,
       maxExtraHours: 4,
     },
-    schedule: makeSchedule(),
-    courses: [course("course-701", "CSEN 701", 4)],
-    items: [{ courseCode: "CSEN 701", hours: 5 }],
+    schedule: makeSchedule({ courses: [course("course-base", "CSEN 501", 30)] }),
+    courses: [course("course-base", "CSEN 501", 30), course("course-701", "CSEN 701", 5)],
+    items: [{ courseCode: "CSEN 701", hours: 4 }],
   });
 
-  assert.equal(overThree.code, "EXTRA_ALLOWANCE_EXCEEDED");
-  assert.equal(overThree.extraCap, 3);
-  assert.equal(overThirtyFour.code, "EXTRA_ALLOWANCE_EXCEEDED");
-  assert.equal(overThirtyFour.extraCap, 4);
-  assert.equal(overThirtyFour.allowedHours, 35);
+  assert.equal(result.eligible, false);
+  assert.equal(result.code, "ALLOWANCE_EXCEEDED");
+  assert.equal(result.allowedHours, 34);
+  assert.equal(result.projectedHours, 35);
 });
 
 test("a course already on the schedule is not added again", () => {

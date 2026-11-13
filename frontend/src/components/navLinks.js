@@ -167,6 +167,12 @@ export const NAV_LINKS = [
     icon: ClipboardList,
     roles: ["coordinator"],
   },
+    {
+      to: "/extra-hours-requests",
+      label: "Extra-hours requests",
+      icon: ClipboardList,
+      roles: ["coordinator"],
+    },
 
   // Member 7 - Advising students, academic history & transcript
   {
@@ -192,6 +198,7 @@ export const NAV_LINKS = [
     roles: ["student"],
     studentTypes: ["advising"],
   },
+  { to: "/my/extra-hours", label: "Extra Hours", icon: ClipboardList, roles: ["student"], studentTypes: ["advising"] },
 
   // Member 7 - Graduation plans (Reqs 103-107, 110-114)
   {

@@ -88,10 +88,12 @@ const schema = new mongoose.Schema(
       totalHoursAfter: Number,
     },
     // filled later by the coordinator (req 87) and the student (req 90)
-    decision: { type: String, enum: ["pending", "approved", "rejected"], default: "pending", index: true },
+    decision: { type: String, enum: ["pending", "approved", "rejected", "withdrawn"], default: "pending", index: true },
     decisionNote: String,
     decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     decidedAt: Date,
+    withdrawnAt: Date,
+  withdrawnBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     settlementOption: { type: String, enum: ["payNow", "nextInstallment"] },
     // notAvailable until a coordinator decides. Approval sets
     // awaitingPaymentChoice. Req 90 sets choiceConfirmed when the student

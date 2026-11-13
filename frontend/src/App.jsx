@@ -498,6 +498,7 @@ function App() {
                         }
                       />
                       <Route path="/coordinator/mandatory-removals" element={<MandatoryRemovalRequests />} />
+                      <Route path="/extra-hours-requests" element={<ExtraHoursRequests />} />
                       <Route 
                         path="/coordinator/extra-hours" 
                         element={<ExtraHoursRequests />} 

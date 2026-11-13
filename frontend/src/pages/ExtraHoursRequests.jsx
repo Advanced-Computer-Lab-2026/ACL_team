@@ -20,6 +20,7 @@ const DECISIONS = [
   { value: "pending", label: "Pending" },
   { value: "approved", label: "Approved" },
   { value: "rejected", label: "Rejected" },
+  { value: "withdrawn", label: "Withdrawn" },
 ];
 
 const SETTLEMENT_OPTIONS = [

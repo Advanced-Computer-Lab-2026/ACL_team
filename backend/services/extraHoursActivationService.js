@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import Course from "../models/Course.js";
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import StudentSchedule from "../models/StudentSchedule.js";
-import { AdvisingError, standardAllowanceForSemester } from "./advisingService.js";
+import { AdvisingError, isOnProbation, standardAllowanceForSemester } from "./advisingService.js";
 import { EDITABLE_STATUSES } from "./advisingSlotService.js";
 
 /*
@@ -16,8 +16,8 @@ import { EDITABLE_STATUSES } from "./advisingSlotService.js";
 |   extra    = this request's requestedHours
 |   allowed  = standard + prior + extra
 |
-| Req 83 caps that sum: 34 credit hours in total, and at most 3 hours above
-| the standard allowance when the student is not graduating within one year.
+| Req 83 caps the sum at 34 for a student graduating within one year, or at
+| standard allowance + 3 for a student not graduating within one year.
 | The approved maxExtraHours is a second ceiling, so a request cannot apply
 | more extra hours than the coordinator confirmed.
 |
@@ -155,8 +155,8 @@ function selectedCourses(schedule, byId) {
 function extraCapFor(eligibility, standard) {
   const headroom = MAX_TOTAL_HOURS - standard;
   const workbookCap = eligibility.graduatingWithinOneYear
-    ? headroom
-    : Math.min(MAX_EXTRA_NOT_GRADUATING, headroom);
+    ? Math.max(0, headroom)
+    : MAX_EXTRA_NOT_GRADUATING;
   const approvedCap = hoursOf(eligibility.maxExtraHours);
   if (approvedCap == null || approvedCap < 0) return null;
   return Math.min(workbookCap, approvedCap);
@@ -292,10 +292,13 @@ export function evaluateActivation({ request, schedule, courses = [], otherReque
   }
 
   const priorExtraHours = paidExtraHours(request, schedule, otherRequests);
-  const totalExtra = priorExtraHours + extra;
   const selectedHours = selected.courses.reduce((sum, course) => sum + course.creditHours, 0);
   const additionHours = classified.missingCourses.reduce((sum, course) => sum + course.creditHours, 0);
-  const allowedHours = standard + totalExtra;
+  const standardHeadroom = Math.max(0, standard - selectedHours);
+  const remainingExtraCap = Math.max(0, extraCap - priorExtraHours);
+  const remainingRequestableHours = standardHeadroom + remainingExtraCap;
+  const totalExtra = priorExtraHours + extra;
+  const allowedHours = standard + Math.min(extraCap, totalExtra);
   const projectedHours = selectedHours + additionHours;
 
   const base = {
@@ -307,15 +310,16 @@ export function evaluateActivation({ request, schedule, courses = [], otherReque
     selectedHours,
     additionHours,
     projectedHours,
+    remainingRequestableHours,
     alreadyPresent: classified.alreadyPresent,
     missingCourses: classified.missingCourses,
   };
 
-  if (totalExtra > extraCap) {
+  if (extra > remainingRequestableHours) {
     return {
       eligible: false,
       code: "EXTRA_ALLOWANCE_EXCEEDED",
-      message: "These extra hours exceed the approved extra-hour allowance.",
+      message: `The current schedule has ${selectedHours} hours and ${remainingRequestableHours} hours remain under the approved allowance.`,
       ...base,
     };
   }
@@ -529,14 +533,6 @@ export async function applyActivation({
   return { evaluation: state.evaluation, schedule: updatedSchedule, activation, request: recorded };
 }
 
-const PROBATION_GPA = 3.7;
-
-function isProbationStudent(student) {
-  if (!student) return false;
-  if (student.advisingReason === "probation" || student.academicStanding === "Probation") return true;
-  return typeof student.gpa === "number" && student.gpa >= PROBATION_GPA;
-}
-
 function selectedCreditHours(schedule) {
   const seen = new Set();
   let total = 0;
@@ -584,12 +580,20 @@ function paidActivatedHours(requests, schedule, term) {
   return total;
 }
 
-function processingMessage({ selectedHours, allowedHours, standardAllowance, paidExtraHours, probation, capped }) {
+function processingMessage({
+  selectedHours,
+  allowedHours,
+  standardAllowance,
+  paidExtraHours,
+  probation,
+  capped,
+  maximumTotalHours,
+}) {
   if (probation) {
     return `This schedule has ${selectedHours} credit hours. A probation student's allowance is ${standardAllowance}, and extra hours cannot increase it.`;
   }
   if (capped) {
-    return `This schedule has ${selectedHours} credit hours, above the ${MAX_TOTAL_HOURS}-hour maximum.`;
+    return `This schedule has ${selectedHours} credit hours, above the ${maximumTotalHours}-hour maximum.`;
   }
   if (paidExtraHours > 0) {
     const noun = paidExtraHours === 1 ? "hour" : "hours";
@@ -624,8 +628,17 @@ export function evaluateProcessingAllowance({ student, schedule, term, requests 
     };
   }
 
-  const probation = isProbationStudent(student);
+  const probation = isOnProbation(student);
   const standardAllowance = probation ? Math.ceil(baseAllowance * 0.75) : baseAllowance;
+  const graduatingWithinOneYear = requests.some(
+    (request) => request.eligibility?.graduatingWithinOneYear === true
+  );
+  const extraCap = probation
+    ? 0
+    : graduatingWithinOneYear
+      ? Math.max(0, MAX_TOTAL_HOURS - standardAllowance)
+      : MAX_EXTRA_NOT_GRADUATING;
+  const maximumTotalHours = standardAllowance + extraCap;
   const selectedHours = selectedCreditHours(schedule);
   if (selectedHours == null) {
     return {
@@ -642,8 +655,8 @@ export function evaluateProcessingAllowance({ student, schedule, term, requests 
   }
 
   const paidExtraHours = probation ? 0 : paidActivatedHours(requests, schedule, term);
-  const uncapped = standardAllowance + paidExtraHours;
-  const allowedHours = Math.min(MAX_TOTAL_HOURS, uncapped);
+  const allowedExtraHours = Math.min(extraCap, paidExtraHours);
+  const allowedHours = standardAllowance + allowedExtraHours;
   const blocked = selectedHours > allowedHours;
 
   return {
@@ -657,13 +670,16 @@ export function evaluateProcessingAllowance({ student, schedule, term, requests 
           standardAllowance,
           paidExtraHours,
           probation,
-          capped: uncapped > MAX_TOTAL_HOURS && selectedHours > MAX_TOTAL_HOURS,
+          capped: selectedHours > maximumTotalHours,
+          maximumTotalHours,
         })
       : "The selected credit hours are within the allowed total.",
     standardAllowance,
     probation,
     paidExtraHours,
+    allowedExtraHours,
     selectedHours,
     allowedHours,
+    maximumTotalHours,
   };
 }

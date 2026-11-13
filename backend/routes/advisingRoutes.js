@@ -21,6 +21,7 @@ import {
   getAllExtraHoursRequests,
   getMyExtraHours,
   decideExtraHours,
+  withdrawExtraHours,
   chooseMyExtraHoursSettlement,
   linkMyExtraHoursSchedule,
   getMyExtraHoursPaymentPreview,
@@ -257,13 +258,14 @@ router.post(
 );
 router.get("/coordinator/mandatory-removals", requireCoordinator, getAllMandatoryRemovalRequests);
 router.patch("/coordinator/mandatory-removals/:requestId/decision", requireCoordinator, decideMandatoryRemoval);
-  
+
 router.post("/students/:studentId/extra-hours-requests", requireAdvisorOnly, requestExtraHours);
 router.get("/students/:studentId/extra-hours-requests", requireAdvisorOnly, getExtraHoursRequests);
 
 router.get("/extra-hours-requests", requireCoordinator, getAllExtraHoursRequests);
 router.patch("/extra-hours-requests/:requestId/decision",requireCoordinator,decideExtraHours);
 router.get("/my/extra-hours-requests", requireStudent, getMyExtraHours);
+router.patch("/extra-hours-requests/:requestId/withdraw", requireAdvisorOnly, withdrawExtraHours);
 router.patch(
   "/my/extra-hours-requests/:requestId/settlement",
   requireAdvisingStudent,
