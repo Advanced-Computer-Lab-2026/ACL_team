@@ -1,4 +1,5 @@
-import { NavLink, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useConfirm, useToast } from "./feedbackContext.js";
 import {
   LogOut,
@@ -6,10 +7,83 @@ import {
   Moon,
   PanelLeftOpen,
   X,
+  ChevronDown,
 } from "lucide-react";
 
 import { useAuth } from "../context/useAuth.js";
-import { NAV_LINKS, canSee } from "./navLinks.js";
+import { NAV_GROUPS, NAV_LINKS, canSee } from "./navLinks.js";
+
+/*
+| Sidebar dropdowns (added by Member 7). Links that belong to a NAV_GROUPS entry
+| for the user's role are shown once, as a dropdown placed where the first of
+| them used to be; every other link is shown exactly as before.
+*/
+function withGroups(links, user) {
+  const groups = NAV_GROUPS.filter((group) => group.roles.includes(user?.role));
+  const items = [];
+  const placed = new Set();
+
+  for (const link of links) {
+    const group = groups.find((g) => g.paths.includes(link.to));
+
+    if (!group) {
+      items.push({ type: "link", link });
+    } else if (!placed.has(group.id)) {
+      placed.add(group.id);
+      const children = group.paths
+        .map((path) => links.find((l) => l.to === path))
+        .filter(Boolean);
+      items.push({ type: "group", group, children });
+    }
+  }
+
+  return items;
+}
+
+function SidebarGroup({ group, links }) {
+  const location = useLocation();
+  const containsCurrentPage = links.some(
+    (link) => location.pathname === link.to || location.pathname.startsWith(`${link.to}/`)
+  );
+  const [open, setOpen] = useState(containsCurrentPage);
+  const Icon = group.icon;
+
+  // Opening one of its pages from elsewhere (a link, the command palette) opens the dropdown
+  useEffect(() => {
+    if (containsCurrentPage) setOpen(true);
+  }, [containsCurrentPage]);
+
+  return (
+    <div className={`sidebar-group${open ? " open" : ""}`}>
+      <button
+        type="button"
+        className={`sidebar-link sidebar-group-toggle${containsCurrentPage ? " has-active" : ""}`}
+        aria-expanded={open}
+        aria-controls={`sidebar-group-${group.id}`}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Icon size={19} />
+        <span>{group.label}</span>
+        <ChevronDown size={17} className="sidebar-group-chevron" aria-hidden="true" />
+      </button>
+
+      {open && (
+        <div className="sidebar-subnav" id={`sidebar-group-${group.id}`}>
+          {links.map(({ to, label, icon: ChildIcon }) => (
+            <NavLink
+              key={`${to}-${label}`}
+              to={to}
+              className={({ isActive }) => `sidebar-link sidebar-sublink ${isActive ? "active" : ""}`}
+            >
+              <ChildIcon size={17} />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const ROLE_LABELS = {
   student: "Student",
@@ -117,19 +191,23 @@ function Sidebar({ theme, toggleTheme, onClose }) {
         </div>
 
         <nav className="sidebar-nav">
-          {links.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={`${to}-${label}`}
-              to={to}
-              end={to === "/"}
-              className={({ isActive }) =>
-                `sidebar-link ${isActive ? "active" : ""}`
-              }
-            >
-              <Icon size={19} />
-              <span>{label}</span>
-            </NavLink>
-          ))}
+          {withGroups(links, user).map((item) =>
+            item.type === "group" ? (
+              <SidebarGroup key={`group-${item.group.id}`} group={item.group} links={item.children} />
+            ) : (
+              <NavLink
+                key={`${item.link.to}-${item.link.label}`}
+                to={item.link.to}
+                end={item.link.to === "/"}
+                className={({ isActive }) =>
+                  `sidebar-link ${isActive ? "active" : ""}`
+                }
+              >
+                <item.link.icon size={19} />
+                <span>{item.link.label}</span>
+              </NavLink>
+            )
+          )}
         </nav>
       </div>
 
