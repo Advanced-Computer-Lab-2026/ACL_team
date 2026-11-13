@@ -2095,6 +2095,25 @@ body::after {
   }
 }
 
+.fin-reversal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.fin-reversal-note {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.fin-reversal .button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* ------------------------------------------------------------ login: week card replaces the wave */
 
 .login-week {
@@ -2838,6 +2857,88 @@ input[aria-invalid="true"] {
   font-size: 1.05rem;
 }
 
+/* Requirement 59: advising summary card */
+.advising-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.advising-summary-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--glass-border);
+}
+
+.advising-summary-grid small,
+.advising-summary-grid span:not(.status-badge) {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.advising-summary-grid strong {
+  font-size: 1.05rem;
+}
+
+/* Build schedule page (Requirements 60, 62, 63, 70-74, 79) */
+.build-schedule-term {
+  margin-bottom: 16px;
+}
+
+.build-schedule-empty h2,
+.build-schedule-draft h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+
+.build-schedule-draft h3 {
+  margin: 20px 0 8px;
+  font-size: 1rem;
+}
+
+.draft-hours {
+  margin: 12px 0 4px;
+}
+
+.draft-hours .error-message {
+  margin: 0;
+}
+
+.validation-issues ul {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.save-draft {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.save-draft textarea {
+  width: 100%;
+}
+
+.mandatory-select .acad-table {
+  margin-bottom: 12px;
+}
+
+.build-schedule-empty p {
+  margin: 0 0 14px;
+  color: var(--muted);
+}
+
 .page-container .template-tabs {
   align-self: flex-start;
   margin-bottom: 0;
@@ -2915,6 +3016,53 @@ p.acad-card {
 
 .mandatory-view .acad-table {
   max-height: 60vh;
+}
+
+.removal-request-form {
+  display: grid;
+  gap: 8px;
+  max-width: 760px;
+  margin: 0 0 16px;
+  padding: 16px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-card);
+  background: var(--glass-bg-strong);
+}
+
+.removal-request-form h3 {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 1rem;
+}
+
+.removal-request-form label {
+  margin-top: 4px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.removal-request-form select,
+.removal-request-form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: var(--glass-bg);
+  color: inherit;
+}
+
+.removal-request-form textarea {
+  resize: vertical;
+}
+
+.removal-request-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 .acad-table table,
@@ -3060,5 +3208,80 @@ p.acad-card {
 
   .transcript-seasons {
     grid-template-columns: 1fr;
+  }
+}
+
+.settlement-choice {
+  margin-top: 16px;
+}
+
+.settlement-choice p {
+  margin: 8px 0 0;
+}
+
+.settlement-choice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.settlement-choice-actions .button {
+  flex: 1 1 180px;
+}
+
+@media (max-width: 700px) {
+  .settlement-choice-actions {
+    flex-direction: column;
+  }
+
+  .settlement-choice-actions .button {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+}
+
+.schedule-link-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.schedule-link-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: var(--glass-bg);
+}
+
+.schedule-link-option small {
+  display: block;
+  margin-top: 2px;
+}
+
+.activation-preview {
+  margin-top: 12px;
+}
+
+.activation-preview ul,
+.settlement-choice ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.payment-note {
+  margin-top: 12px;
+}
+
+@media (max-width: 700px) {
+  .schedule-link-option,
+  .activation-preview {
+    width: 100%;
   }
 }

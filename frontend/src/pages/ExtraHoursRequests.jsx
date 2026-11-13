@@ -20,6 +20,7 @@ const DECISIONS = [
   { value: "pending", label: "Pending" },
   { value: "approved", label: "Approved" },
   { value: "rejected", label: "Rejected" },
+  { value: "withdrawn", label: "Withdrawn" },
 ];
 
 const SETTLEMENT_OPTIONS = [
@@ -32,6 +33,7 @@ const SETTLEMENT_OPTIONS = [
 const SETTLEMENT_STATUSES = [
   { value: "notAvailable", label: "Not applicable yet" },
   { value: "awaitingPaymentChoice", label: "Awaiting Payment Choice" },
+  { value: "choiceConfirmed", label: "Choice confirmed" },
   { value: "paid", label: "Paid" },
   { value: "deferredToNextInstallment", label: "Deferred to Next Installment" },
   { value: "failed", label: "Failed" },

@@ -289,6 +289,7 @@ function CoordinatorView({ data }) {
             { to: "/schedule-templates", label: "Schedule templates", hint: "Build and publish templates", icon: CalendarDays },
             { to: "/students", label: "Student directory", hint: "Search and open students", icon: GraduationCap },
             { to: "/advising", label: "Advisors", hint: "Assign advisors", icon: UserCog },
+            { to: "/coordinator/mandatory-removals", label: "Mandatory courseremovals", hint: "Review and approve removal requests", icon: ClipboardList },
           ]}
       />
 

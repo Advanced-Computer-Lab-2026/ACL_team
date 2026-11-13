@@ -11,6 +11,7 @@ import {
 import { useToast } from "../components/feedbackContext.js";
 import RemovalRequestModal from "../components/RemovalRequestModal";
 import ExtraHoursPanel from "../components/ExtraHoursPanel";
+import AdvisingSummary from "../components/AdvisingSummary";
 import { useAuth } from "../context/useAuth.js";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -234,7 +235,6 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   const [transcript, setTranscript] = useState(null);
   const [transcriptLoading, setTranscriptLoading] = useState(false);
   const [transcriptError, setTranscriptError] = useState("");
-
   // Requirement 64: the mandatory course the advisor is requesting to remove
   const [removalCourse, setRemovalCourse] = useState(null);
 
@@ -457,6 +457,23 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
         </div>
       </div>
 
+      {!isSelf && <AdvisingSummary studentId={studentId} />}
+
+      {!isSelf && (
+        <div>
+          <button
+            className="button primary"
+            onClick={() =>
+              navigate(`/students/${studentId}/draft`, {
+                state: { backTo: location.pathname },
+              })
+            }
+          >
+            Choose courses
+          </button>
+        </div>
+      )}
+
       <div className="template-tabs" role="tablist">
         {tabs.map((tab) => (
           <button
@@ -569,7 +586,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                     </tr>
                   ))}
                 </tbody>
-              </table></div>
+                </table></div>
             )}
           </div>
         )}

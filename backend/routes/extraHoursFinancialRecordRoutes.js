@@ -4,6 +4,8 @@ import {
   exportFinancialRecords,
   getFinancialRecord,
   getFinancialRecords,
+  getReversalEligibility,
+  reverseFinancialRecord,
 } from "../controllers/extraHoursFinancialRecordController.js";
 import requireRole from "../middleware/requireRole.js";
 
@@ -33,6 +35,20 @@ router.get(
   "/:id",
   requireRole("coordinator", "administrator"),
   getFinancialRecord
+);
+
+// Req 102. A read-only preview. It does not refund, cancel, or change a schedule.
+router.get(
+  "/:id/reversal-eligibility",
+  requireRole("coordinator", "administrator"),
+  getReversalEligibility
+);
+
+// Req 102. Registered as its own path so a reversal is not a details read.
+router.post(
+  "/:id/reversal",
+  requireRole("coordinator", "administrator"),
+  reverseFinancialRecord
 );
 
 export default router;

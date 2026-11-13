@@ -20,7 +20,7 @@ import MyExtraHoursFinancialHistory from "./pages/MyExtraHoursFinancialHistory.j
 import CourseSlotDetails from "./pages/CourseSlotDetails";
 import EligibleSwapGroups from "./pages/EligibleSwapGroups";
 import ExtraHoursRequests from "./pages/ExtraHoursRequests";
-import MyExtraHours from "./pages/MyExtraHours";
+import MyExtraHours, { ExtraHoursPaymentReturn } from "./pages/MyExtraHours";
 // Member 7 - Whole-schedule swaps (Reqs 35-39)
 import SwapRequests from "./pages/SwapRequests.jsx";
 import AssignStandardGroup from "./pages/AssignStandardGroup";
@@ -42,6 +42,7 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 // Course / academic pages
 import CourseOfferings from "./pages/CourseOfferings.jsx";
 import PendingWork from "./pages/PendingWork.jsx";
+import BuildSchedule from "./pages/BuildSchedule.jsx";
 import SlotChanges from "./pages/SlotChanges.jsx";
 import StaffSlotChanges from "./pages/StaffSlotChanges.jsx";
 import StaffSlotChangeDetail from "./pages/StaffSlotChangeDetail.jsx";
@@ -54,6 +55,7 @@ import StudentPreferencesList from "./pages/StudentPreferencesList.jsx";
 // Advisor pages
 import AdvisorStudents from "./pages/AdvisorStudents";
 import StudentAdvisingDetails from "./pages/StudentAdvisingDetails";
+import DraftSchedule from "./pages/DraftSchedule";
 
 // Member 7 - Graduation plans (Reqs 103-107, 110-114)
 import GraduationPlans from "./pages/GraduationPlans.jsx";
@@ -66,8 +68,9 @@ import ExitExamRequests from "./pages/ExitExamRequests.jsx";
 
 // Schedule Templates - Req 28 + Req 29
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
+import ScheduleHistoryPage from "./pages/ScheduleHistoryPage.jsx";
 import Sidebar, { SidebarRail } from "./components/Sidebar";
-
+import MandatoryRemovalRequests from "./pages/MandatoryRemovalRequests";
 function Placeholder({ title }) {
   return (
     <div>
@@ -132,7 +135,6 @@ function App() {
             path="/welcome"
             element={<Landing theme={theme} toggleTheme={toggleTheme} />}
           />
-
           <Route
             path="/login"
             element={<Login />}
@@ -263,6 +265,11 @@ function App() {
                       />
 
                       <Route
+                        path="/advising-schedules/:studentId"
+                        element={<BuildSchedule />}
+                      />
+
+                      <Route
                         path="/pending-work"
                         element={<PendingWork />}
                       />
@@ -317,6 +324,11 @@ function App() {
                       <Route
                         path="/schedule-templates"
                         element={<ScheduleTemplate />}
+                      />
+
+                      <Route
+                        path="/schedule-history"
+                        element={<ScheduleHistoryPage />}
                       />
 
 
@@ -389,6 +401,11 @@ function App() {
                         element={
                           <StudentAdvisingDetails mode="advisor" />
                         }
+                      />
+
+                      <Route
+                        path="/students/:studentId/draft"
+                        element={<DraftSchedule />}
                       />
 
                       <Route
@@ -480,6 +497,8 @@ function App() {
                           <Placeholder title="Requests" />
                         }
                       />
+                      <Route path="/coordinator/mandatory-removals" element={<MandatoryRemovalRequests />} />
+                      <Route path="/extra-hours-requests" element={<ExtraHoursRequests />} />
                       <Route 
                         path="/coordinator/extra-hours" 
                         element={<ExtraHoursRequests />} 
@@ -488,7 +507,10 @@ function App() {
                         path="/my/extra-hours" 
                         element={<MyExtraHours />} 
                       />
-    
+                      <Route
+                        path="/my/extra-hours/return/:requestId"
+                        element={<ExtraHoursPaymentReturn />}
+                      />
                     </Routes>
 
                   </main> 

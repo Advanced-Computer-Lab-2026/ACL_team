@@ -9,14 +9,29 @@ import {
   searchAndFilterAdvisingStudents,
   getStudentAcademicHistory,
   getStudentTranscriptByYear,
+  getAdvisingOverview,
   createMandatoryRemovalRequest,
+  listMandatoryRemovalRequestsForCoordinator,
+  decideMandatoryRemovalRequest,
   createExtraHoursRequest,
   listStudentExtraHoursRequests,
   listExtraHoursRequestsForCoordinator,
   decideExtraHoursRequest,
   listMyExtraHoursRequests,
   withdrawExtraHoursRequest,
+  chooseExtraHoursSettlement,
 } from "../services/advisingService.js";
+import {
+  getExtraHoursInstallmentPreview,
+  getExtraHoursPaymentPreview,
+  linkExtraHoursSchedule,
+} from "../services/extraHoursScheduleLinkService.js";
+import { confirmExtraHoursInstallment } from "../services/extraHoursInstallmentConfirmationService.js";
+import { payExtraHoursWithWallet } from "../services/extraHoursWalletPaymentService.js";
+import {
+  getExtraHoursGatewayStatus,
+  startExtraHoursGatewayPayment,
+} from "../services/extraHoursGatewayPaymentService.js";
 
 function handleError(res, error) {
   if (error instanceof AdvisingError) {
@@ -204,6 +219,22 @@ export async function getTranscript(req, res) {
     return handleError(res, error);
   }
 }
+
+/*
+ * Requirement 59
+ * Advising reason, credit-hour allowance, schedule status and
+ * bachelor-project eligibility.
+ */
+export async function getStudentAdvisingOverview(req, res) {
+  try {
+    const result = await getAdvisingOverview(req.params.studentId);
+
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
 export async function requestMandatoryRemoval(req, res) {
   try {
     const { studentId, courseCode } = req.params;
@@ -235,6 +266,20 @@ export async function requestExtraHours(req, res) {
 export async function getExtraHoursRequests(req, res) {
   try {
     const result = await listStudentExtraHoursRequests(req.params.studentId);
+    return res.status(200).json(result);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 65, 66, 67, 68
+ * Coordinator: all mandatory-course removal requests with search and filters.
+ */
+export async function getAllMandatoryRemovalRequests(req, res) {
+  try {
+    const { query, ...filters } = req.query;
+    const result = await listMandatoryRemovalRequestsForCoordinator({ query, filters });
     return res.status(200).json(result);
   } catch (error) {
     return handleError(res, error);
@@ -292,8 +337,197 @@ export async function withdrawExtraHours(req, res) {
       requestId: req.params.requestId,
       advisorId: req.user?.id || req.user?._id,
     });
-    res.json(result);
+    return res.json(result);
   } catch (error) {
-    handleError(res, error);
+    return handleError(res, error);
+  }
+}
+
+
+/*
+ * Requirement 69
+ * Coordinator: approve or reject a mandatory-course removal request.
+ */
+export async function decideMandatoryRemoval(req, res) {
+  try {
+    const { requestId } = req.params;
+    const { decision, note } = req.body || {};
+    const coordinatorId = req.user?._id || req.user?.id;
+
+    const result = await decideMandatoryRemovalRequest({ requestId, decision, note, coordinatorId });
+
+    return res.status(200).json({
+      message: decision === "approved" ? "Removal approved." : "Removal request rejected.",
+      ...result,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 90
+ * Advising student: save pay-now or next-installment for an approved request.
+ */
+export async function chooseMyExtraHoursSettlement(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    const result = await chooseExtraHoursSettlement({
+      userId,
+      requestId: req.params.requestId,
+      option: body.option,
+      amountSupplied: Object.prototype.hasOwnProperty.call(body, "amount"),
+    });
+
+    return res.status(200).json({
+      message: "Your choice is confirmed. Payment or installment processing is still pending.",
+      ...result,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 91: link a pay-now request to a draft the student selects.
+ * Requirement 92: a confirmed next-installment request uses the same link.
+ * Does not charge a wallet, create a deferred charge, or change the schedule.
+ */
+export async function linkMyExtraHoursSchedule(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    if (Object.prototype.hasOwnProperty.call(body, "amount")) {
+      throw new AdvisingError(400, "AMOUNT_NOT_ACCEPTED", "The approved amount is fixed. Do not send an amount.");
+    }
+
+    const result = await linkExtraHoursSchedule({
+      userId,
+      requestId: req.params.requestId,
+      scheduleId: body.scheduleId,
+    });
+
+    return res.status(200).json({
+      message: "This request is linked to the selected schedule.",
+      ...result,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 91: read the approved amount, wallet balance, and activation check.
+ */
+export async function getMyExtraHoursPaymentPreview(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const preview = await getExtraHoursPaymentPreview({
+      userId,
+      requestId: req.params.requestId,
+    });
+    return res.status(200).json(preview);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 92, checkpoint 1.
+ * Read the approved amount, wallet balance, installment label, linked draft,
+ * and academic eligibility. This does not create a charge or activate courses.
+ */
+export async function getMyExtraHoursInstallmentPreview(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const preview = await getExtraHoursInstallmentPreview({
+      userId,
+      requestId: req.params.requestId,
+    });
+    return res.status(200).json(preview);
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 92, checkpoint 2.
+ * Confirm the next installment, store one deferred charge, and apply the
+ * approved hours and courses. The approved amount is never taken from the body.
+ */
+export async function confirmMyExtraHoursInstallment(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    const result = await confirmExtraHoursInstallment({
+      userId,
+      requestId: req.params.requestId,
+      body,
+    });
+
+    return res.status(200).json({
+      message: "The approved amount was added to your next installment. The hours and courses are now applied.",
+      ...result,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 91: pay an approved pay-now request from the wallet or Paymob.
+ * The approved amount is never taken from the request body.
+ */
+export async function payMyExtraHoursRequest(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    const amountSupplied = Object.prototype.hasOwnProperty.call(body, "amount");
+
+    if (body.method === "gateway") {
+      const result = await startExtraHoursGatewayPayment({
+        userId,
+        requestId: req.params.requestId,
+        amountSupplied,
+        body,
+      });
+      return res.status(200).json({
+        message: "Continue on the Paymob checkout page. Returning here does not confirm payment.",
+        checkoutUrl: result.checkoutUrl,
+        request: result.request,
+      });
+    }
+
+    const result = await payExtraHoursWithWallet({
+      userId,
+      requestId: req.params.requestId,
+      method: body.method,
+      amountSupplied,
+    });
+
+    return res.status(200).json({
+      message: "Paid from your wallet. The approved hours and courses are now applied.",
+      ...result,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
+/*
+ * Requirement 91: server payment state for the browser return page.
+ * This does not trust Paymob's redirect query.
+ */
+export async function getMyExtraHoursGatewayStatus(req, res) {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    const status = await getExtraHoursGatewayStatus({
+      userId,
+      requestId: req.params.requestId,
+    });
+    return res.status(200).json(status);
+  } catch (error) {
+    return handleError(res, error);
   }
 }

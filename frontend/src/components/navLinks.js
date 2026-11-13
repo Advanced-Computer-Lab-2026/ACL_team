@@ -6,6 +6,7 @@ import {
   ClipboardList,
   FileText,
   GraduationCap,
+  History,
   LayoutDashboard,
   ListChecks,
   Receipt,
@@ -57,6 +58,13 @@ export const NAV_LINKS = [
   },
 
   {
+    to: "/schedule-history",
+    label: "History Schedules",
+    icon: History,
+    roles: ["coordinator", "administrator"],
+  },
+
+  {
     to: "/courses",
     label: "Registered Courses",
     icon: BookOpen,
@@ -105,6 +113,14 @@ export const NAV_LINKS = [
   },
 
   {
+    to: "/my/extra-hours",
+    label: "Extra hours",
+    icon: ClipboardList,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
     to: "/students",
     label: "Student Directory",
     icon: Users,
@@ -145,6 +161,18 @@ export const NAV_LINKS = [
     icon: UserCog,
     roles: ["coordinator"],
   },
+    {
+    to: "/coordinator/mandatory-removals",
+    label: "Removal requests",
+    icon: ClipboardList,
+    roles: ["coordinator"],
+  },
+    {
+      to: "/extra-hours-requests",
+      label: "Extra-hours requests",
+      icon: ClipboardList,
+      roles: ["coordinator"],
+    },
 
   // Member 7 - Advising students, academic history & transcript
   {

@@ -1,6 +1,13 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
-import { listMyFinancialRecords } from "../services/extraHoursFinancialRecordService.js";
+import { getMyPaymentDocument, listMyFinancialRecords } from "../services/extraHoursFinancialRecordService.js";
+import {
+  buildPaymentDocumentPdf,
+  historyDocumentAction,
+  keepDocumentResponse,
+  paymentDocumentErrorMessage,
+  readPaymentDocument,
+} from "../utils/paymentDocument.js";
 
 const SETTLEMENT_LABELS = {
   wallet: "Wallet",
@@ -40,10 +47,96 @@ function formatDate(iso) {
   });
 }
 
+function DocumentPreview({ preview, onClose }) {
+  useEffect(() => {
+    function onKeyDown(event) {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const paymentDocument = preview.phase === "ready" ? preview.document : null;
+
+  function downloadPdf() {
+    if (!paymentDocument) {
+      return;
+    }
+
+    const file = buildPaymentDocumentPdf(paymentDocument);
+    file.pdf.save(file.filename);
+  }
+
+  return (
+    <div className="payment-document-overlay" onClick={onClose}>
+      <section
+        className="payment-document"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="payment-document-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h2 id="payment-document-title">
+          {paymentDocument ? paymentDocument.title : "Payment document"}
+        </h2>
+
+        {preview.phase === "loading" && (
+          <p className="wallet-message" role="status">
+            Loading the payment document...
+          </p>
+        )}
+
+        {preview.phase === "error" && (
+          <p className="wallet-message wallet-error" role="alert">
+            {preview.error}
+          </p>
+        )}
+
+        {paymentDocument && (
+          <>
+            <p className="payment-document-status">{paymentDocument.status}</p>
+            <dl>
+              {paymentDocument.lines
+                .filter((line) => line.label !== "Status" && line.label !== "Notice")
+                .map((line) => (
+                  <Fragment key={line.label}>
+                    <dt>{line.label}</dt>
+                    <dd>{line.value}</dd>
+                  </Fragment>
+                ))}
+            </dl>
+            {paymentDocument.notice && (
+              <p className="payment-document-notice" role="note">
+                {paymentDocument.notice}
+              </p>
+            )}
+          </>
+        )}
+
+        <div className="payment-document-actions">
+          <button type="button" className="secondary-button" onClick={onClose}>
+            Close
+          </button>
+          {paymentDocument && (
+            <button type="button" className="primary-button" onClick={downloadPdf}>
+              Download PDF
+            </button>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function MyExtraHoursFinancialHistory() {
   const [status, setStatus] = useState("loading");
   const [records, setRecords] = useState([]);
   const [error, setError] = useState("");
+  const [preview, setPreview] = useState(null);
+  const requestId = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -69,6 +162,66 @@ function MyExtraHoursFinancialHistory() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    return () => {
+      requestId.current += 1;
+    };
+  }, []);
+
+  function closePreview() {
+    requestId.current += 1;
+    setPreview(null);
+  }
+
+  function openDocument(recordId) {
+    const nextRequestId = requestId.current + 1;
+    requestId.current = nextRequestId;
+    setPreview({
+      recordId,
+      phase: "loading",
+      document: null,
+      error: "",
+    });
+
+    getMyPaymentDocument(recordId)
+      .then((payload) => {
+        if (!keepDocumentResponse(nextRequestId, requestId.current)) {
+          return;
+        }
+
+        const document = readPaymentDocument(payload);
+
+        if (!document) {
+          setPreview({
+            recordId,
+            phase: "error",
+            document: null,
+            error: "The payment document could not be read.",
+          });
+          return;
+        }
+
+        setPreview({
+          recordId,
+          phase: "ready",
+          document,
+          error: "",
+        });
+      })
+      .catch((requestError) => {
+        if (!keepDocumentResponse(nextRequestId, requestId.current)) {
+          return;
+        }
+
+        setPreview({
+          recordId,
+          phase: "error",
+          document: null,
+          error: paymentDocumentErrorMessage(requestError),
+        });
+      });
+  }
 
   return (
     <div>
@@ -114,44 +267,62 @@ function MyExtraHoursFinancialHistory() {
                   <th scope="col">Reference</th>
                   <th scope="col">Date</th>
                   <th scope="col">Status</th>
+                  <th scope="col">Document</th>
                 </tr>
               </thead>
               <tbody>
-                {records.map((record) => (
-                  <tr key={record.id}>
-                    <td>
-                      {record.requestReference}
-                      {record.origin === "demo" && (
-                        <div>
-                          <span className="wallet-type demo">Demo</span>
+                {records.map((record) => {
+                  const action = historyDocumentAction(record);
+
+                  return (
+                    <tr key={record.id}>
+                      <td>
+                        {record.requestReference}
+                        {record.origin === "demo" && (
+                          <div>
+                            <span className="wallet-type demo">Demo</span>
+                          </div>
+                        )}
+                      </td>
+                      <td>{formatEgp(record.amount)}</td>
+                      <td>
+                        {SETTLEMENT_LABELS[record.settlementOption] ||
+                          record.settlementOption}
+                      </td>
+                      <td>
+                        {record.reference}
+                        <div className="wallet-message">
+                          {REFERENCE_LABELS[record.referenceKind] ||
+                            record.referenceKind}
                         </div>
-                      )}
-                    </td>
-                    <td>{formatEgp(record.amount)}</td>
-                    <td>
-                      {SETTLEMENT_LABELS[record.settlementOption] ||
-                        record.settlementOption}
-                    </td>
-                    <td>
-                      {record.reference}
-                      <div className="wallet-message">
-                        {REFERENCE_LABELS[record.referenceKind] ||
-                          record.referenceKind}
-                      </div>
-                    </td>
-                    <td>{formatDate(record.date)}</td>
-                    <td>
-                      <span className={`wallet-type ${record.status}`}>
-                        {STATUS_LABELS[record.status] || record.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td>{formatDate(record.date)}</td>
+                      <td>
+                        <span className={`wallet-type ${record.status}`}>
+                          {STATUS_LABELS[record.status] || record.status}
+                        </span>
+                      </td>
+                      <td>
+                        {action && (
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => openDocument(record.id)}
+                          >
+                            {action.label}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </section>
+
+      {preview && <DocumentPreview preview={preview} onClose={closePreview} />}
     </div>
   );
 }

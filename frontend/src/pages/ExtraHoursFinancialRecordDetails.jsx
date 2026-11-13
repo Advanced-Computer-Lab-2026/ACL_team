@@ -1,8 +1,22 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
-import { getFinancialRecord } from "../services/extraHoursFinancialRecordService.js";
+import { useConfirm, useToast } from "../components/feedbackContext.js";
+import {
+  getFinancialRecord,
+  getReversalEligibility,
+  reverseFinancialRecord,
+} from "../services/extraHoursFinancialRecordService.js";
 import { financialRecordListPath } from "../utils/financialRecordFilters.js";
+import {
+  canSubmitReversal,
+  reversalActionLabel,
+  reversalActorLabel,
+  reversalConfirmation,
+  reversalErrorMessage,
+  reversalRefusal,
+  shouldLoadReversalEligibility,
+} from "../utils/financialRecordReversal.js";
 
 const SETTLEMENT_LABELS = {
   wallet: "Wallet",
@@ -42,25 +56,43 @@ function formatDate(iso) {
   });
 }
 
+function hasReversalHistory(record) {
+  return Boolean(
+    record?.reversedAt ||
+      record?.reversalNote ||
+      record?.reversedBy ||
+      record?.status === "refunded" ||
+      record?.status === "cancelled"
+  );
+}
+
 function ExtraHoursFinancialRecordDetails() {
   const { recordId } = useParams();
   const [searchParams] = useSearchParams();
   const listPath = financialRecordListPath(searchParams);
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [reloadKey, setReloadKey] = useState(0);
   const [phase, setPhase] = useState("loading");
   const [record, setRecord] = useState(null);
   const [error, setError] = useState("");
+  const [eligibility, setEligibility] = useState(null);
+  const [eligibilityError, setEligibilityError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setPhase("loading");
     setRecord(null);
     setError("");
+    setEligibility(null);
+    setEligibilityError("");
+    setActionError("");
 
     getFinancialRecord(recordId)
       .then((data) => {
-        if (cancelled) {
-          return;
-        }
+        if (cancelled) return;
 
         if (!data.record) {
           setError("That extra-hours financial record was not found.");
@@ -72,9 +104,7 @@ function ExtraHoursFinancialRecordDetails() {
         setPhase("ready");
       })
       .catch((requestError) => {
-        if (cancelled) {
-          return;
-        }
+        if (cancelled) return;
 
         setError(
           requestError.response?.data?.error?.message ||
@@ -86,10 +116,66 @@ function ExtraHoursFinancialRecordDetails() {
     return () => {
       cancelled = true;
     };
-  }, [recordId]);
+  }, [recordId, reloadKey]);
+
+  useEffect(() => {
+    if (phase !== "ready" || !shouldLoadReversalEligibility(record)) {
+      setEligibility(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setEligibilityError("");
+
+    getReversalEligibility(record.id)
+      .then((data) => {
+        if (cancelled) return;
+        setEligibility(data.eligibility ?? null);
+      })
+      .catch((requestError) => {
+        if (cancelled) return;
+        setEligibility(null);
+        setEligibilityError(reversalErrorMessage(requestError));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [phase, record]);
+
+  async function refreshRecord() {
+    setReloadKey((value) => value + 1);
+  }
+
+  async function onReverse() {
+    if (!canSubmitReversal({ busy, eligibility })) return;
+
+    setBusy(true);
+    setActionError("");
+
+    try {
+      const confirmed = await confirm(reversalConfirmation({ record, eligibility }));
+      if (!confirmed) return;
+
+      await reverseFinancialRecord(record.id);
+      toast.success(
+        eligibility.operation === "cancel"
+          ? "The deferred charge was cancelled."
+          : "The approved amount was refunded to the student wallet."
+      );
+      await refreshRecord();
+    } catch (requestError) {
+      const refusal = reversalRefusal(requestError);
+      setActionError(refusal.message);
+      if (refusal.refresh) await refreshRecord();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const studentName = record?.student?.fullName || "Unknown student";
   const studentId = record?.student?.studentId || "No student ID";
+  const actionLabel = reversalActionLabel(eligibility);
 
   return (
     <div className="fin-page">
@@ -102,7 +188,7 @@ function ExtraHoursFinancialRecordDetails() {
           <p className="eyebrow">COORDINATOR / ADMINISTRATOR</p>
           <h1>Financial record details</h1>
           <p className="page-description">
-            Read-only details for one extra-hours financial record.
+            Review one extra-hours financial record. A refund or deferred cancellation is offered only when the record is still eligible.
           </p>
         </div>
       </div>
@@ -122,7 +208,7 @@ function ExtraHoursFinancialRecordDetails() {
       )}
 
       {phase === "ready" && record && (
-        <section className="wallet-panel fin-panel fin-detail" aria-busy="false">
+        <section className="wallet-panel fin-panel fin-detail" aria-busy={busy}>
           {record.origin === "demo" && (
             <p className="fin-demo-note">
               <span className="wallet-type demo">Demo</span>
@@ -175,7 +261,49 @@ function ExtraHoursFinancialRecordDetails() {
                 <dd>{record.installmentLabel}</dd>
               </div>
             )}
+            {hasReversalHistory(record) && (
+              <>
+                <div>
+                  <dt>Reversed at</dt>
+                  <dd>{record.reversedAt ? formatDate(record.reversedAt) : "Not recorded"}</dd>
+                </div>
+                <div>
+                  <dt>Reversal note</dt>
+                  <dd>{record.reversalNote || "Not recorded"}</dd>
+                </div>
+                <div>
+                  <dt>Reversed by</dt>
+                  <dd>{reversalActorLabel(record.reversedBy)}</dd>
+                </div>
+              </>
+            )}
           </dl>
+
+          <div className="fin-reversal">
+            {eligibilityError && (
+              <p className="wallet-message wallet-error" role="alert">
+                {eligibilityError}
+              </p>
+            )}
+            {actionError && (
+              <p className="wallet-message wallet-error" role="alert">
+                {actionError}
+              </p>
+            )}
+            {eligibility && !actionLabel && eligibility.message && (
+              <p className="fin-reversal-note">{eligibility.message}</p>
+            )}
+            {actionLabel && (
+              <button
+                type="button"
+                className="button danger"
+                disabled={!canSubmitReversal({ busy, eligibility })}
+                onClick={onReverse}
+              >
+                {busy ? "Working..." : actionLabel}
+              </button>
+            )}
+          </div>
         </section>
       )}
     </div>

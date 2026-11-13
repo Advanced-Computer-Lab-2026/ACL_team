@@ -6,6 +6,7 @@ import { useAuth } from "../context/useAuth.js";
 
 import Timetable from "../components/Timetable";
 import ScheduleState from "../components/ScheduleState";
+import CalendarSync from "../components/CalendarSync";
 import StudentSelect, { loadStudentsFor } from "../components/StudentSelect";
 import { getMySchedule, getStudentSchedule } from "../services/scheduleService";
 import { canExportSchedule, downloadScheduleHtml } from "../utils/scheduleExport";
@@ -161,40 +162,40 @@ function StudentLookup({ message }) {
 
   return (
     <div className="lookup-layout">
-    <section className="schedule-section lookup-card">
-      <div className="section-heading">
-        <h2>View a student's schedule</h2>
-        <p>{message}</p>
-      </div>
-
-      <form className="lookup-form" onSubmit={handleSubmit} noValidate>
-        <label htmlFor="student-id">Student ID</label>
-
-        <div className="lookup-row">
-          <StudentSelect
-            id="student-id"
-            value={value}
-            onChange={(studentId) => {
-              setValue(studentId);
-              setError("");
-            }}
-            aria-invalid={Boolean(error)}
-            aria-describedby={error ? "student-id-error" : undefined}
-          />
-          <button type="submit" className="button primary">
-            View schedule
-          </button>
+      <section className="schedule-section lookup-card">
+        <div className="section-heading">
+          <h2>View a student's schedule</h2>
+          <p>{message}</p>
         </div>
 
-        {error && (
-          <p id="student-id-error" className="field-error">
-            {error}
-          </p>
-        )}
-      </form>
-    </section>
+        <form className="lookup-form" onSubmit={handleSubmit} noValidate>
+          <label htmlFor="student-id">Student ID</label>
 
-    <StudentBrowser />
+          <div className="lookup-row">
+            <StudentSelect
+              id="student-id"
+              value={value}
+              onChange={(studentId) => {
+                setValue(studentId);
+                setError("");
+              }}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? "student-id-error" : undefined}
+            />
+            <button type="submit" className="button primary">
+              View schedule
+            </button>
+          </div>
+
+          {error && (
+            <p id="student-id-error" className="field-error">
+              {error}
+            </p>
+          )}
+        </form>
+      </section>
+
+      <StudentBrowser />
     </div>
   );
 }
@@ -306,6 +307,9 @@ function Schedule() {
             />
           )}
         </section>
+
+        {/* Calendar sync (Req 116): students only, and only on their own schedule */}
+        {!isStaffView && <CalendarSync />}
       </>
     );
   }

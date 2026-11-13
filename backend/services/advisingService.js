@@ -5,8 +5,11 @@ import { sendAdvisorSystemEmail } from "./emailService.js";
 import AcademicRecord from "../models/AcademicRecord.js";
 import Course from "../models/Course.js";
 import StudentSchedule from "../models/StudentSchedule.js";
+import Slot from "../models/Slot.js";
+
 import MandatoryRemovalRequest, { REMOVAL_REASON_TYPES } from "../models/MandatoryRemovalRequest.js";
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
+import { extraHoursGatewayRetryEligible } from "./extraHoursGatewayPaymentService.js";
 
 export class AdvisingError extends Error {
   constructor(status, code, message) {
@@ -650,7 +653,9 @@ async function loadAdvisingStudent(studentId, { includeNormal = false } = {}) {
   if (!includeNormal) query.studentType = "advising";
 
   const student = await User.findOne(query)
-    .select("fullName email studentId major currentSemester gpa academicStanding assignedAdvisor")
+    .select(
+      "fullName email studentId major currentSemester gpa academicStanding advisingReason assignedAdvisor updatedAt"
+    )
     .populate("assignedAdvisor", "fullName email")
     .lean();
 
@@ -669,14 +674,14 @@ function recordOrder(record) {
   return startYear * 10 + SEASON_ORDER.indexOf(record.season);
 }
 
-function belongsToMajor(course, major) {
+export function belongsToMajor(course, major) {
   if (course.curriculum && course.curriculum.length) {
     return course.curriculum.some((c) => c.major === major);
   }
   return course.major === major || course.major === "both";
 }
 
-function semesterForMajor(course, major) {
+export function semesterForMajor(course, major) {
   const entry = (course.curriculum || []).find((c) => c.major === major);
   return entry ? entry.semester : course.recommendedSemester;
 }
@@ -1008,6 +1013,78 @@ export async function createMandatoryRemovalRequest({
 
   return { request };
 }
+/*
+============================================================
+REQUIREMENTS 65, 66, 67, 68
+Coordinator lists, searches, filters and opens mandatory-course removal requests.
+============================================================
+*/
+const REMOVAL_STATUSES = ["pending", "approved", "rejected"];
+
+export async function listMandatoryRemovalRequestsForCoordinator({ query, filters = {} }) {
+  const match = {};
+
+  // Requirement 66: student ID, course code, or advisor name / GUC email
+  const q = String(query || "").trim();
+  if (q) {
+    const rx = { $regex: escapeRegex(q), $options: "i" };
+    const [students, advisors] = await Promise.all([
+      User.find({ role: "student", studentId: rx }).select("_id").lean(),
+      User.find({ role: "advisor", $or: [{ fullName: rx }, { email: rx }] }).select("_id").lean(),
+    ]);
+
+    match.$or = [
+      { student: { $in: students.map((s) => s._id) } },
+      { advisor: { $in: advisors.map((a) => a._id) } },
+      { courseCode: rx },
+    ];
+  }
+
+  // Requirement 67: advisor, status and submission date
+  if (filters.advisorId) {
+    if (!mongoose.isValidObjectId(filters.advisorId)) {
+      throw new AdvisingError(400, "INVALID_ADVISOR_FILTER", "Invalid advisor filter.");
+    }
+    match.advisor = filters.advisorId;
+  }
+
+  if (filters.status) {
+    if (!REMOVAL_STATUSES.includes(filters.status)) {
+      throw new AdvisingError(400, "INVALID_STATUS_FILTER", "Invalid status filter.");
+    }
+    match.status = filters.status;
+  }
+
+  if (filters.dateFrom || filters.dateTo) {
+    match.createdAt = {};
+
+    if (filters.dateFrom) {
+      const from = new Date(`${filters.dateFrom}T00:00:00`);
+      if (Number.isNaN(from.getTime())) {
+        throw new AdvisingError(400, "INVALID_DATE_FILTER", "Invalid 'from' date.");
+      }
+      match.createdAt.$gte = from;
+    }
+
+    if (filters.dateTo) {
+      const to = new Date(`${filters.dateTo}T23:59:59.999`);
+      if (Number.isNaN(to.getTime())) {
+        throw new AdvisingError(400, "INVALID_DATE_FILTER", "Invalid 'to' date.");
+      }
+      match.createdAt.$lte = to;
+    }
+  }
+
+  // Requirement 65 and 68: every request with the details needed to open it
+  const requests = await MandatoryRemovalRequest.find(match)
+    .populate("student", "fullName studentId email major currentSemester gpa")
+    .populate("advisor", "fullName email")
+    .populate("decidedBy", "fullName email")
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return { requests };
+}
 
 /*
 ============================================================
@@ -1019,11 +1096,10 @@ const MAX_TOTAL_HOURS = 34;
 const MAX_EXTRA_NOT_GRADUATING = 3;
 const REPEATED_PRICE_PER_HOUR = 1000;     // EGP
 const NEW_PRICE_PER_HOUR = 800;           // EGP
-const PROBATION_GPA = 3.7;                // GUC scale: 3.70 or above is probation
 
 // Requirement 59: standard credit-hour allowance by semester.
 // TODO: if your teammate builds this for req 59, import theirs instead.
-function standardAllowanceForSemester(semester) {
+export function standardAllowanceForSemester(semester) {
   const s = Number(semester);
   if (s >= 8) return 24;
   if (s === 7) return 28;
@@ -1042,8 +1118,7 @@ async function hasAcceptedGraduationPlan(studentId) {
 async function checkExtraHoursEligibility({ student, studentId, requestedHours }) {
   // 1. Probation students cannot receive extra hours
   const probation =
-    student.advisingReason === "probation" ||
-    (typeof student.gpa === "number" && student.gpa >= PROBATION_GPA);
+    isOnProbation(student);
   if (probation) {
     throw new AdvisingError(400, "PROBATION_STUDENT", "Probation students cannot receive extra hours.");
   }
@@ -1089,7 +1164,7 @@ export async function createExtraHoursRequest({ studentId, items, note, advisorI
   if (!advisor) throw new AdvisingError(403, "ADVISOR_NOT_FOUND", "Advisor account was not found.");
 
   const student = await User.findOne({ _id: studentId, role: "student", studentType: "advising" })
-    .select("assignedAdvisor advisingReason gpa currentSemester");
+    .select("assignedAdvisor advisingReason academicStanding gpa currentSemester");
   if (!student) {
     throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
   }
@@ -1204,11 +1279,133 @@ export async function listStudentExtraHoursRequests(studentId) {
 
 /*
 ============================================================
-REQUIREMENTS 84, 85, 86
+REQUIREMENT 69
+Coordinator approves or rejects a mandatory-course removal request.
+Approval removes the course from the mandatory list (the list already
+ignores approved requests) and from any unprocessed draft schedule.
+============================================================
+*/
+async function removeCourseFromUnprocessedDrafts(studentId, courseCode) {
+  const course = await Course.findOne({ code: courseCode }).select("_id").lean();
+  if (!course) return 0;
+
+  const processedScheduleExists = await StudentSchedule.exists({
+    student: studentId,
+    courses: course._id,
+    status: "Processed",
+  });
+
+  if (processedScheduleExists) {
+    return 0;
+  }
+
+  const schedules = await StudentSchedule.find({ student: studentId, courses: course._id });
+  let updated = 0;
+
+  for (const schedule of schedules) {
+    // A processed schedule is final and must not change
+    if (normalizeStatus(schedule.status) === normalizeStatus("Processed")) continue;
+
+    const courseSlots = await Slot.find({ _id: { $in: schedule.slots }, course: course._id })
+      .select("_id")
+      .lean();
+    const slotIds = courseSlots.map((s) => String(s._id));
+
+    schedule.courses = schedule.courses.filter((c) => String(c) !== String(course._id));
+    schedule.mandatoryCourses = (schedule.mandatoryCourses ?? []).filter(
+      (c) => String(c) !== String(course._id)
+    );
+    schedule.slots = schedule.slots.filter((s) => !slotIds.includes(String(s)));
+
+    if (schedule.mandatoryCourses.length === 0) {
+      schedule.mandatorySelectedAt = undefined;
+    }
+
+    await schedule.save();
+
+    // Free the seats the removed slots were holding
+    if (slotIds.length) {
+      await Slot.updateMany(
+        { _id: { $in: slotIds }, assignedCount: { $gt: 0 } },
+        { $inc: { assignedCount: -1 } }
+      );
+    }
+
+    updated += 1;
+  }
+
+  return updated;
+}
+
+export async function decideMandatoryRemovalRequest({ requestId, decision, note, coordinatorId }) {
+  if (!coordinatorId || !mongoose.isValidObjectId(coordinatorId)) {
+    throw new AdvisingError(401, "UNAUTHENTICATED", "You need to be signed in.");
+  }
+
+  const coordinator = await User.findOne({ _id: coordinatorId, role: "coordinator", active: true });
+  if (!coordinator) {
+    throw new AdvisingError(403, "COORDINATOR_NOT_FOUND", "Only a coordinator can decide removal requests.");
+  }
+
+  if (!mongoose.isValidObjectId(requestId)) {
+    throw new AdvisingError(400, "INVALID_REQUEST_ID", "Invalid request ID.");
+  }
+  if (decision !== "approved" && decision !== "rejected") {
+    throw new AdvisingError(400, "INVALID_DECISION", "Decision must be approved or rejected.");
+  }
+
+  const decisionNote = String(note || "").trim();
+  if (!decisionNote) {
+    throw new AdvisingError(400, "NOTE_REQUIRED", "Please provide a response note.");
+  }
+
+  const existing = await MandatoryRemovalRequest.findById(requestId).select("status");
+  if (!existing) {
+    throw new AdvisingError(404, "REQUEST_NOT_FOUND", "Removal request was not found.");
+  }
+  if (existing.status !== "pending") {
+    throw new AdvisingError(409, "ALREADY_DECIDED", "This request has already been decided.");
+  }
+
+  const updated = await MandatoryRemovalRequest.findOneAndUpdate(
+    { _id: requestId, status: "pending" },
+    { $set: { status: decision, decisionNote, decidedBy: coordinator._id, decidedAt: new Date() } },
+    { new: true }
+  );
+
+  if (!updated) {
+    throw new AdvisingError(409, "ALREADY_DECIDED", "This request has already been decided.");
+  }
+
+  let draftsUpdated = 0;
+
+  if (decision === "approved") {
+    try {
+      draftsUpdated = await removeCourseFromUnprocessedDrafts(updated.student, updated.courseCode);
+    } catch (error) {
+      console.error("Failed to remove the course from draft schedules:", error.message);
+    }
+  }
+
+  try {
+    await notifyUser(updated.advisor, {
+      title: decision === "approved" ? "Course removal approved" : "Course removal rejected",
+      message: `Your request to remove ${updated.courseCode} from the mandatory courses was ${decision}. Coordinator note: ${decisionNote}`,
+      type: "advising",
+      link: `/students/${updated.student}/advising`,
+    });
+  } catch (error) {
+    console.error("Failed to send removal decision notification:", error.message);
+  }
+
+  return { request: updated, draftsUpdated };
+}
+
+/*REQUIREMENTS 84, 85, 86
 Coordinator views, searches and filters all extra-hours requests.
 ============================================================
 */
-const EXTRA_HOURS_DECISIONS = ["pending", "approved", "rejected"];
+const EXTRA_HOURS_DECISIONS = ["pending", "approved", "rejected", "withdrawn"];
 const SETTLEMENT_OPTIONS = ["payNow", "nextInstallment"];
 
 export async function listExtraHoursRequestsForCoordinator({ query, filters = {} }) {
@@ -1302,15 +1499,19 @@ export async function decideExtraHoursRequest({ requestId, decision, note, coord
   }
 
   if (decision === "approved") {
-  const student = await User.findOne({ _id: request.student, role: "student" })
-    .select("advisingReason gpa currentSemester");
-  await checkExtraHoursEligibility({ student, studentId: request.student, requestedHours: request.requestedHours });
+    const student = await User.findOne({ _id: request.student, role: "student" })
+      .select("advisingReason academicStanding gpa currentSemester");
+    await checkExtraHoursEligibility({
+      student,
+      studentId: request.student,
+      requestedHours: request.requestedHours,
+    });
 
-  const recomputedCost = request.items.reduce((sum, i) => sum + i.hours * i.pricePerHour, 0);
-  if (recomputedCost !== request.totalCost) {
-    throw new AdvisingError(409, "COST_MISMATCH", "The itemized cost does not match the request total.");
+    const recomputedCost = request.items.reduce((sum, i) => sum + i.hours * i.pricePerHour, 0);
+    if (recomputedCost !== request.totalCost) {
+      throw new AdvisingError(409, "COST_MISMATCH", "The itemized cost does not match the request total.");
+    }
   }
-}
 
   // Update only if it is still pending, so two coordinators cannot both decide it
   const updated = await ExtraHoursRequest.findOneAndUpdate(
@@ -1343,7 +1544,7 @@ export async function decideExtraHoursRequest({ requestId, decision, note, coord
         ? `Your request for ${updated.requestedHours} extra hour(s) was approved. Choose how to settle it. Coordinator note: ${decisionNote}`
         : `Your request for ${updated.requestedHours} extra hour(s) was rejected. Coordinator note: ${decisionNote}`,
       type: "advising",
-      link: "/",
+      link: approved ? "/my/extra-hours" : "/",
     });
 
     await notifyUser(updated.advisor, {
@@ -1358,7 +1559,6 @@ export async function decideExtraHoursRequest({ requestId, decision, note, coord
 
   return { request: updated };
 }
-
 /*
 ============================================================
 REQUIREMENTS 88 AND 95
@@ -1376,11 +1576,37 @@ export async function listMyExtraHoursRequests(userId) {
     throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
   }
 
-  const requests = await ExtraHoursRequest.find({ student: student._id })
-    .select("items requestedHours totalCost decision decisionNote decidedBy decidedAt settlementOption settlementStatus createdAt")
+  const stored = await ExtraHoursRequest.find({ student: student._id })
+    .select(
+      "items requestedHours totalCost decision decisionNote decidedBy decidedAt withdrawnAt settlementOption settlementStatus paidAt paymentMethod activation deferredConfirmation createdAt gatewayAttempt previousGatewayAttempts settledCapture"
+    )
     .populate("decidedBy", "fullName email")
     .sort({ createdAt: -1 })
     .lean();
+
+  const requests = [];
+  for (const request of stored) {
+    const retryEligible = await extraHoursGatewayRetryEligible(request);
+    requests.push({
+      _id: request._id,
+      items: request.items,
+      requestedHours: request.requestedHours,
+      totalCost: request.totalCost,
+      decision: request.decision,
+      decisionNote: request.decisionNote,
+      decidedBy: request.decidedBy,
+      decidedAt: request.decidedAt,
+      withdrawnAt: request.withdrawnAt,
+      settlementOption: request.settlementOption,
+      settlementStatus: request.settlementStatus,
+      paidAt: request.paidAt,
+      paymentMethod: request.paymentMethod,
+      activation: request.activation,
+      deferredConfirmation: request.deferredConfirmation,
+      createdAt: request.createdAt,
+      retryEligible,
+    });
+  }
 
   return { requests };
 }
@@ -1425,3 +1651,234 @@ export async function withdrawExtraHoursRequest({ requestId, advisorId }) {
 
   return { request: updated };
 }
+/*
+============================================================
+M1 – REQUIREMENT 59
+Advising reason, credit-hour allowance, schedule status and
+bachelor-project eligibility.
+============================================================
+*/
+
+const ADVISING_REASON_LABELS = {
+  probation: "Probation",
+  failedCourses: "More than two failed courses in a season",
+  unattendedCourses: "Unattended courses",
+  undeclaredMajor: "Undeclared CS or DMET major",
+  transfer: "Transfer from another major or university",
+};
+
+// GUC scale: 0.7 is the best grade, so a HIGHER GPA is worse
+export const PROBATION_GPA = 3.7;
+
+// English courses are identified by their code prefix (AS, SM, CPS, RPW)
+const ENGLISH_COURSE = /^(AS|SM|CPS|RPW)\s/;
+
+/*
+ * Standard allowance: 34 hours for semesters 3-4, 30 for 5-6, 28 for 7 and
+ * 24 from 8 onward. The sheet gives no figure for semesters 1-2, so they get
+ * the semester 3-4 allowance. Probation students get 25% fewer hours, rounded
+ * up, and cannot receive an increase.
+ */
+// Probation: GPA 3.70 or above, or already recorded as on probation. The same
+// rule the extra-hours flow (Requirements 83 and 91-92) uses.
+export function isOnProbation(student) {
+  if (!student) return false;
+  if (student.advisingReason === "probation" || student.academicStanding === "Probation") return true;
+  return typeof student.gpa === "number" && student.gpa >= PROBATION_GPA;
+}
+
+export function calculateCreditHourAllowance(student) {
+  const semester = student.currentSemester || 1;
+  const standardHours = semester <= 4 ? 34 : semester <= 6 ? 30 : semester === 7 ? 28 : 24;
+  const onProbation = isOnProbation(student);
+  const allowedHours = onProbation ? Math.ceil(standardHours * 0.75) : standardHours;
+
+  return {
+    standardHours,
+    onProbation,
+    reductionHours: standardHours - allowedHours,
+    allowedHours,
+    canRequestIncrease: !onProbation,
+  };
+}
+
+/*
+ * Eligible when every course from semesters 1-6 and every English course
+ * (including RPW) is passed. Up to two FAILED courses from semesters 1-6 are
+ * tolerated as long as all English courses are complete; any other missing
+ * course (unattended, never taken or still in progress) blocks eligibility.
+ */
+export async function calculateBachelorEligibility(student) {
+  const records = await AcademicRecord.find({ student: student._id })
+    .select("courseCode status")
+    .lean();
+
+  const passedCodes = new Set(records.filter((r) => r.status === "passed").map((r) => r.courseCode));
+  const failedCodes = new Set(records.filter((r) => r.status === "failed").map((r) => r.courseCode));
+
+  const courses = await Course.find({ courseType: { $ne: "elective" }, active: { $ne: false } })
+    .select("code name curriculum major recommendedSemester")
+    .lean();
+  const majorCourses = courses.filter((c) => belongsToMajor(c, student.major));
+
+  const missing = (filter) =>
+    majorCourses
+      .filter((c) => filter(c) && !passedCodes.has(c.code))
+      .map((c) => ({ code: c.code, name: c.name }));
+
+  const missingEnglish = missing((c) => ENGLISH_COURSE.test(c.code));
+  const missingCore = missing(
+    (c) => !ENGLISH_COURSE.test(c.code) && (semesterForMajor(c, student.major) || 99) <= 6
+  );
+  const failedCourses = missingCore.filter((c) => failedCodes.has(c.code));
+  const otherMissing = missingCore.filter((c) => !failedCodes.has(c.code));
+
+  const reasons = [];
+  if (missingEnglish.length) {
+    reasons.push(`English courses not complete: ${missingEnglish.map((c) => c.code).join(", ")}`);
+  }
+  if (otherMissing.length) {
+    reasons.push(
+      `Semester 1-6 courses not complete: ${otherMissing.map((c) => c.code).join(", ")}`
+    );
+  }
+  if (failedCourses.length > 2) {
+    reasons.push(
+      `More than two failed semester 1-6 courses: ${failedCourses.map((c) => c.code).join(", ")}`
+    );
+  }
+
+  return {
+    eligible: reasons.length === 0,
+    reasons,
+    failedCourses,
+    missingEnglish,
+    otherMissing,
+  };
+}
+
+export async function getAdvisingOverview(studentId) {
+  const student = await loadAdvisingStudent(studentId);
+
+  const schedule = await StudentSchedule.findOne({ student: student._id, studentType: "advising" })
+    .sort({ updatedAt: -1 })
+    .lean();
+  const { workflowStatus, blockingStep, lastUpdateTime } = calculateWorkflow(student, schedule);
+
+  return {
+    student: studentSummary(student),
+    advisingReason: {
+      code: student.advisingReason || null,
+      label: ADVISING_REASON_LABELS[student.advisingReason] || "Not recorded",
+    },
+    creditHourAllowance: calculateCreditHourAllowance(student),
+    scheduleStatus: { status: workflowStatus, blockingStep, lastUpdateTime },
+    bachelorProject: await calculateBachelorEligibility(student),
+  };
+}
+
+/*
+============================================================
+REQUIREMENT 90
+Advising student chooses to pay an approved extra-hours request now
+or add its amount to the next installment.
+
+Saving the choice does not charge a wallet, call a gateway, create a
+deferred charge or financial record, or change the schedule.
+============================================================
+*/
+export async function chooseExtraHoursSettlement({ userId, requestId, option, amountSupplied }) {
+  if (!userId || !mongoose.isValidObjectId(userId)) {
+    throw new AdvisingError(401, "UNAUTHENTICATED", "You need to be signed in.");
+  }
+
+  const student = await User.findOne({
+    _id: userId,
+    role: "student",
+    studentType: "advising",
+    active: true,
+  }).select("_id");
+  if (!student) {
+    throw new AdvisingError(
+      403,
+      "ADVISING_STUDENT_ONLY",
+      "Only an advising student can choose how to settle an extra-hours request."
+    );
+  }
+
+  if (!mongoose.isValidObjectId(requestId)) {
+    throw new AdvisingError(400, "INVALID_REQUEST_ID", "Invalid request ID.");
+  }
+  if (!SETTLEMENT_OPTIONS.includes(option)) {
+    throw new AdvisingError(
+      400,
+      "INVALID_SETTLEMENT_OPTION",
+      "Choose pay now or the next installment."
+    );
+  }
+  if (amountSupplied) {
+    throw new AdvisingError(
+      400,
+      "AMOUNT_NOT_ACCEPTED",
+      "The approved amount is fixed. Do not send an amount."
+    );
+  }
+
+  const request = await ExtraHoursRequest.findById(requestId);
+  if (!request || String(request.student) !== String(student._id)) {
+    throw new AdvisingError(404, "REQUEST_NOT_FOUND", "Extra-hours request was not found.");
+  }
+
+  if (request.settlementOption) {
+    throw new AdvisingError(
+      409,
+      "CHOICE_ALREADY_CONFIRMED",
+      "A settlement choice was already confirmed for this request."
+    );
+  }
+  if (request.decision !== "approved" || request.settlementStatus !== "awaitingPaymentChoice") {
+    throw new AdvisingError(
+      409,
+      "CHOICE_NOT_AVAILABLE",
+      "This request is not waiting for a payment choice."
+    );
+  }
+
+  const recomputedCost = request.items.reduce((sum, item) => sum + item.hours * item.pricePerHour, 0);
+  if (recomputedCost !== request.totalCost) {
+    throw new AdvisingError(
+      409,
+      "COST_MISMATCH",
+      "The itemized cost does not match the approved total."
+    );
+  }
+
+  // Match every precondition in one update so a second choice cannot overwrite the first.
+  const updated = await ExtraHoursRequest.findOneAndUpdate(
+    {
+      _id: requestId,
+      student: student._id,
+      decision: "approved",
+      settlementStatus: "awaitingPaymentChoice",
+      settlementOption: null,
+    },
+    {
+      $set: {
+        settlementOption: option,
+        settlementStatus: "choiceConfirmed",
+      },
+    },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    throw new AdvisingError(
+      409,
+      "CHOICE_ALREADY_CONFIRMED",
+      "A settlement choice was already confirmed for this request."
+    );
+  }
+
+  return { request: updated };
+}
+

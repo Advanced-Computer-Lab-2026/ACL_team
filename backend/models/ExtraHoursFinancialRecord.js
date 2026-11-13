@@ -64,6 +64,8 @@ const extraHoursFinancialRecordSchema = new mongoose.Schema(
     // Req 102 keeps the reversal on the same record instead of deleting it.
     reversedAt: { type: Date },
     reversalNote: { type: String, trim: true },
+    // The signed-in coordinator or administrator who reversed this charge.
+    reversedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }
 );
@@ -104,6 +106,38 @@ extraHoursFinancialRecordSchema.index(
 extraHoursFinancialRecordSchema.index(
   { deferredChargeReference: 1 },
   { sparse: true }
+);
+
+// One real paid record per request. The key includes origin and status so it
+// does not replace the general requestReference search index. Demo rows use
+// origin "demo", so they stay out of this index and cannot stand in for a payment.
+extraHoursFinancialRecordSchema.index(
+  { requestReference: 1, origin: 1, status: 1 },
+  {
+    unique: true,
+    name: "one_paid_payment_per_request",
+    partialFilterExpression: {
+      origin: "payment",
+      status: "paid",
+    },
+  }
+);
+
+// One real deferred charge per request. Uniqueness is on requestReference.
+// The partial filter admits only payment rows that are still deferred, so
+// demo rows and paid payments stay outside this index. This is the existing
+// database index of the same name.
+extraHoursFinancialRecordSchema.index(
+  { requestReference: 1 },
+  {
+    unique: true,
+    name: "one_deferred_payment_per_request",
+    partialFilterExpression: {
+      origin: "payment",
+      settlementOption: "deferred",
+      status: "deferred",
+    },
+  }
 );
 
 const ExtraHoursFinancialRecord = mongoose.model(
