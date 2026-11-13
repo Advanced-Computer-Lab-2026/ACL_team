@@ -1124,6 +1124,7 @@ export function standardAllowanceForSemester(semester) {
 // Requirement 113: a Coordinator-accepted graduation plan confirms the student
 // can finish within one year.
 // TODO: connect to the graduation-plan model (reqs 103-113) once it exists.
+//hetet hadi
 async function hasAcceptedGraduationPlan(studentId) {
   return false;
 }
