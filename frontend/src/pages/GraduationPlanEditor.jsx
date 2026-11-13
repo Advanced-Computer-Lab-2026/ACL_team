@@ -290,13 +290,25 @@ function GraduationPlanEditor() {
               </table>
             </div>
 
+            {/* Req 103: hours placed in each term against the student's limit for that term */}
             <div className="gp-term-hours">
-              {data.planTerms.map((term) => (
-                <div key={term.id}>
-                  <span>{term.label}</span>
-                  <strong>{hoursByTerm[term.id] ?? 0} h</strong>
-                </div>
-              ))}
+              {data.planTerms.map((term) => {
+                const hours = hoursByTerm[term.id] ?? 0;
+                const over = term.creditLimit != null && hours > term.creditLimit;
+
+                return (
+                  <div key={term.id} className={over ? "over" : ""}>
+                    <span>{term.label}</span>
+                    <strong>
+                      {hours} / {term.creditLimit ?? "—"} h
+                    </strong>
+                    {term.approvedExtraHours > 0 && (
+                      <small>incl. {term.approvedExtraHours} approved extra h</small>
+                    )}
+                    {over && <small>Over the limit</small>}
+                  </div>
+                );
+              })}
             </div>
           </section>
 

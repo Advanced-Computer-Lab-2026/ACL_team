@@ -206,6 +206,22 @@
   font-size: 0.8rem;
 }
 
+.gp-term-hours small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+/* Req 103: a term above the student's credit-hour limit */
+.gp-term-hours .over {
+  background: var(--red-soft);
+  outline: 1px solid var(--red);
+}
+
+.gp-term-hours .over strong,
+.gp-term-hours .over small:last-child {
+  color: var(--red);
+}
+
 /* A plan's terms */
 .gp-terms {
   display: grid;
