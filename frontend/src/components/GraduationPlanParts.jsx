@@ -38,7 +38,10 @@ export function PlanTerms({ terms }) {
             {term.courses.map((course) => (
               <li key={course.code}>
                 <strong>{course.code}</strong>
-                <span>{course.name}</span>
+                <span>
+                  {course.name}
+                  {course.elective && <span className="gp-flag elective">Elective</span>}
+                </span>
                 <span className="gp-muted">{course.creditHours} h</span>
               </li>
             ))}
@@ -53,7 +56,7 @@ export function PlanTerms({ terms }) {
 export function PlanValidation({ validation }) {
   if (!validation) return null;
 
-  const { issues, unassigned, exitExamCourseCode, readyToSubmit } = validation;
+  const { issues, unassigned, electivesUnplaced = 0, exitExamCourseCode, readyToSubmit } = validation;
 
   if (readyToSubmit) {
     return (
@@ -74,6 +77,11 @@ export function PlanValidation({ validation }) {
         <strong>Not ready to submit</strong>
         <ul>
           {unassigned.length > 0 && <li>Not placed yet: {unassigned.join(", ")}</li>}
+          {electivesUnplaced > 0 && (
+            <li>
+              {electivesUnplaced} elective{electivesUnplaced === 1 ? "" : "s"} not placed yet
+            </li>
+          )}
           {issues.map((issue, index) => (
             <li key={`${issue.type}-${issue.courseCode ?? issue.termId}-${index}`}>{issue.message}</li>
           ))}

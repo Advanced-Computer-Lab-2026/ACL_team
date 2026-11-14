@@ -13,6 +13,7 @@ import ExplainedButton from "../components/ExplainedButton.jsx";
 import RemovalRequestModal from "../components/RemovalRequestModal";
 import ExtraHoursPanel from "../components/ExtraHoursPanel";
 import AdvisingSummary from "../components/AdvisingSummary";
+import ElectiveProgress from "../components/ElectiveProgress.jsx";
 import { useAuth } from "../context/useAuth.js";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -144,6 +145,7 @@ function HistoryView({ history }) {
           </div>
         )}
       </section>
+      {view === "remaining" && <ElectiveProgress electives={history.electives} />}
     </div>
   );
 }
