@@ -48,6 +48,10 @@ const formatDate = (value) =>
 
 const errorText = (err, fallback) => err?.response?.data?.message || fallback;
 
+// Not errors: the student simply has nothing to swap yet (no processed schedule, or no term in progress)
+const UNAVAILABLE_CODES = ["NO_SCHEDULE", "NO_CURRENT_TERM"];
+const isUnavailable = (err) => UNAVAILABLE_CODES.includes(err?.response?.data?.code);
+
 // A group with a button that opens its full weekly schedule
 function GroupSchedule({ title, subtitle, schedule, defaultOpen = false, children }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -410,11 +414,13 @@ function SwapRequests() {
   const [mine, setMine] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [unavailable, setUnavailable] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
+    setUnavailable("");
 
     try {
       const [nextOverview, nextOpen, nextMine] = await Promise.all([
@@ -427,7 +433,21 @@ function SwapRequests() {
       setOpenSwaps(nextOpen);
       setMine(nextMine);
     } catch (err) {
-      setError(errorText(err, "Your swap information could not be loaded."));
+      setOverview(null);
+      setOpenSwaps(null);
+
+      if (isUnavailable(err)) {
+        // No schedule to swap yet: explain it calmly and still show any past requests
+        const message = errorText(err, "Swaps are not available for you right now.");
+        setUnavailable(
+          err.response.data.code === "NO_SCHEDULE"
+            ? `${message} Once the coordinator assigns you to a standard schedule group, you can ask to swap with another group here.`
+            : message
+        );
+        setMine(await getMySwapRequests().catch(() => []));
+      } else {
+        setError(errorText(err, "Your swap information could not be loaded."));
+      }
     } finally {
       setLoading(false);
     }
@@ -569,6 +589,15 @@ function SwapRequests() {
           {tab === "new" && <NewRequestTab overview={overview} busy={busy} onSubmit={submit} />}
           {tab === "open" && <OpenSwapsTab data={openSwaps} busy={busy} onComplete={complete} />}
           {tab === "mine" && <MyRequestsTab requests={mine} busy={busy} onWithdraw={withdraw} />}
+        </>
+      )}
+
+      {unavailable && !loading && (
+        <>
+          <Banner open={false} title="Swaps aren't available for you yet">
+            {unavailable}
+          </Banner>
+          {mine.length > 0 && <MyRequestsTab requests={mine} busy={busy} onWithdraw={withdraw} />}
         </>
       )}
 
