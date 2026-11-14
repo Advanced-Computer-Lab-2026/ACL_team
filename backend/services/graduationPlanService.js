@@ -35,6 +35,10 @@ import {
 | - One plan per student.
 | - Plan terms are the next Winter, Spring and Summer terms that already exist as
 |   Academic Term records after the current term.
+| - Electives: the student's remaining elective slots (4 required in total, see
+|   electiveProgressService) are part of "every remaining course". The Advisor
+|   fills each slot with an elective they can still take; seasons, prerequisites
+|   and credit limits apply to electives as to any other course.
 | - Per-term credit-hour limit (see creditLimitFor below): every plan term uses
 |   the student's current-semester allowance from Req 59
 |   (calculateCreditHourAllowance, probation already applied). Summer is capped
@@ -177,11 +181,20 @@ async function loadPlanContext(student, now) {
     .filter((c) => courseIdByCode.has(c.code))
     .map((c) => ({ ...c, courseId: String(courseIdByCode.get(c.code)), failed: failedCodes.has(c.code) }));
 
+  // Req 103: the student's remaining elective slots and the electives that may fill them
+  const electives = history.electives ?? { required: 0, completed: [], current: [], remainingCount: 0, options: [] };
+  const electiveByCode = new Map(electives.options.map((c) => [c.code, { ...c, elective: true }]));
+  const remainingByCode = new Map(remaining.map((c) => [c.code, c]));
+
   return {
     student,
     planTerms,
     remaining,
-    remainingByCode: new Map(remaining.map((c) => [c.code, c])),
+    remainingByCode,
+    electives,
+    electiveByCode,
+    // Every course that may be placed: remaining curriculum courses and choosable electives
+    plannableByCode: new Map([...remainingByCode, ...electiveByCode]),
     // Prerequisites already satisfied (completed) or being taken now
     satisfiedCodes: new Set([...history.completed, ...history.current].map((c) => c.code)),
     exitExamCode,
@@ -210,9 +223,13 @@ function normalizeAssignments(input, context) {
 
     if (!termId) continue;
 
-    const course = context.remainingByCode.get(code);
+    const course = context.plannableByCode.get(code);
     if (!course) {
-      throw new GraduationPlanError(400, "NOT_A_REMAINING_COURSE", `${code || "That course"} is not one of the student's remaining courses.`);
+      throw new GraduationPlanError(
+        400,
+        "NOT_A_REMAINING_COURSE",
+        `${code || "That course"} is not one of the student's remaining courses or electives they can still take.`
+      );
     }
 
     if (!termIds.has(termId)) {
@@ -225,6 +242,16 @@ function normalizeAssignments(input, context) {
 
     seen.add(code);
     rows.push({ course: course.courseId, courseCode: code, term: termId });
+  }
+
+  // Req 103: no more electives than the student still needs
+  const electivesPlaced = rows.filter((row) => context.electiveByCode.has(row.courseCode)).length;
+  if (electivesPlaced > context.electives.remainingCount) {
+    throw new GraduationPlanError(
+      400,
+      "TOO_MANY_ELECTIVES",
+      `Only ${context.electives.remainingCount} elective(s) remain for this student, but ${electivesPlaced} were placed.`
+    );
   }
 
   return rows;
@@ -240,11 +267,11 @@ export function validatePlan(context, assignments) {
   const issues = [];
 
   for (const assignment of assignments) {
-    const course = context.remainingByCode.get(assignment.courseCode);
+    const course = context.plannableByCode.get(assignment.courseCode);
     const term = termById.get(idOf(assignment.term));
 
     if (!course) {
-      issues.push({ type: "notRemaining", courseCode: assignment.courseCode, message: `${assignment.courseCode} is no longer a remaining course.` });
+      issues.push({ type: "notRemaining", courseCode: assignment.courseCode, message: `${assignment.courseCode} is no longer a remaining course or an elective the student can take.` });
       continue;
     }
 
@@ -289,7 +316,7 @@ export function validatePlan(context, assignments) {
   const terms = context.planTerms.map((term, index) => {
     const courses = assignments
       .filter((a) => idOf(a.term) === idOf(term))
-      .map((a) => context.remainingByCode.get(a.courseCode))
+      .map((a) => context.plannableByCode.get(a.courseCode))
       .filter(Boolean);
     const creditHours = courses.reduce((sum, c) => sum + (c.creditHours ?? 0), 0);
     const creditLimit = termCreditLimit(context, term);
@@ -310,12 +337,26 @@ export function validatePlan(context, assignments) {
     .filter((c) => !placed.has(c.code) && c.code !== context.exitExamCode)
     .map((c) => c.code);
 
+  // Req 103: every remaining elective slot must be filled with an elective
+  const electivesPlaced = assignments.filter((a) => context.electiveByCode.has(a.courseCode)).length;
+  const electivesRemaining = context.electives.remainingCount;
+  const electivesUnplaced = Math.max(0, electivesRemaining - electivesPlaced);
+
+  if (electivesPlaced > electivesRemaining) {
+    issues.push({
+      type: "electives",
+      message: `${electivesPlaced} electives are placed, but only ${electivesRemaining} remain for this student.`,
+    });
+  }
+
   return {
     issues,
     unassigned,
+    electivesRemaining,
+    electivesUnplaced,
     exitExamCourseCode: context.exitExamCode && !placed.has(context.exitExamCode) ? context.exitExamCode : null,
     terms,
-    readyToSubmit: issues.length === 0 && unassigned.length === 0,
+    readyToSubmit: issues.length === 0 && unassigned.length === 0 && electivesUnplaced === 0,
   };
 }
 
@@ -327,7 +368,7 @@ const POPULATE_PLAN = [
   { path: "student", select: "fullName email studentId major currentSemester academicStanding" },
   { path: "advisor", select: "fullName email" },
   { path: "decidedBy", select: "fullName email" },
-  { path: "assignments.course", select: "code name creditHours" },
+  { path: "assignments.course", select: "code name creditHours courseType" },
   { path: "assignments.term", select: "academicYear season termStart" },
   { path: "history.by", select: "fullName email role" },
 ];
@@ -362,7 +403,12 @@ function planDetail(plan, validation = null) {
   for (const a of plan.assignments ?? []) {
     const key = idOf(a.term);
     if (!byTerm.has(key)) byTerm.set(key, { termId: key, label: termLabel(a.term), season: a.term?.season, termStart: a.term?.termStart, courses: [] });
-    byTerm.get(key).courses.push({ code: a.course?.code ?? a.courseCode, name: a.course?.name ?? "", creditHours: a.course?.creditHours ?? 0 });
+    byTerm.get(key).courses.push({
+      code: a.course?.code ?? a.courseCode,
+      name: a.course?.name ?? "",
+      creditHours: a.course?.creditHours ?? 0,
+      elective: a.course?.courseType === "elective",
+    });
   }
 
   const terms = [...byTerm.values()]
@@ -415,6 +461,21 @@ function contextView(context) {
       recommendedSemester: c.recommendedSemester ?? null,
       failed: c.failed,
     })),
+    // Req 103: elective slots still to fill and the electives that may fill them
+    electives: {
+      required: context.electives.required,
+      completedCount: context.electives.completed.length,
+      currentCount: context.electives.current.length,
+      remainingCount: context.electives.remainingCount,
+      options: context.electives.options.map((c) => ({
+        code: c.code,
+        name: c.name,
+        creditHours: c.creditHours,
+        prerequisites: c.prerequisites ?? [],
+        offeringSeason: c.offeringSeason ?? [],
+        failedBefore: Boolean(c.failedBefore),
+      })),
+    },
     exitExamCourseCode: context.exitExamCode,
   };
 }
@@ -565,6 +626,7 @@ export async function submitGraduationPlan(user, planId, now = new Date()) {
   if (!validation.readyToSubmit) {
     const parts = [];
     if (validation.unassigned.length) parts.push(`not placed yet: ${validation.unassigned.join(", ")}`);
+    if (validation.electivesUnplaced) parts.push(`${validation.electivesUnplaced} elective(s) not placed yet`);
     if (validation.issues.length) parts.push(`${validation.issues.length} rule problem(s) to fix`);
 
     throw new GraduationPlanError(
