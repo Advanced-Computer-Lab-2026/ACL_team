@@ -7,7 +7,7 @@ import User from "../models/User.js";
 import { parseCairoDate } from "../utils/cairoTime.js";
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import { calculateCreditHourAllowance, getStudentAcademicHistory } from "./advisingService.js";
-import { findApprovedExitExamCourseCode } from "./exitExamService.js";
+import { findApprovedExitExamCourseCode, findRemainingFailedCourses } from "./exitExamService.js";
 import { findCurrentTerm } from "./weeklyScheduleService.js";
 import {
   createNotifications,
@@ -168,9 +168,8 @@ async function loadPlanContext(student, now) {
   const exitExamCode = await approvedExitExamCourseCode(student._id);
   const extraHoursByTerm = await approvedExtraHoursByTerm(student._id, planTerms);
 
-  const failedCodes = new Set(
-    (history.mandatoryCandidates ?? []).filter((c) => c.reason === "Failed").map((c) => c.code)
-  );
+  // Same failed-course count as the exit-exam check (Req 108), so both pages agree
+  const failedCodes = new Set((await findRemainingFailedCourses(student._id, history)).map((c) => c.code));
 
   const courseDocs = await Course.find({ code: { $in: history.remaining.map((c) => c.code) } })
     .select("code")

@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 
+import AcademicRecord from "../models/AcademicRecord.js";
 import Course from "../models/Course.js";
 import ExitExamRequest from "../models/ExitExamRequest.js";
 import User from "../models/User.js";
@@ -81,14 +82,51 @@ async function loadAdvisingStudent(studentId) {
   return student;
 }
 
+const SESSION_ORDER = ["Winter", "Spring", "Summer", "First Makeup", "Second Makeup"];
+const attemptOrder = (record) =>
+  (parseInt(String(record.academicYear).split("/")[0], 10) || 0) * 10 + SESSION_ORDER.indexOf(record.season);
+
+/*
+| Requirement 108: the student's remaining courses whose latest attempt was
+| failed. Counted straight from the academic records, so a failed course still
+| counts as failed after an approved mandatory-course removal (Reqs 64-69):
+| the removal changes what is mandatory this term, not whether the course was
+| passed. `history` is the result of getStudentAcademicHistory; its remaining
+| list already leaves out passed and in-progress courses (and electives).
+*/
+export async function findRemainingFailedCourses(studentId, history) {
+  const remainingByCode = new Map((history.remaining ?? []).map((c) => [c.code, c]));
+  if (remainingByCode.size === 0) return [];
+
+  const records = await AcademicRecord.find({ student: studentId, courseCode: { $in: [...remainingByCode.keys()] } })
+    .select("courseCode academicYear season status grade")
+    .lean();
+
+  const lastFailedByCode = new Map();
+  for (const record of records.filter((r) => r.status === "failed")) {
+    const previous = lastFailedByCode.get(record.courseCode);
+    if (!previous || attemptOrder(record) >= attemptOrder(previous)) lastFailedByCode.set(record.courseCode, record);
+  }
+
+  return [...lastFailedByCode.values()]
+    .map((record) => {
+      const course = remainingByCode.get(record.courseCode);
+      return {
+        code: course.code,
+        name: course.name,
+        creditHours: course.creditHours,
+        offeringSeason: course.offeringSeason ?? [],
+        lastGrade: record.grade || "F",
+        lastSession: `${record.season} ${record.academicYear}`,
+      };
+    })
+    .sort((a, b) => a.code.localeCompare(b.code));
+}
+
 // The student's remaining courses that were failed (not yet passed)
 async function remainingFailedCourses(student) {
   const history = await getStudentAcademicHistory(student._id);
-  const remainingCodes = new Set(history.remaining.map((c) => c.code));
-
-  return (history.mandatoryCandidates ?? [])
-    .filter((c) => c.reason === "Failed" && remainingCodes.has(c.code))
-    .map((c) => ({ code: c.code, name: c.name, creditHours: c.creditHours, offeringSeason: c.offeringSeason ?? [], lastGrade: c.lastGrade, lastSession: c.lastSession }));
+  return findRemainingFailedCourses(student._id, history);
 }
 
 /* ------------------------------------------------------------------ *
