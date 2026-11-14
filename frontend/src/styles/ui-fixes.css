@@ -4,6 +4,25 @@
 | override the specific problems below.
 */
 
+/* ------------------------------------------------------------ explained buttons
+| ExplainedButton (components/ExplainedButton.jsx): looks disabled, but a click
+| shows a popup saying why instead of doing nothing.
+*/
+.button.is-disabled,
+.secondary-button.is-disabled,
+button.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+.button.is-disabled:hover,
+.secondary-button.is-disabled:hover,
+button.is-disabled:hover {
+  filter: none;
+}
+
 /* ------------------------------------------------------------ dashboard avatars
 | The "My students" list on the advisor dashboard: `.dash-people span`
 | (polish.css) also matches the round avatar, which is a <span>, and switches

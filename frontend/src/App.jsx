@@ -11,6 +11,7 @@ import Advising from "./pages/Advising.jsx";
 import Schedule from "./pages/Schedule";
 import Dashboard from "./pages/Dashboard.jsx";
 import CommandPalette from "./components/CommandPalette.jsx";
+import AccessDeniedNotice from "./components/AccessDeniedNotice.jsx";
 import { FeedbackProvider } from "./components/Feedback.jsx";
 import RegisteredCourses from "./pages/RegisteredCourses";
 import Wallet from "./pages/Wallet";
@@ -169,6 +170,9 @@ function App() {
                   )}
 
                   <CommandPalette theme={theme} toggleTheme={toggleTheme} />
+
+                  {/* Member 7: explains why a page typed in the address bar was refused */}
+                  <AccessDeniedNotice />
 
                   <main className="main-content">
 

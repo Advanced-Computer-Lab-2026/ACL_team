@@ -11,6 +11,7 @@ import {
   errorText,
 } from "../components/GraduationPlanParts.jsx";
 import { ExitExamPanel } from "../components/ExitExamParts.jsx";
+import ExplainedButton from "../components/ExplainedButton.jsx";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import {
   createGraduationPlan,
@@ -329,9 +330,15 @@ function GraduationPlanEditor() {
                 </button>
               )}
               <span />
-              <button type="button" className="button secondary" disabled={busy || (plan && !dirty)} onClick={() => save()}>
+              <ExplainedButton
+                className="button secondary"
+                busy={busy}
+                disabledReason={plan && !dirty ? "Nothing has changed since you last saved this draft." : null}
+                warningTitle="Nothing to save"
+                onClick={() => save()}
+              >
                 <Save size={15} /> Save draft
-              </button>
+              </ExplainedButton>
               <button type="button" className="button primary" disabled={busy} onClick={submit}>
                 <Send size={15} /> Submit to coordinator
               </button>
