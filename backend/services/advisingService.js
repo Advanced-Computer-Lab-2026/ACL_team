@@ -13,6 +13,7 @@ import { extraHoursGatewayRetryEligible } from "./extraHoursGatewayPaymentServic
 import { findCurrentTerm } from "./weeklyScheduleService.js";
 import { sumScheduleCourseCreditHours } from "../utils/scheduleCreditHours.js";
 import GraduationPlan from "../models/GraduationPlan.js";
+import { getElectiveProgress } from "./electiveProgressService.js";
 
 export class AdvisingError extends Error {
   constructor(status, code, message) {
@@ -887,6 +888,7 @@ export async function getStudentAcademicHistory(studentId, options = {}) {
     completed,
     current,
     remaining,
+    electives: await getElectiveProgress(student),
     mandatoryCandidates: mandatoryCandidates.map((c) => ({
       ...c,
       removalPending: pending.has(c.code),

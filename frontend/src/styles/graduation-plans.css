@@ -118,6 +118,31 @@
   color: var(--green);
 }
 
+/* Req 103: electives in a plan */
+.gp-flag.elective {
+  background: var(--blue-soft);
+  color: var(--primary-ink);
+}
+
+.gp-electives {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gp-electives h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.gp-electives-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 /* Tables */
 .gp-table {
   overflow-x: auto;

@@ -103,12 +103,18 @@ async function createFixtures() {
     creditHours: 4,
   });
 
+  // Youssef has passed all 4 electives, so his plan needs no elective slots
+  const electives = await Course.create(
+    [1, 2, 3, 4].map((n) => ({ ...course(`ELEC 00${n}`, 9, ["Winter", "Spring"]), courseType: "elective" }))
+  );
+
   // Youssef failed only MATH 201; Salma failed MATH 201 and PHYS 201
   await AcademicRecord.create([
     failedRecord(oneFailed, maths),
     failedRecord(twoFailed, maths),
     failedRecord(twoFailed, physics),
     { ...failedRecord(oneFailed, physics), status: "passed", grade: "B", gradePoints: 2.3 },
+    ...electives.map((c) => ({ ...failedRecord(oneFailed, c), status: "passed", grade: "B", gradePoints: 2.3 })),
   ]);
 
   return { spring, courses: { programming, maths, physics }, advisor, otherAdvisor, coordinator, oneFailed, twoFailed };
