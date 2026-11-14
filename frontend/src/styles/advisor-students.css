@@ -1,0 +1,85 @@
+/*
+| Member 7 - Advising Students page (Reqs 50-53). Scoped to .advisor-students-page
+| so no other page is affected.
+*/
+
+.advisor-students-page .filters-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+/* The search box fills the row instead of shrinking to the input's default width */
+.advisor-students-page .search-box {
+  width: 100%;
+  max-width: 640px;
+}
+
+.advisor-students-page .search-box input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.advisor-students-page .search-box input:focus {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 4px var(--blue-soft);
+}
+
+/* Filters line up in even columns and wrap on narrow screens */
+.advisor-students-page .filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.advisor-students-page .filter-grid select,
+.advisor-students-page .filter-grid .secondary-button {
+  width: 100%;
+  min-height: 46px;
+}
+
+/* The wide table scrolls inside its own box instead of spilling past the page
+   (its dark header row used to stick out on the right and move over the buttons) */
+.advisor-students-page .student-list-table {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-card, 18px);
+}
+
+.advisor-students-page .student-list-table > p {
+  margin: 0 0 10px;
+  color: var(--muted);
+}
+
+.advisor-students-page .student-list-table table {
+  width: 100%;
+  min-width: 1200px;
+}
+
+.advisor-students-page .student-list-table th {
+  white-space: nowrap;
+}
+
+/* View Details and Build schedule sit side by side with a gap, never on top of each other */
+.advisor-students-page .actions-cell {
+  white-space: nowrap;
+  width: 1%;
+}
+
+.advisor-students-page .row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.advisor-students-page .row-actions .secondary-button {
+  white-space: nowrap;
+}

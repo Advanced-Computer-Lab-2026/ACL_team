@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ClipboardCheck, Send } from "lucide-react";
 
+import ExplainedButton from "./ExplainedButton.jsx";
 import { useConfirm, useToast } from "./feedbackContext.js";
 import { errorText, formatDate } from "./GraduationPlanParts.jsx";
 import { getExitExamContext, getMyExitExamRequests, requestExitExam } from "../services/exitExamService.js";
@@ -129,9 +130,15 @@ export function ExitExamPanel({ studentId, onChanged }) {
           </label>
           <div className="gp-actions">
             <span />
-            <button type="submit" className="button primary" disabled={busy || !reason.trim()}>
+            <ExplainedButton
+              type="submit"
+              className="button primary"
+              busy={busy}
+              disabledReason={reason.trim() ? null : "Write why the course can't be placed in the next terms first."}
+              warningTitle="A reason is required"
+            >
               <Send size={15} /> {busy ? "Sending..." : "Request exit exam"}
-            </button>
+            </ExplainedButton>
           </div>
         </form>
       )}

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getAdvisorStudents, getAdvisorOptions } from "../services/advisingService";
 import { useAuth } from "../context/useAuth.js";
+import ExplainedButton from "../components/ExplainedButton.jsx";
+import "../styles/advisor-students.css";
 
 /*
  * Requirements 50, 51, 52, 53
@@ -163,7 +165,7 @@ function AdvisorStudents() {
   const hasActiveFilters = Boolean(query) || FILTER_KEYS.some((key) => filters[key]);
 
   return (
-    <div className="page-container">
+    <div className="page-container advisor-students-page">
       <div className="page-header">
         <h1>Advising Students</h1>
         <p>All advising students, including students assigned to other advisors.</p>
@@ -227,14 +229,14 @@ function AdvisorStudents() {
             ))}
           </select>
 
-          <button
-            type="button"
+          <ExplainedButton
             className="secondary-button"
             onClick={clearFilters}
-            disabled={!hasActiveFilters}
+            disabledReason={hasActiveFilters ? null : "No search or filter is applied, so there is nothing to clear."}
+            warningTitle="Nothing to clear"
           >
             Clear filters
-          </button>
+          </ExplainedButton>
         </div>
       </div>
 
@@ -260,7 +262,7 @@ function AdvisorStudents() {
                 <th>Workflow Status</th>
                 <th>Blocking Step</th>
                 <th>Last Update</th>
-                <th></th>
+                <th className="actions-cell">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -295,21 +297,23 @@ function AdvisorStudents() {
                         ? new Date(student.lastUpdateTime).toLocaleString()
                         : "—"}
                     </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => openStudent(student)}
-                      >
-                        View Details
-                      </button>{" "}
-                      <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() => navigate(`/advising-schedules/${student.studentId}`)}
-                      >
-                        Build schedule
-                      </button>
+                    <td className="actions-cell">
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => openStudent(student)}
+                        >
+                          View Details
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => navigate(`/advising-schedules/${student.studentId}`)}
+                        >
+                          Build schedule
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))

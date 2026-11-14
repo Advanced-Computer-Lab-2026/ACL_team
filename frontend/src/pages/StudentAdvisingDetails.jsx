@@ -9,6 +9,7 @@ import {
   getMyTranscript,
 } from "../services/advisingService";
 import { useToast } from "../components/feedbackContext.js";
+import ExplainedButton from "../components/ExplainedButton.jsx";
 import RemovalRequestModal from "../components/RemovalRequestModal";
 import ExtraHoursPanel from "../components/ExtraHoursPanel";
 import AdvisingSummary from "../components/AdvisingSummary";
@@ -380,7 +381,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   const tabs = [
     { id: "history", label: "Academic History" },
     { id: "transcript", label: "Transcript" },
-    ...(isSelf ? [] : [{ id: "mandatory", label: "Mandatory Candidates" }]),
+    ...(isSelf ? [] : [{ id: "mandatory", label: "Mandatory Courses" }]),
     ...(isSelf ? [] : [{ id: "extraHours", label: "Extra Hours" }]),
   ];
 
@@ -512,13 +513,15 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                       </option>
                     ))}
                   </select>
-                  <button
+                  <ExplainedButton
                     className="button primary"
                     onClick={downloadPDF}
-                    disabled={!transcript || transcriptLoading}
+                    busy={transcriptLoading}
+                    disabledReason={!transcript ? "Choose an academic year with a transcript to download first." : null}
+                    warningTitle="Nothing to download yet"
                   >
                     Download PDF
-                  </button>
+                  </ExplainedButton>
                 </div>
 
                 {transcriptLoading && <p>Loading transcript...</p>}
@@ -534,13 +537,13 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
 
         {activeTab === "mandatory" && !isSelf && (
           <div className="mandatory-view acad-card">
-            <h2>Mandatory Course Candidates</h2>
+            <h2>Mandatory Courses</h2>
             <p>
               Failed and unattended courses are mandatory unless an approved removal applies.
               Total: {mandatory.length} course(s), {mandatoryHours} credit hours.
             </p>
             {mandatory.length === 0 ? (
-              <p className="acad-empty">No mandatory candidates found.</p>
+              <p className="acad-empty">No mandatory courses found.</p>
             ) : (
               <div className="acad-table" style={{ overflowX: "auto" }}><table>
                 <thead>
@@ -564,14 +567,18 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                       {mode === "advisor" && (
                         <td>
                           {isAssignedAdvisor ? (
-                            <button
-                              type="button"
+                            <ExplainedButton
                               className="button secondary"
-                              disabled={c.removalPending}
+                              disabledReason={
+                                c.removalPending
+                                  ? `A removal request for ${c.code} is already waiting for the coordinator's decision.`
+                                  : null
+                              }
+                              warningTitle="Removal already requested"
                               onClick={() => setRemovalCourse(c)}
                             >
                               {c.removalPending ? "Removal pending" : "Request removal"}
-                            </button>
+                            </ExplainedButton>
                           ) : (
                             <small>Assigned advisor only</small>
                           )}

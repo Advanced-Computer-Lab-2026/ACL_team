@@ -11,6 +11,7 @@ import {
   Undo2,
 } from "lucide-react";
 
+import ExplainedButton from "../components/ExplainedButton.jsx";
 import Timetable from "../components/Timetable";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import {
@@ -98,9 +99,16 @@ function Banner({ open, children, title }) {
 /* ------------------------------------------------------------ Req 35: new request */
 
 function NewRequestTab({ overview, busy, onSubmit }) {
+  const toast = useToast();
   const [selected, setSelected] = useState([]);
 
   function toggle(templateId) {
+    // Ticking a group while requests are closed explains why instead of doing nothing
+    if (!overview.canSubmit) {
+      toast.warning(overview.reason, "You can't choose groups right now");
+      return;
+    }
+
     setSelected((current) =>
       current.includes(templateId) ? current.filter((id) => id !== templateId) : [...current, templateId]
     );
@@ -112,6 +120,13 @@ function NewRequestTab({ overview, busy, onSubmit }) {
   }
 
   const { term, currentGroup, courseCodes, currentSchedule, eligibleGroups, activeRequest, canSubmit, reason } = overview;
+
+  // Why Submit can't be used yet (shown in a popup when it is clicked)
+  const submitBlockedReason = !canSubmit
+    ? reason
+    : selected.length === 0
+      ? "Choose at least one group you would like to move to first."
+      : null;
 
   return (
     <form className="sw-stack" onSubmit={submit}>
@@ -182,7 +197,9 @@ function NewRequestTab({ overview, busy, onSubmit }) {
                   <input
                     type="checkbox"
                     checked={selected.includes(group.templateId)}
-                    disabled={!canSubmit || busy}
+                    disabled={busy}
+                    aria-disabled={!canSubmit || undefined}
+                    className={canSubmit ? undefined : "is-disabled"}
                     onChange={() => toggle(group.templateId)}
                     aria-label={`Choose ${group.label}`}
                   />
@@ -196,9 +213,15 @@ function NewRequestTab({ overview, busy, onSubmit }) {
           <span className="sw-muted">
             {selected.length} {selected.length === 1 ? "group" : "groups"} selected
           </span>
-          <button type="submit" className="button primary" disabled={!canSubmit || busy || selected.length === 0}>
+          <ExplainedButton
+            type="submit"
+            className="button primary"
+            busy={busy}
+            disabledReason={submitBlockedReason}
+            warningTitle="You can't submit a swap request yet"
+          >
             <Send size={15} /> {busy ? "Sending..." : "Submit swap request"}
-          </button>
+          </ExplainedButton>
         </div>
       </div>
     </form>
@@ -251,14 +274,19 @@ function OpenSwapsTab({ data, busy, onComplete }) {
 
             <footer>
               <span />
-              <button
-                type="button"
+              <ExplainedButton
                 className="button primary"
-                disabled={busy || data.term.deadlinePassed}
+                busy={busy}
+                disabledReason={
+                  data.term.deadlinePassed
+                    ? `The swap deadline (${formatDate(data.term.swapDeadline)}) has passed, so swaps can no longer be completed.`
+                    : null
+                }
+                warningTitle="You can't complete this swap"
                 onClick={() => onComplete(request)}
               >
                 <ArrowLeftRight size={15} /> Complete swap
-              </button>
+              </ExplainedButton>
             </footer>
           </article>
         ))
