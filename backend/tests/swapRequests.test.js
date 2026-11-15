@@ -9,6 +9,7 @@ import CourseOffering from "../models/CourseOffering.js";
 import ScheduleTemplate from "../models/ScheduleTemplate.js";
 import Slot from "../models/Slot.js";
 import StudentSchedule from "../models/StudentSchedule.js";
+import Notification from "../models/Notification.js";
 import SwapRequest from "../models/SwapRequest.js";
 import User from "../models/User.js";
 import {
@@ -171,6 +172,8 @@ describe("Whole-schedule swaps (Reqs 35-39)", { concurrency: false }, () => {
     assert.equal(request.currentGroup.groupNumber, 1);
     assert.deepEqual(request.desiredGroups.map((group) => group.groupNumber), [2]);
     assert.equal((await scheduleOf(fx.hana)).status, "Swap Request Open");
+    const notification = await Notification.findOne({ recipient: fx.hana._id }).lean();
+    assert.equal(notification.type, "swapRequestOpened");
 
     // Only one active request
     await expectError(
@@ -242,6 +245,11 @@ describe("Whole-schedule swaps (Reqs 35-39)", { concurrency: false }, () => {
     const saved = await SwapRequest.findById(request.id).lean();
     assert.equal(saved.status, "Completed");
     assert.equal(String(saved.completedBy), String(fx.ziad._id));
+    const notifications = await Notification.find({ type: "swapRequestCompleted" }).lean();
+    assert.deepEqual(
+      notifications.map((notification) => String(notification.recipient)).sort(),
+      [String(fx.hana._id), String(fx.ziad._id)].sort()
+    );
   });
 
   test("Req 37: only the first of two simultaneous completions succeeds", async () => {

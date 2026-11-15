@@ -14,6 +14,7 @@ const notificationSchema = new mongoose.Schema(
     type: { type: String, required: true },
     // Optional frontend path to open when the notification is clicked
     link: { type: String },
+    dedupeKey: { type: String, select: false },
     read: { type: Boolean, default: false },
     readAt: { type: Date },
   },
@@ -22,6 +23,7 @@ const notificationSchema = new mongoose.Schema(
 
 // Loading a user's notifications, newest first
 notificationSchema.index({ recipient: 1, createdAt: -1 });
+notificationSchema.index({ dedupeKey: 1 }, { unique: true, sparse: true });
 
 const Notification = mongoose.model("Notification", notificationSchema);
 

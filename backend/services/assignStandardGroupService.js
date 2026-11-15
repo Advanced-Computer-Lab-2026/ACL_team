@@ -10,7 +10,7 @@ import User from "../models/User.js";
 // Populate on template slots needs Course registered.
 import "../models/Course.js";
 import { findCurrentTerm, termLabel } from "./weeklyScheduleService.js";
-import { notifyUser } from "./notificationService.js";
+import { notifyStudent, notifyUser } from "./notificationService.js";
 
 const STUDENT_ID_PATTERN = /^\d{2}-\d{4,5}$/;
 
@@ -697,6 +697,15 @@ export async function assignStandardGroup({
       existing: schedule,
       autoAssigned,
     });
+
+    if (!autoAssigned) {
+      await notifyStudent(student._id, "normal", {
+        title: "Your schedule is ready",
+        message: `Your standard schedule group ${template.groupNumber} for ${termLabel(term)} has been assigned.`,
+        type: "scheduleProcessed",
+        link: "/schedule",
+      });
+    }
 
     return assignmentPayload({
       student,
