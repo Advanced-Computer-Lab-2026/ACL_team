@@ -16,9 +16,9 @@ import User from "../../models/User.js";
 import { buildFoundation } from "./fixtures/foundation.js";
 import { buildScheduling } from "./fixtures/scheduling.js";
 
-export async function installUnifiedFixtures(password) {
+export async function installUnifiedFixtures(password, options = {}) {
   const foundation = buildFoundation();
-  const scheduling = buildScheduling(foundation);
+  const scheduling = options.scheduling ?? buildScheduling(foundation);
   const passwordHash = await bcrypt.hash(password, 10);
 
   const users = await User.insertMany(

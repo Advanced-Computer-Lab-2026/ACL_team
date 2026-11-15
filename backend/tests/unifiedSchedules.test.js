@@ -28,7 +28,7 @@ import { getRegisteredCourses } from "../services/registeredCoursesService.js";
 import { getStudentPreferences, saveMyPreferences } from "../services/schedulingPreferenceService.js";
 import { findStudentSchedule, toScheduleResponse } from "../services/weeklyScheduleService.js";
 import { isScheduleVisibleTo } from "../utils/scheduleVisibility.js";
-import { buildSchedulePlan, ASSIGNMENT_NOW, EVALUATION_NOW } from "../seed/unified/fixtures/schedules.js";
+import { buildSchedulePlan, findTemplate, ASSIGNMENT_NOW, EVALUATION_NOW } from "../seed/unified/fixtures/schedules.js";
 import { writeSchedules } from "../seed/unified/writeSchedules.js";
 import { SeedSafetyError } from "../seed/unified/safety.js";
 import { installUnifiedFixtures } from "./helpers/unifiedMemory.js";
@@ -92,11 +92,7 @@ describe("unified schedule fixtures", { concurrency: false }, () => {
 
   test("nine normal students receive their approved groups", async () => {
     for (const assignment of plan.normal) {
-      const template = installed.scheduling.templates.find(
-        (item) => item.major === assignment.major
-          && item.semester === assignment.semester
-          && item.groupNumber === assignment.groupNumber
-      );
+      const template = findTemplate(installed.scheduling, assignment);
       const result = await assignStandardGroup({
         studentId: assignment.studentId,
         templateId: String(installed.templateByKey.get(template.key)._id),
@@ -114,14 +110,8 @@ describe("unified schedule fixtures", { concurrency: false }, () => {
       const schedule = await StudentSchedule.findOne({ student: student._id, term: winter._id })
         .populate("courses", "code creditHours")
         .populate("slots", "course type groupNumber day startTime endTime")
-        .populate("template", "major semester groupNumber slots");
-      const template = installed.templateByKey.get(
-        installed.scheduling.templates.find(
-          (item) => item.major === assignment.major
-            && item.semester === assignment.semester
-            && item.groupNumber === assignment.groupNumber
-        ).key
-      );
+        .populate("template", "major semester groupNumber tutorialNumber slots");
+      const template = installed.templateByKey.get(findTemplate(installed.scheduling, assignment).key);
       const hours = schedule.courses.reduce((sum, course) => sum + course.creditHours, 0);
 
       assert.equal(schedule.status, "Schedule Assigned");
@@ -153,9 +143,9 @@ describe("unified schedule fixtures", { concurrency: false }, () => {
     assert.equal(registered.totalCreditHours, 28);
     assert.equal(registered.courses.length, 6);
     assert.ok(details.components.Lecture.slots.length > 0);
-    assert.deepEqual(swaps.groups.map((group) => group.groupNumber), [2, 3]);
-    assert.equal(swaps.groups.every((group) => group.major === "CS"), true);
-    assert.deepEqual(dmetSwaps.groups.map((group) => `${group.major}-${group.groupNumber}`), ["DMET-2"]);
+    assert.deepEqual(swaps.groups.map((group) => group.groupNumber), [1, 2, 2, 3, 3]);
+    assert.equal(swaps.groups.every((group) => group.major === "CS" && group.tutorialNumber == null), true);
+    assert.deepEqual(dmetSwaps.groups.map((group) => `${group.major}-${group.groupNumber}`), ["DMET-1", "DMET-2", "DMET-2"]);
     assert.equal(await SwapRequest.countDocuments(), 0);
   });
 

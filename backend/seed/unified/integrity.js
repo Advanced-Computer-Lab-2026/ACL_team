@@ -23,6 +23,7 @@ import StudentSchedule from "../../models/StudentSchedule.js";
 import SwapRequest from "../../models/SwapRequest.js";
 import User from "../../models/User.js";
 import WalletTransaction from "../../models/WalletTransaction.js";
+import { slotsOverlap, sharedStudentsReason } from "../../utils/scheduleUtils.js";
 import { validateDraft } from "../../services/draftScheduleService.js";
 import { OPENING_BALANCE, OPENING_BALANCE_DESCRIPTION } from "./applySchedules.js";
 import { expectedBaseline } from "./expectedBaseline.js";
@@ -169,7 +170,13 @@ export async function validateBaseline() {
     const schedule = schedules.find((item) => sameId(item.student, student._id));
     const template = templates.find((item) => sameId(item._id, schedule?.template));
     check(schedule?.status === "Schedule Assigned" && schedule.studentType === "normal", `${assignment.name} is not a normal assigned schedule.`);
-    check(template?.major === assignment.major && template?.semester === assignment.semester && template?.groupNumber === assignment.groupNumber, `${assignment.name} is on the wrong template.`);
+    check(
+      template?.major === assignment.major
+        && template?.semester === assignment.semester
+        && template?.groupNumber === assignment.groupNumber
+        && template?.tutorialNumber === assignment.tutorialNumber,
+      `${assignment.name} is on the wrong template.`
+    );
     check(
       (schedule?.slots ?? []).map(String).sort().join() === (template?.slots ?? []).map(String).sort().join(),
       `${assignment.name} does not match the template meetings.`
@@ -235,6 +242,98 @@ export async function validateBaseline() {
   const mariam = userByStudentId.get("64-12346");
   const preference = preferences.find((item) => sameId(item.student, mariam._id) && sameId(item.term, winter._id));
   check(Boolean(preference), "Mariam Hassan's preference is missing.");
+
+  const courseCode = new Map(courses.map((course) => [String(course._id), course.code]));
+  const termKey = new Map(terms.map((term) => [String(term._id), `${term.academicYear}:${term.season}`]));
+  const offeringById = new Map(offerings.map((offering) => [String(offering._id), offering]));
+
+  const signature = (slot) => [
+    termKey.get(String(slot.term)),
+    courseCode.get(String(slot.course)),
+    slot.type,
+    slot.groupNumber,
+    slot.lectureGroup ?? "-",
+    slot.day,
+    slot.startTime,
+    slot.endTime,
+    slot.room,
+    slot.maxCapacity,
+  ].join("|");
+
+  const expectedSignatures = new Set(expected.scheduling.slots.map((slot) => [
+    slot.termKey,
+    slot.courseCode,
+    slot.type,
+    slot.groupNumber,
+    slot.lectureGroup ?? "-",
+    slot.day,
+    slot.startTime,
+    slot.endTime,
+    slot.room,
+    slot.maxCapacity,
+  ].join("|")));
+  const actualSignatures = new Set(slots.map(signature));
+  check(actualSignatures.size === slots.length, "Two slots share the same meeting identity.");
+  for (const value of expectedSignatures) check(actualSignatures.has(value), `Missing meeting ${value}.`);
+  for (const value of actualSignatures) check(expectedSignatures.has(value), `Unexpected meeting ${value}.`);
+
+  const slotById = new Map(slots.map((slot) => [String(slot._id), slot]));
+
+  for (const template of templates) {
+    const meetings = (template.slots ?? []).map((id) => slotById.get(String(id))).filter(Boolean);
+    check(meetings.length === template.slots.length, "A template points at a missing slot.");
+    const tutorials = meetings.filter((slot) => slot.type !== "Lecture");
+    check(
+      tutorials.every((slot) => slot.groupNumber === template.tutorialNumber && slot.lectureGroup === template.groupNumber),
+      `${template.major} semester ${template.semester} group ${template.groupNumber} tutorial ${template.tutorialNumber} mixes sections.`
+    );
+    check(
+      meetings.filter((slot) => slot.type === "Lecture").every((slot) => slot.groupNumber === template.groupNumber),
+      `${template.major} group ${template.groupNumber} contains another lecture group.`
+    );
+  }
+
+  const unassignedTemplate = templates.find(
+    (template) => template.major === "DMET" && template.semester === 5 && template.groupNumber === 1 && template.tutorialNumber === 2
+  );
+  check(Boolean(unassignedTemplate), "DMET group 1 tutorial 2 is missing.");
+  check(
+    !schedules.some((schedule) => sameId(schedule.template, unassignedTemplate?._id)),
+    "A student is assigned to the empty DMET group-1 tutorial-2 template."
+  );
+  check(
+    (unassignedTemplate?.slots ?? []).some((id) => (slotById.get(String(id))?.assignedCount ?? 0) > 0),
+    "DMET group 1 tutorial 2 should share occupied common slots even though no DMET student holds the template."
+  );
+
+  const cohortKey = (group) => `${group.major}|${group.semester}`;
+  const sameCohort = (left, right) => {
+    const keys = new Set((left?.eligibleGroups ?? []).map(cohortKey));
+    return (right?.eligibleGroups ?? []).some((group) => keys.has(cohortKey(group)));
+  };
+
+  for (let i = 0; i < slots.length; i += 1) {
+    for (let j = i + 1; j < slots.length; j += 1) {
+      const a = slots[i];
+      const b = slots[j];
+      if (!sameId(a.term, b.term) || !slotsOverlap(a, b)) continue;
+      const label = `${courseCode.get(String(a.course))} ${a.type} ${a.groupNumber} and ${courseCode.get(String(b.course))} ${b.type} ${b.groupNumber}`;
+      check(String(a.room).trim().toLowerCase() !== String(b.room).trim().toLowerCase(), `Room clash: ${label}.`);
+
+      const offeringA = offeringById.get(String(a.offering));
+      const offeringB = offeringById.get(String(b.offering));
+      const names = (offering) => (offering?.instructors ?? []).map((name) => name.trim().toLowerCase());
+      const sharedInstructor = names(offeringA).find((name) => names(offeringB).includes(name));
+      if (sharedInstructor) check(false, `Instructor clash (${sharedInstructor}): ${label}.`);
+
+      const sameOffering = sameId(a.offering, b.offering);
+      const sameSection = sameOffering && a.type === b.type && a.groupNumber === b.groupNumber;
+      if (!sameSection && (sameOffering || sameCohort(offeringA, offeringB))) {
+        const reason = sharedStudentsReason(a, b);
+        check(!reason, `Student clash (${reason}): ${label}.`);
+      }
+    }
+  }
 
   if (failures.length) {
     const error = new Error(failures.join("\n"));

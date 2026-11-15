@@ -44,10 +44,13 @@ function offering(scheduling, termKey, courseCode) {
   return scheduling.offerings.find((item) => item.termKey === termKey && item.courseCode === courseCode);
 }
 
-function template(scheduling, major, semester, groupNumber) {
-  return scheduling.templates.find(
-    (item) => item.major === major && item.semester === semester && item.groupNumber === groupNumber
-  );
+function template(scheduling, major, semester, groupNumber, tutorialNumber = null) {
+  const matches = scheduling.templates
+    .filter((item) => item.major === major && item.semester === semester && item.groupNumber === groupNumber)
+    .sort((left, right) => left.tutorialNumber - right.tutorialNumber);
+
+  if (tutorialNumber == null) return matches[0];
+  return matches.find((item) => item.tutorialNumber === tutorialNumber);
 }
 
 const foundation = buildFoundation();
@@ -106,13 +109,22 @@ test("every offering has its required meetings and can satisfy publication", () 
     const course = foundation.courses.find((entry) => entry.code === item.courseCode);
     const own = scheduling.slots.filter((slot) => slot.offeringKey === item.key);
 
+    const semester5 = item.termKey === CURRENT && item.eligibleGroups.some((group) => group.semester === 5)
+      && item.courseCode !== "CHEMt 102";
+
     for (const [type, hours] of [
       ["Lecture", course.lectureHours],
       ["Tutorial", course.tutorialHours],
       ["Lab", course.labHours],
     ]) {
-      const need = requiredMeetings(hours) * item.groups.length;
-      assert.equal(own.filter((slot) => slot.type === type && slot.purpose === "timetable").length, need, `${item.key} ${type}`);
+      const timetable = own.filter((slot) => slot.type === type && slot.purpose === "timetable");
+      const lectureGroups = item.groups.length;
+      const subgroups = type === "Lecture" || !semester5 ? lectureGroups : lectureGroups * 2;
+      const need = requiredMeetings(hours) * subgroups;
+      assert.equal(timetable.length, need, `${item.key} ${type}`);
+      if (semester5 && type !== "Lecture" && timetable.length > 0) {
+        assert.equal(timetable.every((slot) => slot.maxCapacity === 24), true, item.key);
+      }
     }
 
     if (requiredMeetings(course.tutorialHours) > 0 && requiredMeetings(course.labHours) > 0) {
@@ -135,20 +147,33 @@ test("slots use official intervals, valid capacity and zero occupancy", () => {
   assert.deepEqual(CAPACITY, DEFAULT_CAPACITY);
 
   for (const slot of scheduling.slots) {
+    const semester5Section = slot.termKey === CURRENT && slot.type !== "Lecture" && slot.maxCapacity === 24;
     assert.equal(INTERVALS.some(([start, end]) => slot.startTime === start && slot.endTime === end), true, slot.key);
     assert.equal(DAYS.includes(slot.day), true);
     assert.equal(slot.assignedCount, 0);
-    assert.equal(slot.maxCapacity, DEFAULT_CAPACITY[slot.type]);
+    assert.equal(slot.maxCapacity, semester5Section ? 24 : DEFAULT_CAPACITY[slot.type]);
     assert.equal(scheduling.offerings.some((item) => item.key === slot.offeringKey), true);
   }
 
   assert.equal(controllerConflicts(scheduling.slots, scheduling.offerings).length, 0);
 });
 
-test("the six templates are complete and conflict-free", () => {
+test("the eleven templates are complete and conflict-free", () => {
   assert.deepEqual(
-    scheduling.templates.map((item) => `${item.major}|${item.semester}|${item.groupNumber}|${item.creditHours}|${item.meetingCount}`),
-    ["CS|1|1|34|18", "CS|5|1|28|14", "CS|5|2|28|14", "CS|5|3|28|14", "DMET|5|1|28|14", "DMET|5|2|28|14"]
+    scheduling.templates.map((item) => `${item.major}|${item.semester}|${item.groupNumber}|${item.tutorialNumber}|${item.creditHours}|${item.meetingCount}`),
+    [
+      "CS|1|1|1|34|18",
+      "CS|5|1|1|28|14",
+      "CS|5|1|2|28|14",
+      "CS|5|2|3|28|14",
+      "CS|5|2|4|28|14",
+      "CS|5|3|5|28|14",
+      "CS|5|3|6|28|14",
+      "DMET|5|1|1|28|14",
+      "DMET|5|1|2|28|14",
+      "DMET|5|2|3|28|14",
+      "DMET|5|2|4|28|14",
+    ]
   );
 
   const cs = scheduling.templates.filter((item) => item.major === "CS" && item.semester === 5);
@@ -163,8 +188,17 @@ test("the six templates are complete and conflict-free", () => {
   const shared = scheduling.slots.find(
     (slot) => slot.courseCode === "MATH 501" && slot.type === "Lecture" && slot.groupNumber === 1 && slot.termKey === CURRENT
   );
-  assert.equal(template(scheduling, "CS", 5, 1).slotKeys.includes(shared.key), true);
-  assert.equal(template(scheduling, "DMET", 5, 1).slotKeys.includes(shared.key), true);
+  assert.equal(template(scheduling, "CS", 5, 1, 1).slotKeys.includes(shared.key), true);
+  assert.equal(template(scheduling, "CS", 5, 1, 2).slotKeys.includes(shared.key), true);
+  assert.equal(template(scheduling, "DMET", 5, 1, 1).slotKeys.includes(shared.key), true);
+  assert.equal(template(scheduling, "DMET", 5, 1, 2).slotKeys.includes(shared.key), true);
+
+  const commonTutorial = scheduling.slots.find(
+    (slot) => slot.courseCode === "CSEN 503" && slot.type === "Tutorial" && slot.groupNumber === 2 && slot.termKey === CURRENT
+  );
+  assert.equal(template(scheduling, "CS", 5, 1, 2).slotKeys.includes(commonTutorial.key), true);
+  assert.equal(template(scheduling, "DMET", 5, 1, 2).slotKeys.includes(commonTutorial.key), true);
+  assert.equal(template(scheduling, "CS", 5, 1, 1).slotKeys.includes(commonTutorial.key), false);
 
   for (const item of scheduling.templates) {
     const meetings = scheduling.slots.filter((slot) => item.slotKeys.includes(slot.key));
@@ -180,27 +214,33 @@ test("the six templates are complete and conflict-free", () => {
   }
 });
 
-test("Salma's slot-change alternatives stay unoccupied", () => {
+test("Salma's slot-change alternatives stay inside the real timetable", () => {
   const change = scheduling.slotChange;
   const byKey = new Map(scheduling.slots.map((slot) => [slot.key, slot]));
   const current = byKey.get(change.current.slotKey);
   const personal = byKey.get(change.personalClash.slotKey);
   const available = byKey.get(change.available.slotKey);
-  const salma = template(scheduling, "DMET", 5, 1);
+  const salma = template(scheduling, "DMET", 5, 1, 1);
   const salmaMeetings = scheduling.slots.filter((slot) => salma.slotKeys.includes(slot.key));
+  const salmaCourses = new Set(["MATH 501", "DMET 501", "CSEN 605", "DMET 502"]);
 
   assert.equal(change.cohortClashWithheld.inserted, false);
   assert.equal(change.fullSlot.canonical, false);
-  assert.equal(change.personalClash.inserted, true);
-  assert.equal(current.maxCapacity, 25);
-  assert.equal(personal.maxCapacity, 25);
-  assert.equal(available.maxCapacity, 25);
+  assert.equal(change.personalClash.inserted, false);
+  assert.equal(change.available.inserted, false);
+  assert.equal(change.available.sameParentLectureGroup, true);
+  assert.equal(current.groupNumber, 1);
+  assert.equal(available.groupNumber, 2);
+  assert.equal(available.lectureGroup, 1);
+  assert.equal(current.maxCapacity, 24);
+  assert.equal(personal.maxCapacity, 24);
+  assert.equal(available.maxCapacity, 24);
   assert.equal(personal.assignedCount, 0);
   assert.equal(salma.slotKeys.includes(current.key), true);
   assert.equal(salma.slotKeys.includes(personal.key), false);
-  const salmaCourses = new Set(["MATH 501", "DMET 501", "CSEN 605", "DMET 502"]);
+  assert.equal(salma.slotKeys.includes(available.key), false);
   assert.equal(salmaMeetings.some((slot) => salmaCourses.has(slot.courseCode) && slotsOverlap(slot, personal)), true);
-  assert.equal(salmaMeetings.every((slot) => !sharedStudentsReason(personal, slot)), true);
+  assert.equal(sharedStudentsReason(personal, salmaMeetings.find((slot) => slotsOverlap(slot, personal))), null);
   assert.equal(salmaMeetings.some((slot) => slotsOverlap(slot, available)), false);
 });
 
