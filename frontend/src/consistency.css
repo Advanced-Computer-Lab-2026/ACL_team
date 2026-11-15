@@ -3200,3 +3200,1036 @@ body::after {
 .bw-history strong {
   color: var(--text);
 }
+
+/* ------------------------------------------------------------ advising summary as a dropdown (Req 59) */
+
+.advising-summary-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.advising-summary-toggle h2 {
+  margin: 0;
+}
+
+.advising-summary-toggle small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.advising-summary-toggle svg {
+  flex: 0 0 auto;
+  color: var(--primary-ink);
+  transition: transform 0.2s ease;
+}
+
+.advising-summary-toggle svg.open {
+  transform: rotate(180deg);
+}
+
+.advising-summary-toggle:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.advising-summary .advising-summary-grid {
+  margin-top: 16px;
+}
+
+.advising-summary-reasons {
+  margin-top: 6px;
+}
+
+.advising-summary-reasons summary {
+  cursor: pointer;
+  color: var(--primary-ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.advising-summary-reasons span {
+  display: block;
+  margin-top: 6px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+/* ------------------------------------------------------------ headings: gradient text must not clip descenders */
+
+.main-content .page-heading h1,
+.student-directory-header h1,
+.schedule-template-header h1,
+.grad-text {
+  line-height: 1.25;
+  padding-bottom: 0.14em;
+  overflow: visible;
+}
+
+/* ------------------------------------------------------------ student schedules: one searchable list with a button per student */
+
+.lookup-layout {
+  display: block;
+}
+
+.browse-card .student-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 10px;
+}
+
+.browse-card .student-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  cursor: default;
+  text-align: left;
+}
+
+.browse-card .student-card-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.browse-card .student-card-action {
+  flex: 0 0 auto;
+  padding: 7px 14px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.browse-empty {
+  margin: 12px 0 0;
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------ course offerings: denser cards that fit the page */
+
+.main-content .co-list {
+  gap: 8px;
+}
+
+.main-content .co-row {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) 52px 52px auto;
+  gap: 14px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  border-left-width: 4px;
+}
+
+.main-content .co-code {
+  padding: 2px 9px;
+  font-size: 0.68rem;
+}
+
+.main-content .co-name {
+  margin-top: 3px;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.main-content .co-cell {
+  font-size: 0.85rem;
+}
+
+.main-content .co-cell-label {
+  display: block;
+  margin-bottom: 1px;
+  font-size: 0.62rem;
+}
+
+.main-content .co-row-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+@media (max-width: 1100px) {
+  .main-content .co-row {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 52px 52px;
+  }
+
+  .main-content .co-row-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+/* ------------------------------------------------------------ restrictions as a link, not a list (Build schedule) */
+
+.bw-issues {
+  padding: 0;
+}
+
+.bw-issues-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bw-issues-toggle span {
+  flex: 1;
+}
+
+.bw-issues-toggle svg:last-child {
+  transition: transform 0.2s ease;
+}
+
+.bw-issues-toggle svg.open {
+  transform: rotate(180deg);
+}
+
+.bw-issues ul {
+  margin: 0;
+  padding: 0 16px 14px 42px;
+}
+
+.bw-issue-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.bw-issue-link small {
+  margin-left: 6px;
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+/* ------------------------------------------------------------ course offerings: warnings as a link, not a list */
+
+.co-conflicts {
+  margin: 0 0 14px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--orange);
+  border-radius: 12px;
+  background: var(--orange-soft);
+  color: var(--orange);
+  font-size: 0.9rem;
+}
+
+.co-conflicts summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.co-conflicts summary::-webkit-details-marker {
+  display: none;
+}
+
+.co-conflicts summary span {
+  flex: 1;
+}
+
+.co-conflicts-chevron {
+  transition: transform 0.2s ease;
+}
+
+.co-conflicts[open] .co-conflicts-chevron {
+  transform: rotate(180deg);
+}
+
+.co-conflicts ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 14px 14px;
+  list-style: none;
+}
+
+.co-conflicts li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.co-conflicts li small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.co-conflict-kind {
+  flex: 0 0 auto;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--orange-soft);
+  color: var(--orange);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: capitalize;
+}
+
+.co-toast-details summary {
+  margin-top: 6px;
+  color: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.co-toast-details ul {
+  max-height: 180px;
+  margin: 6px 0 0;
+  overflow-y: auto;
+}
+
+/* the offerings stylesheet loads later with its own yellow, so these must be more specific */
+.main-content .co-conflicts {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--blue);
+  background: var(--blue-soft);
+  color: var(--primary-ink);
+}
+
+.main-content .co-conflict-kind {
+  background: var(--blue-soft);
+  color: var(--primary-ink);
+}
+
+.main-content .co-conflicts li {
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* the offerings number tiles: smaller figures, lighter tiles */
+.main-content .co-stat {
+  padding: 10px 16px 14px;
+}
+
+.main-content .co-stat small {
+  font-size: 0.75rem;
+}
+
+.main-content .co-stat strong {
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+/* ------------------------------------------------------------ Build schedule: course pills, tabs and one-line groups */
+
+.bs-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.bs-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bs-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bs-pill small {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.bs-pill.done small {
+  color: var(--green);
+}
+
+.bs-pill.on {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--on-primary);
+}
+
+.bs-pill.on small {
+  color: var(--on-primary);
+  opacity: 0.85;
+}
+
+.bs-flow .bs-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.bs-main-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.bs-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.bs-tab {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 8px 18px 10px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bs-tab small {
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.bs-tab.set small {
+  color: var(--green);
+}
+
+.bs-tab.on {
+  border-bottom-color: var(--blue);
+  color: var(--text);
+}
+
+.bs-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bs-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) 96px 110px;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.bs-row.assigned {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+}
+
+.bs-row.blocked {
+  opacity: 0.8;
+}
+
+.bs-row-group {
+  font-size: 0.95rem;
+}
+
+.bs-row-when {
+  font-size: 0.9rem;
+}
+
+.bs-row-seats {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bs-row-action {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.bs-row-action .button {
+  padding: 6px 16px;
+  font-size: 0.85rem;
+}
+
+.bs-row-note {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--orange);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.bs-remove {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--red);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .bs-row {
+    grid-template-columns: 1fr auto;
+  }
+
+  .bs-row-when {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
+
+/* ------------------------------------------------------------ student schedules: a search box with a dropdown */
+
+.schedule-section.picker-card {
+  overflow: visible !important;
+}
+
+.picker {
+  position: relative;
+}
+
+.picker-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  max-height: 340px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.16);
+}
+
+.picker-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.picker-list li.on {
+  background: var(--blue-soft);
+}
+
+.picker-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.picker-text strong,
+.picker-text small {
+  display: block;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.picker-text small {
+  margin-top: 1px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.picker-list li.picker-empty {
+  display: block;
+  padding: 18px 12px;
+  color: var(--muted);
+  text-align: center;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------ extra hours: short intro, allowance chips, notices */
+
+.xh-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.xh-head h2 {
+  margin: 0;
+}
+
+.xh-info summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary-ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.xh-info ul {
+  margin: 8px 0 0;
+  padding: 12px 16px 12px 32px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.xh-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.xh-chips span {
+  display: flex;
+  flex-direction: column;
+  min-width: 130px;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.xh-chips small {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.xh-chips b {
+  font-size: 1.15rem;
+}
+
+/* ------------------------------------------------------------ anything unavailable or not created: one look everywhere */
+
+.xh-notice,
+.schedule-state.empty,
+.schedule-state.info,
+.schedule-state.locked,
+.co-empty,
+.acad-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 34px 20px;
+  border: 1px dashed var(--border);
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  text-align: center;
+}
+
+.xh-notice > strong,
+.schedule-state.empty h2,
+.schedule-state.info h2,
+.schedule-state.locked h2,
+.co-empty h3 {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 1.1rem;
+}
+
+.xh-notice p,
+.schedule-state.empty p,
+.schedule-state.info p,
+.schedule-state.locked p,
+.co-empty p {
+  max-width: 440px;
+  margin: 0 0 6px;
+  line-height: 1.5;
+}
+
+.schedule-state.empty > div,
+.schedule-state.info > div,
+.schedule-state.locked > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.xh-notice svg,
+.schedule-state.empty svg,
+.schedule-state.info svg,
+.schedule-state.locked svg,
+.co-empty svg {
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------ student directory: the page scrolls, not the table */
+
+.student-table-container {
+  max-height: none !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+}
+
+.student-table thead th {
+  position: static;
+  padding: 10px 14px;
+}
+
+.student-table tbody td {
+  padding: 12px 14px;
+  vertical-align: middle;
+}
+
+.student-table td small,
+.student-table .student-email {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.student-table .student-step {
+  max-width: 220px;
+}
+
+.student-table .student-date {
+  white-space: nowrap;
+}
+
+.student-table .student-muted {
+  color: var(--muted);
+}
+
+.student-table td:last-child button {
+  padding: 6px 16px;
+}
+
+.student-directory-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 34px 20px;
+  border: 1px dashed var(--border);
+  border-radius: 16px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.student-directory-empty strong {
+  color: var(--text);
+  font-size: 1.1rem;
+}
+
+.student-directory-empty p {
+  margin: 0;
+}
+
+.student-table .student-flag {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.student-table td small {
+  overflow-wrap: anywhere;
+}
+
+/* narrow windows: each student becomes a card, so nothing runs off the side */
+@media (max-width: 1280px) {
+  .student-table,
+  .student-table tbody,
+  .student-table tr,
+  .student-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .student-table thead {
+    display: none;
+  }
+
+  .student-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 18px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .student-table tbody td {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .student-table tbody td:first-child {
+    flex: 1 1 100%;
+  }
+
+  .student-table tbody td:last-child {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 1280px) {
+  .student-table tbody td:nth-child(4) {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+
+  .student-table .student-step {
+    max-width: none;
+    white-space: normal;
+  }
+}
+
+/* ------------------------------------------------------------ student details: one Actions menu */
+
+.sd-menu {
+  position: relative;
+}
+
+.sd-menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.sd-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sd-menu[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.sd-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 230px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.16);
+}
+
+.sd-menu-list button,
+.sd-menu-list a {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sd-menu-list button:hover,
+.sd-menu-list a:hover {
+  background: var(--blue-soft);
+}
+
+.student-details-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.student-details-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ------------------------------------------------------------ tighter spacing on every page: less scrolling, same readable text */
+
+.main-content {
+  padding: 22px 28px 36px 24px;
+}
+
+.main-content > div,
+.main-content > section {
+  gap: 14px;
+}
+
+.main-content .page-heading h1,
+.student-directory-header h1,
+.schedule-template-header h1 {
+  font-size: 2rem;
+}
+
+.student-details-page {
+  gap: 14px;
+}
+
+.student-details-grid {
+  gap: 14px;
+}
+
+.student-details-card,
+.acad-card,
+.schedule-section,
+.courses-panel {
+  padding: 16px 18px;
+}
+
+.student-details-header {
+  padding: 16px 20px;
+}
+
+.details-row {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.dash-panel {
+  padding: 16px 18px;
+}
+
+.sd-history > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.sd-history > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sd-history[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.sd-history .schedule-history-table-wrap {
+  margin-top: 14px;
+}
+
+/* ------------------------------------------------------------ student details: tabs to the other sections */
+
+.sd-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-soft);
+}
+
+.sd-tab {
+  flex: 0 0 auto;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sd-tab:hover {
+  color: var(--text);
+}
+
+.sd-tab.on {
+  background: var(--blue);
+  color: var(--on-primary);
+  cursor: default;
+}
+
+.sd-tabs {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  border-radius: 18px;
+}
+
+.sd-tab {
+  padding: 7px 14px;
+  font-size: 0.88rem;
+}

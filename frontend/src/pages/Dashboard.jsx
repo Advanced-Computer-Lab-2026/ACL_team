@@ -193,11 +193,6 @@ function TermBanner({ term }) {
 
       <span className={`dash-phase phase-${term.phase.replace(" ", "-")}`}>{term.phase}</span>
 
-      {term.phase === "in progress" && (
-        <div className="dash-term-progress" title={`${term.progressPercent}% of the term has passed`}>
-          <div style={{ width: `${term.progressPercent}%` }} />
-        </div>
-      )}
     </div>
   );
 }

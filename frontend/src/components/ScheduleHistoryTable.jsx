@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { Download, History, Search, SearchX } from 'lucide-react'
+import '../styles/schedule-history.css'
 
 import {
   exportScheduleHistory,
@@ -6,7 +8,14 @@ import {
 } from '../services/scheduleHistory.js'
 
 function formatDate(value) {
-  return new Date(value).toLocaleString()
+  return new Date(value).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Africa/Cairo',
+  })
 }
 
 function errorMessage(error, fallback) {
@@ -104,51 +113,61 @@ export default function ScheduleHistoryTable({ studentUserId, embedded = false }
 
   return (
     <section className="courses-panel schedule-history-panel" aria-label="Schedule history">
-      <div className="schedule-history-toolbar">
-        <div className="schedule-history-filters">
-          <label className="schedule-history-filter">
-            Action
-            <select value={action} onChange={(e) => setAction(e.target.value)}>
-              <option value="">All actions</option>
-              <option value="Processed">Processed</option>
-              <option value="Reopened">Reopened</option>
-            </select>
-          </label>
-
-          <label className="schedule-history-filter">
-            From
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          </label>
-
-          <label className="schedule-history-filter">
-            To
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-          </label>
-
-          {!embedded && (
-            <label className="schedule-history-filter schedule-history-search">
-              Search
-              <input
-                type="search"
-                placeholder="Student ID, staff name or email"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </label>
-          )}
+      <div className="sh-toolbar">
+        <div className="sh-segment" role="group" aria-label="Filter by action">
+          {[['', 'All'], ['Processed', 'Processed'], ['Reopened', 'Reopened']].map(([value, label]) => (
+            <button
+              key={label}
+              type="button"
+              className={action === value ? 'on' : ''}
+              aria-pressed={action === value}
+              onClick={() => setAction(value)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        <div className="schedule-history-actions">
-          <button type="button" className="button secondary" onClick={clearFilters} disabled={!hasFilters}>
-            Clear filters
-          </button>
+
+        <div className="sh-dates">
+          <label>
+            <span>From</span>
+            <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
+          </label>
+
+          <label>
+            <span>To</span>
+            <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+          </label>
+        </div>
+
+        {!embedded && (
+          <label className="sh-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Search student ID, staff name or email"
+              aria-label="Search the history"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+        )}
+
+        <div className="sh-actions">
+          {hasFilters && (
+            <button type="button" className="sh-link" onClick={clearFilters}>
+              Clear filters
+            </button>
+          )}
 
           <button
             type="button"
-            className="button primary"
+            className="button secondary"
             onClick={handleExport}
             disabled={exporting || loading || dateRangeInvalid || entries.length === 0}
+            title={entries.length === 0 ? 'There is nothing to export for these filters.' : 'Download what is shown as CSV'}
           >
-            {exporting ? 'Exporting...' : 'Export CSV'}
+            <Download size={16} aria-hidden="true" /> {exporting ? 'Exporting...' : 'Export CSV'}
           </button>
         </div>
       </div>
@@ -158,10 +177,22 @@ export default function ScheduleHistoryTable({ studentUserId, embedded = false }
       {loading ? (
         <p className="courses-message" role="status">Loading schedule history...</p>
       ) : entries.length === 0 && !error ? (
-        <div className="schedule-history-empty">
-          {hasFilters
-            ? 'No history entries match your filters.'
-            : 'No schedules have been processed or reopened yet.'}
+        <div className="sh-empty" role="status">
+          {hasFilters ? <SearchX size={30} aria-hidden="true" /> : <History size={30} aria-hidden="true" />}
+
+          <strong>{hasFilters ? 'Nothing matches these filters' : 'No history yet'}</strong>
+
+          <p>
+            {hasFilters
+              ? 'Try a wider date range or another action, or clear the filters to see every entry.'
+              : 'An entry appears here each time an advising schedule is processed or reopened.'}
+          </p>
+
+          {hasFilters && (
+            <button type="button" className="button secondary" onClick={clearFilters}>
+              Clear filters
+            </button>
+          )}
         </div>
       ) : (
         entries.length > 0 && (
@@ -169,13 +200,9 @@ export default function ScheduleHistoryTable({ studentUserId, embedded = false }
             <table className="schedule-history-table">
               <thead>
                 <tr>
-                  {!embedded && <th>Student ID</th>}
                   {!embedded && <th>Student</th>}
                   <th>Action</th>
-                  <th>Version</th>
                   <th>Staff member</th>
-                  <th>Email</th>
-                  <th>Role</th>
                   <th>Date and time</th>
                   <th>Reopening reason</th>
                 </tr>
@@ -183,19 +210,28 @@ export default function ScheduleHistoryTable({ studentUserId, embedded = false }
               <tbody>
                 {entries.map((entry) => (
                   <tr key={entry._id}>
-                    {!embedded && <td>{entry.studentId}</td>}
-                    {!embedded && <td>{entry.studentName}</td>}
+                    {!embedded && (
+                      <td>
+                        <strong>{entry.studentName}</strong>
+                        <small>{entry.studentId}</small>
+                      </td>
+                    )}
                     <td>
                       <span className={`schedule-history-badge ${entry.action === 'Processed' ? 'processed' : 'reopened'}`}>
                         {entry.action}
                       </span>
+                      <small>Version {entry.scheduleVersion}</small>
                     </td>
-                    <td>{entry.scheduleVersion}</td>
-                    <td>{entry.staffName}</td>
-                    <td>{entry.staffEmail}</td>
-                    <td>{entry.staffRole}</td>
-                    <td>{formatDate(entry.createdAt)}</td>
-                    <td>{entry.reason || '-'}</td>
+                    <td>
+                      <strong>{entry.staffName}</strong>
+                      <small>
+                        {entry.staffRole} · {entry.staffEmail}
+                      </small>
+                    </td>
+                    <td className="sh-date">{formatDate(entry.createdAt)}</td>
+                    <td className="sh-reason" title={entry.reason || undefined}>
+                      {entry.reason || '—'}
+                    </td>
                   </tr>
                 ))}
               </tbody>

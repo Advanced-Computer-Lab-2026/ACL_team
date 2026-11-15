@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Check, CircleAlert, Lock, MapPin, RefreshCw, RotateCcw, Send, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, CircleAlert, Lock, MapPin, RefreshCw, RotateCcw, Send, ShieldCheck, Trash2 } from "lucide-react";
 
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
@@ -26,63 +26,43 @@ const formatWhen = (value) =>
     ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Cairo" })
     : "";
 
-// A group's meetings, e.g. "Saturday 08:15–09:45 · H1"
-function Meetings({ meetings }) {
-  return (
-    <ul className="bs-meetings">
-      {meetings.map((m) => (
-        <li key={m.slotId}>
-          <strong>
-            {m.day} {m.startTime}–{m.endTime}
-          </strong>
-          <span>
-            <MapPin size={13} /> {m.room}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function GroupCard({ group, hasCurrent, editable, busy, onChoose }) {
-  const blocked = !editable || group.full || group.clashes.length > 0;
-  const used = group.capacity - group.remaining;
+// One group as a single line: when, where, seats, and one button
+function GroupRow({ group, hasCurrent, editable, busy, onChoose }) {
+  const clash = group.clashes.length > 0 && !group.assigned;
+  const blocked = !editable || group.full || clash;
 
   return (
-    <article className={`bs-group${group.assigned ? " assigned" : ""}${group.full ? " full" : ""}`}>
-      <header>
-        <strong>Group {group.groupNumber}</strong>
-        {group.assigned && (
+    <div className={`bs-row${group.assigned ? " assigned" : ""}${blocked && !group.assigned ? " blocked" : ""}`}>
+      <strong className="bs-row-group">Group {group.groupNumber}</strong>
+
+      <span className="bs-row-when">
+        {group.meetings.map((m) => `${m.day.slice(0, 3)} ${m.startTime}–${m.endTime} · ${m.room}`).join("   +   ")}
+      </span>
+
+      <span className="bs-row-seats" title={`${group.remaining} of ${group.capacity} seats are free`}>
+        {group.remaining} / {group.capacity} free
+      </span>
+
+      <span className="bs-row-action">
+        {group.assigned ? (
           <span className="bs-badge on">
             <Check size={13} /> Assigned
           </span>
+        ) : group.full ? (
+          <span className="bs-badge off">Full</span>
+        ) : (
+          <button type="button" className="button secondary" disabled={blocked || busy} onClick={() => onChoose(group)}>
+            {hasCurrent ? "Change" : "Assign"}
+          </button>
         )}
-        {!group.assigned && group.full && <span className="bs-badge off">Full</span>}
-      </header>
+      </span>
 
-      <Meetings meetings={group.meetings} />
-
-      <div className="bs-seats">
-        <div>
-          <i style={{ width: `${group.capacity ? (used / group.capacity) * 100 : 100}%` }} />
-        </div>
-        <small>
-          {group.remaining} of {group.capacity} seats free
+      {clash && (
+        <small className="bs-row-note">
+          <CircleAlert size={14} /> Overlaps {group.clashes[0].with}
         </small>
-      </div>
-
-      {group.clashes.length > 0 && !group.assigned && (
-        <p className="bs-clash">
-          <CircleAlert size={15} /> Overlaps {group.clashes[0].with}
-        </p>
       )}
-
-      {!group.assigned && (
-        <button type="button" className="button secondary" disabled={blocked || busy} onClick={() => onChoose(group)}>
-          {hasCurrent ? "Change to this group" : "Assign this group"}
-        </button>
-      )}
-    </article>
+    </div>
   );
 }
 
@@ -95,8 +75,12 @@ function BuildSchedule() {
   const [draft, setDraft] = useState(null);
   const [workflow, setWorkflow] = useState(null);
   const [reopening, setReopening] = useState(false);
+  const [showIssues, setShowIssues] = useState(false);
   const [reason, setReason] = useState("");
   const [courseId, setCourseId] = useState("");
+  const [compType, setCompType] = useState("");
+  const draftRef = useRef(null);
+  const wantedType = useRef("");
   const [groups, setGroups] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -114,6 +98,7 @@ function BuildSchedule() {
 
       setWorkflow(steps);
 
+      draftRef.current = data;
       setDraft(data);
       setCourseId((current) => (data.courses.some((c) => c.courseId === current) ? current : data.courses[0]?.courseId ?? ""));
     } catch (err) {
@@ -145,6 +130,42 @@ function BuildSchedule() {
     loadGroups();
   }, [loadGroups]);
 
+  // Open the tab that needs attention: the one asked for, the open one, or the first still unset
+  useEffect(() => {
+    if (!groups) return;
+
+    const types = groups.components.map((c) => c.type);
+    const next =
+      (wantedType.current && types.includes(wantedType.current) && wantedType.current) ||
+      (types.includes(compType) && compType) ||
+      groups.components.find((c) => !c.assignedGroup)?.type ||
+      types[0] ||
+      "";
+
+    wantedType.current = "";
+    setCompType(next);
+  }, [groups]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // After a group is assigned, move on to what is still missing: the next tab, then the next course
+  function advance() {
+    const fresh = draftRef.current;
+
+    if (!fresh) return;
+
+    const order = fresh.courses.flatMap((course) =>
+      course.components.filter((c) => !c.assigned).map((c) => ({ courseId: course.courseId, type: c.type }))
+    );
+
+    if (order.length === 0) return;
+
+    const here = order.find((item) => item.courseId === courseId);
+    const target = here ?? order[0];
+
+    wantedType.current = target.type;
+    setCourseId(target.courseId);
+    setCompType(target.type);
+  }
+
   async function refresh() {
     await Promise.all([loadDraft(), loadGroups()]);
   }
@@ -164,14 +185,19 @@ function BuildSchedule() {
     }
   }
 
-  const choose = (component) => (group) =>
-    act(
+  const choose = (component) => async (group) => {
+    const wasAssigned = Boolean(component.assignedGroup);
+
+    await act(
       () =>
-        component.assignedGroup
+        wasAssigned
           ? changeGroup(studentId, courseId, component.type, group.groupNumber)
           : assignGroup(studentId, courseId, component.type, group.groupNumber),
-      component.assignedGroup ? "Group changed" : "Group assigned"
+      wasAssigned ? "Group changed" : "Group assigned"
     );
+
+    if (!wasAssigned) advance();
+  };
 
   // Requirements 80-82: the steps after the slots are chosen
   async function step(run, title, after) {
@@ -310,15 +336,49 @@ function BuildSchedule() {
 
           {workflow.issues.length > 0 && stepOf(workflow.status) < 2 && (
             <div className="bw-issues">
-              <h3>
-                <CircleAlert size={17} /> {stepOf(workflow.status) === 0 ? "Before it can go to the student" : "Needs attention before it can be processed"}
-              </h3>
+              <button
+                type="button"
+                className="bw-issues-toggle"
+                aria-expanded={showIssues}
+                onClick={() => setShowIssues((value) => !value)}
+              >
+                <CircleAlert size={17} aria-hidden="true" />
+                <span>
+                  {workflow.issues.length} {workflow.issues.length === 1 ? "thing needs" : "things need"} fixing before{" "}
+                  {stepOf(workflow.status) === 0 ? "this can go to the student" : "this can be processed"}
+                </span>
+                <ChevronDown size={18} className={showIssues ? "open" : ""} aria-hidden="true" />
+              </button>
 
-              <ul>
-                {workflow.issues.map((issue, index) => (
-                  <li key={`${issue.code}-${index}`}>{issue.message}</li>
-                ))}
-              </ul>
+              {showIssues && (
+                <ul>
+                  {workflow.issues.map((issue, index) => {
+                    // An issue about a course is a link: it opens that course so it can be fixed
+                    const target = draft.courses.find((c) => c.code === issue.course);
+
+                    return (
+                      <li key={`${issue.code}-${index}`}>
+                        {target ? (
+                          <button
+                            type="button"
+                            className="bw-issue-link"
+                            onClick={() => {
+                              wantedType.current = issue.type ?? "";
+                              setCourseId(target.courseId);
+                              if (issue.type) setCompType(issue.type);
+                              document.getElementById("bs-course-area")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                            }}
+                          >
+                            {issue.message} <small>Open {issue.course}</small>
+                          </button>
+                        ) : (
+                          issue.message
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
           )}
 
@@ -401,80 +461,101 @@ function BuildSchedule() {
         </div>
       </section>
 
-      <div className="bs-layout">
-        <aside className="bs-courses" aria-label="Chosen courses">
-          {draft.courses.map((course) => (
-            <button
-              key={course.courseId}
-              type="button"
-              className={`bs-course${course.courseId === courseId ? " selected" : ""}`}
-              onClick={() => setCourseId(course.courseId)}
-            >
-              <div>
-                <span className="sc-code">{course.code}</span>
-                {course.complete && (
-                  <span className="bs-done">
-                    <Check size={14} />
-                  </span>
-                )}
-              </div>
-              <strong>{course.name}</strong>
+      {draft.courses.length === 0 ? (
+        <p className="pw-empty">No courses have been chosen for this student yet.</p>
+      ) : (
+        <div className="bs-flow" id="bs-course-area">
+          <div className="bs-pills" role="tablist" aria-label="Chosen courses">
+            {draft.courses.map((course) => {
+              const done = course.components.filter((c) => c.assigned).length;
 
-              <ul>
-                {course.components.map((c) => (
-                  <li key={c.type} className={c.assigned ? "set" : ""}>
-                    {c.type}
-                    <span>{c.assigned ? `Group ${c.assigned.groupNumber}` : "Not set"}</span>
-                  </li>
-                ))}
-              </ul>
-            </button>
-          ))}
+              return (
+                <button
+                  key={course.courseId}
+                  type="button"
+                  role="tab"
+                  aria-selected={course.courseId === courseId}
+                  className={`bs-pill${course.courseId === courseId ? " on" : ""}${course.complete ? " done" : ""}`}
+                  onClick={() => {
+                    wantedType.current = "";
+                    setCourseId(course.courseId);
+                  }}
+                >
+                  <span>{course.code}</span>
+                  <small>
+                    {course.complete ? <Check size={13} /> : `${done}/${course.components.length}`}
+                  </small>
+                </button>
+              );
+            })}
+          </div>
 
-          {draft.courses.length === 0 && <p className="pw-empty">No courses have been chosen for this student yet.</p>}
-        </aside>
+          <section className="bs-main">
+            {groups ? (
+              (() => {
+                const current = draft.courses.find((c) => c.courseId === courseId);
+                const component = groups.components.find((c) => c.type === compType) ?? groups.components[0];
 
-        <section className="bs-main">
-          {groups ? (
-            groups.components.map((component) => (
-              <div key={component.type} className="bs-component">
-                <header>
-                  <div>
-                    <h2>{component.type}</h2>
-                    <p>
-                      {groups.course.code} ·{" "}
-                      {component.assignedGroup ? `group ${component.assignedGroup} assigned` : "no group assigned yet"}
-                    </p>
-                  </div>
+                return (
+                  <>
+                    <header className="bs-main-head">
+                      <h2>
+                        {groups.course.code}
+                        {current?.name ? ` · ${current.name}` : ""}
+                      </h2>
+                    </header>
 
-                  {component.assignedGroup && draft.editable && (
-                    <button type="button" className="button secondary" disabled={busy} onClick={() => remove(component)}>
-                      <Trash2 size={15} /> Remove
-                    </button>
-                  )}
-                </header>
+                    <div className="bs-tabs" role="tablist" aria-label="Lecture, tutorial and lab">
+                      {groups.components.map((c) => (
+                        <button
+                          key={c.type}
+                          type="button"
+                          role="tab"
+                          aria-selected={component?.type === c.type}
+                          className={`bs-tab${component?.type === c.type ? " on" : ""}${c.assignedGroup ? " set" : ""}`}
+                          onClick={() => setCompType(c.type)}
+                        >
+                          {c.type}
+                          <small>{c.assignedGroup ? `Group ${c.assignedGroup}` : "Not set"}</small>
+                        </button>
+                      ))}
+                    </div>
 
-                <div className="bs-groups">
-                  {component.groups.map((group) => (
-                    <GroupCard
-                      key={group.groupNumber}
-                      group={group}
-                      hasCurrent={Boolean(component.assignedGroup)}
-                      editable={groups.editable}
-                      busy={busy}
-                      onChoose={choose(component)}
-                    />
-                  ))}
+                    {component && (
+                      <>
+                        <div className="bs-rows">
+                          {component.groups.map((group) => (
+                            <GroupRow
+                              key={group.groupNumber}
+                              group={group}
+                              hasCurrent={Boolean(component.assignedGroup)}
+                              editable={groups.editable}
+                              busy={busy}
+                              onChoose={choose(component)}
+                            />
+                          ))}
 
-                  {component.groups.length === 0 && <p className="pw-empty">This course has no {component.type.toLowerCase()} groups this term.</p>}
-                </div>
-              </div>
-            ))
-          ) : (
-            <p className="pw-empty">{courseId ? "Loading the groups..." : "Choose a course to see its groups."}</p>
-          )}
-        </section>
-      </div>
+                          {component.groups.length === 0 && (
+                            <p className="pw-empty">This course has no {component.type.toLowerCase()} groups this term.</p>
+                          )}
+                        </div>
+
+                        {component.assignedGroup && draft.editable && (
+                          <button type="button" className="bs-remove" disabled={busy} onClick={() => remove(component)}>
+                            <Trash2 size={14} /> Remove group {component.assignedGroup}
+                          </button>
+                        )}
+                      </>
+                    )}
+                  </>
+                );
+              })()
+            ) : (
+              <p className="pw-empty">{courseId ? "Loading the groups..." : "Choose a course to see its groups."}</p>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }
