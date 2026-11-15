@@ -9,6 +9,7 @@ import "../models/Course.js";
 import "../models/Slot.js";
 import { getEligibleSwapGroups, sameCourseCodeSet } from "./eligibleSwapGroupsService.js";
 import { findCurrentTerm, termLabel, toWeeklySchedule } from "./weeklyScheduleService.js";
+import { notifyStudent } from "./notificationService.js";
 
 /*
 | Member 7 - Requirements 35-39: whole-schedule swaps between normal students.
@@ -310,6 +311,13 @@ export async function createSwapRequest(user, { desiredTemplateIds } = {}, now =
     .populate({ path: "desiredTemplates", select: TEMPLATE_SELECT })
     .lean();
 
+  await notifyStudent(user._id, "normal", {
+    title: "Your group swap request is open",
+    message: `Your request to move from ${groupLabel(saved.currentTemplate)} is open for eligible students to complete.`,
+    type: "swapRequestOpened",
+    link: "/swap-requests",
+  });
+
   return requestSummary(saved);
 }
 
@@ -389,6 +397,7 @@ export async function completeSwapRequest(user, requestId, now = new Date()) {
 
   const session = await mongoose.startSession();
   let movedTo = null;
+  let requesterId = null;
 
   try {
     await session.withTransaction(async () => {
@@ -397,6 +406,7 @@ export async function completeSwapRequest(user, requestId, now = new Date()) {
       if (!request) {
         throw new SwapRequestError(404, "REQUEST_NOT_FOUND", "That swap request could not be found.");
       }
+      requesterId = request.requester;
 
       if (idOf(request.requester) === idOf(user._id)) {
         throw new SwapRequestError(400, "OWN_REQUEST", "You cannot complete your own swap request.");
@@ -491,6 +501,17 @@ export async function completeSwapRequest(user, requestId, now = new Date()) {
   } finally {
     await session.endSession();
   }
+
+  const completedNotification = {
+    title: "Your group swap is complete",
+    message: `Your schedule group swap is complete. Your new group is ${movedTo?.label ?? "updated"}.`,
+    type: "swapRequestCompleted",
+    link: "/schedule",
+  };
+  await Promise.all([
+    notifyStudent(requesterId, "normal", completedNotification),
+    notifyStudent(user._id, "normal", completedNotification),
+  ]);
 
   return { id: String(requestId), status: "Completed", newGroup: movedTo };
 }

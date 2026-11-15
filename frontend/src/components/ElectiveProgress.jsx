@@ -5,7 +5,9 @@ function ElectiveProgress({ electives }) {
   const { required, completed = [], current = [], remainingCount } = electives;
 
   return (
-    <section className="acad-card">
+    // Full width like the course table above (the history view is a column of
+    // cards aligned to the start, or a 2-column grid in the glass theme)
+    <section className="acad-card" style={{ alignSelf: "stretch", gridColumn: "1 / -1" }}>
       <h2>Electives</h2>
       <p>
         {completed.length} of {required} completed

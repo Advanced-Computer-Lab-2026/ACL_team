@@ -6,6 +6,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 
 import User from "../models/User.js";
+import Notification from "../models/Notification.js";
 import AcademicTerm from "../models/AcademicTerm.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import SchedulingPreference from "../models/SchedulingPreference.js";
@@ -166,6 +167,9 @@ test("Req 14: first assignment records only the new advisor", async () => {
   assert.equal(idOf(updated.advisorHistory[0].advisor), idOf(nadia._id));
   assert.equal(idOf(updated.advisorHistory[0].assignedBy), idOf(coordinator._id));
   assert.equal(updated.advisorHistory[0].unassignedAt, undefined);
+  const notification = await Notification.findOne({ recipient: nadia._id }).lean();
+  assert.equal(notification.type, "advising");
+  assert.match(notification.message, /Ahmed Ali/);
 });
 
 test("Req 14: reassignment keeps the previous open history row and changes the current advisor", async () => {
