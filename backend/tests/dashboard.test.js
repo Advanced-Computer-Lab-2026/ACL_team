@@ -11,6 +11,7 @@ import ScheduleTemplate from "../models/ScheduleTemplate.js";
 import Slot from "../models/Slot.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
+import { SESSION_USER_FIELDS } from "../services/authService.js";
 import { getDashboard } from "../services/dashboardService.js";
 
 // A Saturday morning (09:00 in Cairo), inside the fixture term
@@ -194,7 +195,9 @@ describe("role dashboards", { concurrency: false }, () => {
   });
 
   test("an advising student sees their advisor, wallet and what is still to do", async () => {
-    const d = await getDashboard(f.advising, NOW);
+    // The login puts only these fields on req.user, so the advisor must come from the database
+    const sessionUser = await User.findById(f.advising._id).select(SESSION_USER_FIELDS).lean();
+    const d = await getDashboard(sessionUser, NOW);
 
     assert.equal(d.stats.advisor.fullName, "Dina Samir");
     assert.equal(d.stats.walletBalance, 250);

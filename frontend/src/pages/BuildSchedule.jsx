@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Check, CircleAlert, Lock, MapPin, RefreshCw, RotateCcw, Send, ShieldCheck, Trash2 } from "lucide-react";
 
 import { useConfirm, useToast } from "../components/feedbackContext.js";
+import { useAuth } from "../context/useAuth.js";
 import {
   assignGroup,
   changeGroup,
@@ -100,6 +101,9 @@ function BuildSchedule() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const { user } = useAuth();
+  // Advisors came from their own student list, coordinators from the Students page
+  const backTo = user?.role === "advisor" ? "/advisor/students" : "/students";
 
   const loadDraft = useCallback(async () => {
     setLoading(true);
@@ -235,8 +239,8 @@ function BuildSchedule() {
     return (
       <div className="bs-page">
         <div>
-          <Link to="/advisor/students" className="button secondary">
-            <ArrowLeft size={16} /> Back
+          <Link to={backTo} className="button secondary">
+            <ArrowLeft size={16} /> Back to students
           </Link>
         </div>
 
@@ -257,6 +261,12 @@ function BuildSchedule() {
 
   return (
     <div className="bs-page">
+      <div>
+        <Link to={backTo} className="button secondary">
+          <ArrowLeft size={16} /> Back to students
+        </Link>
+      </div>
+
       <div className="page-heading">
         <div>
           <p className="eyebrow">Advising student · {draft.term.label}</p>
