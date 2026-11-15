@@ -17,7 +17,27 @@ Do not point the seed at `scheduleDB`. The command rejects that name before it c
 
 Run this once, from `backend`, after the team has agreed to create `scheduleDB_v2` on the shared cluster. A second run refuses to overwrite a database that already has collections.
 
-A fresh init writes the semester-5 subgroup baseline: 195 slots and 11 templates. It is not the migration. Do not run `--init` or `--reset` against the existing shared `scheduleDB_v2`. The subgroup migration is a separate isolated procedure and is not approved for that database yet.
+A fresh init writes the semester-5 subgroup baseline: 195 slots and 11 templates. It is not the migration. Do not run `--init` or `--reset` against the existing shared `scheduleDB_v2`.
+
+## Shared migration
+
+The existing `scheduleDB_v2` is changed by `seed/unified/runSemester5Migration.js`, not by `--init`. `scheduleDB` is refused with no override. `scheduleDB_v2` runs only when the environment value, the flag, and the connected database name all match. Rollback uses a different flag. The migration flag cannot roll the database back, and supplying both flags is refused.
+
+Do not run either command until execution is separately approved and the source baseline has 13 student schedules. An unexpected schedule, including an empty draft, aborts before any change. Export the connection string in the shell that will run the command. Do not print it.
+
+From `backend`:
+
+```bash
+set -a && source .env && set +a
+SEMESTER5_SHARED_MIGRATION=confirm-scheduleDB_v2 node seed/unified/runSemester5Migration.js --database scheduleDB_v2 --confirm-shared-migration
+npm run seed:unified -- --integrity --database scheduleDB_v2
+```
+
+Rollback uses a separate approval and a separate flag:
+
+```bash
+SEMESTER5_SHARED_MIGRATION=confirm-scheduleDB_v2 node seed/unified/runSemester5Migration.js --database scheduleDB_v2 --rollback --confirm-shared-rollback
+```
 
 macOS, from `backend`. The password is typed at the prompt and is not stored in the command:
 

@@ -1,9 +1,12 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { MongoMemoryReplSet, MongoMemoryServer } from "mongodb-memory-server";
 
 import AcademicRecord from "../models/AcademicRecord.js";
+import AcademicTerm from "../models/AcademicTerm.js";
 import Notification from "../models/Notification.js";
 import ScheduleTemplate from "../models/ScheduleTemplate.js";
 import SchedulingPreference from "../models/SchedulingPreference.js";
@@ -24,11 +27,18 @@ import { buildSchedulePlan } from "../seed/unified/fixtures/schedules.js";
 import { installUnifiedFixtures } from "../seed/unified/install.js";
 import {
   ALLOWED_DATABASES,
+  SHARED_CONFIRMATION,
+  SHARED_DATABASE,
   MigrationError,
   migrateSemester5,
   rollbackSemester5,
   validateSourceBaseline,
 } from "../seed/unified/migrateSemester5.js";
+import {
+  assertConnectedName,
+  parseMigrationArgs,
+  runSemester5Migration,
+} from "../seed/unified/runSemester5Migration.js";
 import { EVALUATION_NOW } from "../seed/unified/fixtures/schedules.js";
 
 const PASSWORD = "foundation-test";
@@ -105,6 +115,57 @@ async function snapshot() {
     walletRows: wallets.length,
     records,
   };
+}
+
+const SHARED_ENV = { SEMESTER5_SHARED_MIGRATION: SHARED_CONFIRMATION };
+
+function sharedAuthorization(overrides = {}) {
+  return {
+    databaseName: SHARED_DATABASE,
+    confirmSharedMigration: true,
+    env: SHARED_ENV,
+    ...overrides,
+  };
+}
+
+async function rejectCode(fn, code) {
+  await assert.rejects(fn, (error) => error instanceof MigrationError && error.code === code);
+}
+
+async function guardCounts() {
+  const names = [
+    "users",
+    "courses",
+    "academicrecords",
+    "slots",
+    "scheduletemplates",
+    "studentschedules",
+    "notifications",
+    "migrationlocks",
+    "migrationjournals",
+  ];
+  const rows = await Promise.all(names.map(async (name) => [
+    name,
+    await mongoose.connection.collection(name).countDocuments(),
+  ]));
+  return Object.fromEntries(rows);
+}
+
+function runCli(args, env = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, ["seed/unified/runSemester5Migration.js", ...args], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("close", (status) => resolve({ status, stdout, stderr }));
+  });
 }
 
 function assertSnapshot(actual, expected) {
@@ -416,5 +477,266 @@ describe("semester-5 subgroup migration", { concurrency: false }, () => {
     assert.equal(splitLecture.groupNumber, 3);
     assert.equal(splitTutorial.lectureGroup, 1);
     assert.notEqual(splitLecture.groupNumber, splitTutorial.lectureGroup);
+  });
+
+  test("refuses shared authorization unless the value, flag, and database name all match", async () => {
+    await connect(replSet, SHARED_DATABASE);
+    await mongoose.connection.dropDatabase();
+    await Promise.all([Slot.createIndexes(), ScheduleTemplate.createIndexes(), StudentSchedule.createIndexes()]);
+    await installLegacy();
+    const before = await snapshot();
+    const counts = await guardCounts();
+
+    await rejectCode(() => migrateSemester5(), "FORBIDDEN_DATABASE");
+    await rejectCode(() => migrateSemester5({ authorization: sharedAuthorization({ env: {} }) }), "FORBIDDEN_DATABASE");
+    await rejectCode(() => migrateSemester5({
+      authorization: sharedAuthorization({ env: { SEMESTER5_SHARED_MIGRATION: "yes" } }),
+    }), "FORBIDDEN_DATABASE");
+    await rejectCode(() => migrateSemester5({
+      authorization: sharedAuthorization({ confirmSharedMigration: false }),
+    }), "FORBIDDEN_DATABASE");
+    await rejectCode(() => migrateSemester5({
+      authorization: { env: SHARED_ENV, confirmSharedMigration: true },
+    }), "FORBIDDEN_DATABASE");
+    await rejectCode(() => migrateSemester5({
+      authorization: sharedAuthorization({ confirmSharedRollback: true }),
+    }), "CONFLICTING_FLAGS");
+    await rejectCode(() => rollbackSemester5({
+      authorization: sharedAuthorization(),
+    }), "ROLLBACK_REFUSED");
+
+    assertSnapshot(await snapshot(), before);
+    assert.deepEqual(await guardCounts(), counts);
+    await mongoose.connection.dropDatabase();
+  });
+
+  test("refuses a requested database name that is not the connected database", async () => {
+    await connect(replSet, ISOLATED);
+    const locks = await mongoose.connection.collection("migrationlocks").countDocuments();
+    const journals = await mongoose.connection.collection("migrationjournals").countDocuments();
+    await rejectCode(() => migrateSemester5({
+      authorization: sharedAuthorization(),
+    }), "DATABASE_MISMATCH");
+    assert.equal(await mongoose.connection.collection("migrationlocks").countDocuments(), locks);
+    assert.equal(await mongoose.connection.collection("migrationjournals").countDocuments(), journals);
+
+    await connect(replSet, SHARED_DATABASE);
+    assert.throws(() => assertConnectedName(ISOLATED), (error) => error.code === "DATABASE_MISMATCH");
+  });
+
+  test("refuses shared flags on the isolated database and forbids scheduleDB with every flag", async () => {
+    await connect(replSet, ISOLATED);
+    await mongoose.connection.dropDatabase();
+    await Promise.all([Slot.createIndexes(), ScheduleTemplate.createIndexes(), StudentSchedule.createIndexes()]);
+    await installLegacy();
+    const before = await snapshot();
+    await rejectCode(() => migrateSemester5({
+      authorization: {
+        databaseName: ISOLATED,
+        confirmSharedMigration: true,
+        env: SHARED_ENV,
+      },
+    }), "MISMATCHED_AUTHORIZATION");
+    assertSnapshot(await snapshot(), before);
+
+    await connect(replSet, "scheduleDB");
+    await rejectCode(() => migrateSemester5({
+      authorization: sharedAuthorization({ databaseName: "scheduleDB" }),
+    }), "FORBIDDEN_DATABASE");
+    await rejectCode(() => rollbackSemester5({
+      authorization: {
+        databaseName: "scheduleDB",
+        confirmSharedMigration: true,
+        confirmSharedRollback: true,
+        env: SHARED_ENV,
+      },
+    }), "FORBIDDEN_DATABASE");
+    assert.equal(await mongoose.connection.collection("slots").countDocuments(), 0);
+    await mongoose.connection.dropDatabase();
+  });
+
+  test("an unexpected empty draft aborts without a lock, journal, or partial change", async () => {
+    await connect(replSet, SHARED_DATABASE);
+    await mongoose.connection.dropDatabase();
+    await Promise.all([Slot.createIndexes(), ScheduleTemplate.createIndexes(), StudentSchedule.createIndexes()]);
+    await installLegacy();
+    const adam = await User.findOne({ studentId: "64-12353" });
+    const winter = await AcademicTerm.findOne({ academicYear: "2026/2027", season: "Winter" });
+    const coordinator = await User.findOne({ email: "coordinator@guc.edu.eg" });
+    await StudentSchedule.create({
+      student: adam._id,
+      term: winter._id,
+      studentType: "advising",
+      status: "Draft",
+      courses: [],
+      slots: [],
+      mandatoryCourses: [],
+      version: 1,
+      autoAssigned: false,
+      createdBy: coordinator._id,
+      updatedBy: coordinator._id,
+    });
+    const before = await snapshot();
+    const counts = await guardCounts();
+
+    await rejectCode(() => migrateSemester5({ authorization: sharedAuthorization() }), "SOURCE_MISMATCH");
+
+    assert.equal(counts.migrationlocks, 0);
+    assert.equal(counts.migrationjournals, 0);
+    assert.deepEqual(await guardCounts(), counts);
+    assertSnapshot(await snapshot(), before);
+    assert.equal(await Slot.countDocuments(), 172);
+    assert.equal(await StudentSchedule.countDocuments(), 14);
+    await mongoose.connection.dropDatabase();
+  });
+
+  test("shared authorization migrates an in-memory scheduleDB_v2 and cannot roll it back", async () => {
+    await connect(replSet, SHARED_DATABASE);
+    await mongoose.connection.dropDatabase();
+    await Promise.all([Slot.createIndexes(), ScheduleTemplate.createIndexes(), StudentSchedule.createIndexes()]);
+    await installLegacy();
+    const before = await snapshot();
+    const migrated = await migrateSemester5({ authorization: sharedAuthorization() });
+    assert.equal(migrated.databaseName, SHARED_DATABASE);
+    assert.equal(migrated.wrote, true);
+    assert.deepEqual(migrated.counts, { slots: 195, templates: 11, schedules: 13 });
+    const repeated = await migrateSemester5({ authorization: sharedAuthorization() });
+    assert.equal(repeated.alreadyMigrated, true);
+
+    const migratedSnapshot = await snapshot();
+    await rejectCode(() => rollbackSemester5({ authorization: sharedAuthorization() }), "ROLLBACK_REFUSED");
+    await rejectCode(() => rollbackSemester5({
+      authorization: sharedAuthorization({ confirmSharedRollback: true }),
+    }), "CONFLICTING_FLAGS");
+    await rejectCode(() => migrateSemester5({
+      authorization: sharedAuthorization({ confirmSharedMigration: false, confirmSharedRollback: true }),
+    }), "CONFLICTING_FLAGS");
+    assertSnapshot(await snapshot(), migratedSnapshot);
+    assert.equal(await Slot.countDocuments(), 195);
+
+    const rolled = await rollbackSemester5({
+      authorization: sharedAuthorization({ confirmSharedMigration: false, confirmSharedRollback: true }),
+    });
+    assert.equal(rolled.rolledBack, true);
+    assertSnapshot(await snapshot(), before);
+    assert.equal(await mongoose.connection.collection("migrationlocks").countDocuments(), 0);
+    assert.equal(await mongoose.connection.collection("migrationjournals").countDocuments(), 0);
+    await mongoose.connection.dropDatabase();
+  });
+
+  test("command arguments reject missing, unknown, and conflicting flags", async () => {
+    assert.throws(() => parseMigrationArgs([]), (error) => error.code === "DATABASE_REQUIRED");
+    assert.throws(() => parseMigrationArgs(["--database"]), (error) => error.code === "DATABASE_REQUIRED");
+    assert.throws(() => parseMigrationArgs(["--database", "scheduleDB"]), (error) => error.code === "FORBIDDEN_DATABASE");
+    assert.throws(() => parseMigrationArgs(["--migrate", "--database", SHARED_DATABASE]), (error) => error.code === "UNKNOWN_ARGUMENT");
+    assert.throws(() => parseMigrationArgs([
+      "--database", SHARED_DATABASE, "--confirm-shared-migration", "--confirm-shared-rollback",
+    ]), (error) => error.code === "CONFLICTING_FLAGS");
+    assert.throws(() => parseMigrationArgs([
+      "--database", SHARED_DATABASE, "--rollback", "--confirm-shared-migration",
+    ]), (error) => error.code === "CONFLICTING_FLAGS");
+    assert.throws(() => parseMigrationArgs([
+      "--database", SHARED_DATABASE, "--confirm-shared-rollback",
+    ]), (error) => error.code === "CONFLICTING_FLAGS");
+
+    const parsed = parseMigrationArgs(["--database", SHARED_DATABASE, "--confirm-shared-migration"]);
+    assert.equal(parsed.confirmSharedMigration, true);
+    assert.equal(parsed.rollback, false);
+    const rollback = parseMigrationArgs(["--database", SHARED_DATABASE, "--rollback", "--confirm-shared-rollback"]);
+    assert.equal(rollback.confirmSharedRollback, true);
+    assert.equal(rollback.confirmSharedMigration, false);
+
+    const secret = "do-not-print-this-secret";
+    const refused = await runCli(
+      ["--database", "scheduleDB", "--confirm-shared-migration"],
+      { MONGO_URI: `mongodb://migration-user:${secret}@127.0.0.1:1/admin`, SEMESTER5_SHARED_MIGRATION: SHARED_CONFIRMATION }
+    );
+    assert.equal(refused.status, 1);
+    assert.equal(`${refused.stdout}${refused.stderr}`.includes(secret), false);
+    assert.match(refused.stderr, /scheduleDB/);
+
+    const conflicting = await runCli([
+      "--database", SHARED_DATABASE, "--confirm-shared-migration", "--rollback", "--confirm-shared-rollback",
+    ], { MONGO_URI: `mongodb://migration-user:${secret}@127.0.0.1:1/admin` });
+    assert.equal(conflicting.status, 1);
+    assert.match(conflicting.stderr, /conflict/i);
+    assert.equal(`${conflicting.stdout}${conflicting.stderr}`.includes(secret), false);
+
+    const unreachable = await runCli(
+      ["--database", SHARED_DATABASE, "--confirm-shared-migration"],
+      {
+        MONGO_URI: `mongodb://migration-user:${secret}@127.0.0.1:1/admin?serverSelectionTimeoutMS=400`,
+        SEMESTER5_SHARED_MIGRATION: SHARED_CONFIRMATION,
+      }
+    );
+    assert.equal(unreachable.status, 1);
+    assert.equal(`${unreachable.stdout}${unreachable.stderr}`.includes(secret), false);
+    assert.equal(`${unreachable.stdout}${unreachable.stderr}`.includes("mongodb://"), false);
+  });
+
+  test("the runner verifies the connected database, then closes it on success or failure", async () => {
+    await connect(replSet, SHARED_DATABASE);
+    await mongoose.connection.dropDatabase();
+    await Promise.all([Slot.createIndexes(), ScheduleTemplate.createIndexes(), StudentSchedule.createIndexes()]);
+    await installLegacy();
+    const before = await snapshot();
+    const uri = replSet.getUri();
+    await mongoose.disconnect();
+
+    await rejectCode(
+      () => runSemester5Migration(["--database", SHARED_DATABASE], { MONGO_URI: uri }),
+      "FORBIDDEN_DATABASE"
+    );
+    assert.equal(mongoose.connection.readyState, 0);
+    await connect(replSet, SHARED_DATABASE);
+    assertSnapshot(await snapshot(), before);
+    await mongoose.disconnect();
+
+    const migrated = await runSemester5Migration(
+      ["--database", SHARED_DATABASE, "--confirm-shared-migration"],
+      { MONGO_URI: uri, SEMESTER5_SHARED_MIGRATION: SHARED_CONFIRMATION }
+    );
+    assert.equal(migrated.wrote, true);
+    assert.equal(migrated.databaseName, SHARED_DATABASE);
+    assert.equal(mongoose.connection.readyState, 0);
+
+    await connect(replSet, SHARED_DATABASE);
+    assert.equal(await Slot.countDocuments(), 195);
+    assert.equal(await mongoose.connection.collection("migrationlocks").countDocuments(), 1);
+    await mongoose.disconnect();
+
+    await rejectCode(
+      () => runSemester5Migration(
+        ["--database", SHARED_DATABASE, "--rollback", "--confirm-shared-migration"],
+        { MONGO_URI: uri, SEMESTER5_SHARED_MIGRATION: SHARED_CONFIRMATION }
+      ),
+      "CONFLICTING_FLAGS"
+    );
+    assert.equal(mongoose.connection.readyState, 0);
+
+    const rolled = await runSemester5Migration(
+      ["--database", SHARED_DATABASE, "--rollback", "--confirm-shared-rollback"],
+      { MONGO_URI: uri, SEMESTER5_SHARED_MIGRATION: SHARED_CONFIRMATION }
+    );
+    assert.equal(rolled.rolledBack, true);
+    assert.equal(mongoose.connection.readyState, 0);
+    await connect(replSet, SHARED_DATABASE);
+    assertSnapshot(await snapshot(), before);
+    assert.equal(await mongoose.connection.collection("migrationlocks").countDocuments(), 0);
+    await mongoose.connection.dropDatabase();
+  });
+
+  test("a database that is not a replica set is refused before any change", async () => {
+    const standalone = await MongoMemoryServer.create();
+    try {
+      if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+      await mongoose.connect(standalone.getUri(), { dbName: ISOLATED });
+      await rejectCode(() => migrateSemester5(), "TRANSACTIONS_UNSUPPORTED");
+      assert.equal(await mongoose.connection.collection("slots").countDocuments(), 0);
+      assert.equal(await mongoose.connection.collection("migrationlocks").countDocuments(), 0);
+    } finally {
+      await mongoose.disconnect();
+      await standalone.stop();
+    }
   });
 });
