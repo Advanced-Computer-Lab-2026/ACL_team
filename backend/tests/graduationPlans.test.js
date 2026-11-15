@@ -8,6 +8,7 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import Course from "../models/Course.js";
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import GraduationPlan from "../models/GraduationPlan.js";
+import Notification from "../models/Notification.js";
 import User from "../models/User.js";
 import {
   GraduationPlanError,
@@ -372,6 +373,11 @@ describe("Graduation plans (Reqs 103-107, 110-114)", { concurrency: false }, () 
     await updateGraduationPlan(fx.advisor, draft.id, { assignments: fullPlan() }, NOW);
     const submitted = await submitGraduationPlan(fx.advisor, draft.id, NOW);
     assert.equal(submitted.status, "Submitted");
+    const coordinatorNotification = await Notification.findOne({
+      recipient: fx.coordinator._id,
+      type: "graduationPlanSubmitted",
+    }).lean();
+    assert.ok(coordinatorNotification);
 
     await expectError(updateGraduationPlan(fx.advisor, draft.id, { assignments: [] }, NOW), "PLAN_NOT_DRAFT");
     await expectError(deleteGraduationPlan(fx.advisor, draft.id), "PLAN_NOT_DRAFT");
@@ -421,6 +427,9 @@ describe("Graduation plans (Reqs 103-107, 110-114)", { concurrency: false }, () 
     assert.equal(rejected.status, "Draft");
     assert.equal(rejected.decision, "Rejected");
     assert.equal(rejected.responseNote, "Move CSEN 301 earlier.");
+    const notification = await Notification.findOne({ recipient: fx.student._id }).lean();
+    assert.equal(notification.type, "graduationPlanRejected");
+    assert.match(notification.message, /Move CSEN 301 earlier/);
 
     // Private again
     assert.equal((await listSubmittedPlans()).length, 0);
@@ -439,6 +448,8 @@ describe("Graduation plans (Reqs 103-107, 110-114)", { concurrency: false }, () 
 
     const accepted = await decideGraduationPlan(fx.coordinator, plan.id, { decision: "accept", note: "Looks good." }, NOW);
     assert.equal(accepted.status, "Accepted");
+    const notification = await Notification.findOne({ recipient: fx.student._id }).lean();
+    assert.equal(notification.type, "graduationPlanAccepted");
 
     await expectError(decideGraduationPlan(fx.coordinator, plan.id, { decision: "reject", note: "Too late" }, NOW), "PLAN_NOT_SUBMITTED");
 

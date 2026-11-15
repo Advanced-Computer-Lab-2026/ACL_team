@@ -11,6 +11,7 @@ import CourseOffering from "../models/CourseOffering.js";
 import Slot from "../models/Slot.js";
 import ScheduleTemplate from "../models/ScheduleTemplate.js";
 import StudentSchedule from "../models/StudentSchedule.js";
+import Notification from "../models/Notification.js";
 import assignStandardGroupRoutes from "../routes/assignStandardGroupRoutes.js";
 import scheduleRoutes from "../routes/scheduleRoutes.js";
 import registeredCoursesRoutes from "../routes/registeredCoursesRoutes.js";
@@ -174,6 +175,8 @@ describe("assign standard schedule group", { concurrency: false }, () => {
       fixtures.slots.group1.map((slot) => String(slot._id))
     );
     assert.equal(schedule.courses.length, 2);
+    const notification = await Notification.findOne({ recipient: ziad._id }).lean();
+    assert.equal(notification.type, "scheduleProcessed");
     assert.deepEqual(
       new Set(schedule.courses.map(String)),
       new Set([String(fixtures.courses.csen._id), String(fixtures.courses.math._id)])

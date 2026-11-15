@@ -8,6 +8,7 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import Course from "../models/Course.js";
 import ExitExamRequest from "../models/ExitExamRequest.js";
 import GraduationPlan from "../models/GraduationPlan.js";
+import Notification from "../models/Notification.js";
 import MandatoryRemovalRequest from "../models/MandatoryRemovalRequest.js";
 import User from "../models/User.js";
 import {
@@ -174,6 +175,11 @@ describe("Exit exams (Reqs 108, 109, 115)", { concurrency: false }, () => {
     const created = await request();
     assert.equal(created.status, "Pending");
     assert.equal(created.course.code, "MATH 201");
+    const coordinatorNotification = await Notification.findOne({
+      recipient: fx.coordinator._id,
+      type: "exitExamSubmitted",
+    }).lean();
+    assert.ok(coordinatorNotification);
 
     await expectError(request(), "REQUEST_EXISTS");
   });
@@ -185,6 +191,9 @@ describe("Exit exams (Reqs 108, 109, 115)", { concurrency: false }, () => {
 
     const approved = await decideExitExamRequest(fx.coordinator, created.id, { decision: "approve", note: "Approved." }, NOW);
     assert.equal(approved.status, "Approved");
+    const notification = await Notification.findOne({ recipient: fx.oneFailed._id }).lean();
+    assert.equal(notification.type, "exitExamApproved");
+    assert.match(notification.message, /Approved\./);
 
     await expectError(
       decideExitExamRequest(fx.coordinator, created.id, { decision: "reject", note: "No" }, NOW),

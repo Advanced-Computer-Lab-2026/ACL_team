@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import SlotChangeRequest from "../models/SlotChangeRequest.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
+import { notifyUser } from "./notificationService.js";
 import { findWorkingTerm } from "./dashboardService.js";
 
 export class SlotChangeError extends Error {
@@ -159,6 +160,15 @@ export async function createSlotChangeRequest(user, { slotId, note } = {}, now =
     { $set: { status: "Change Request Pending", blockingStep: "Advisor to resolve the slot-change request" } }
   );
 
+  if (advisor?.assignedAdvisor) {
+    await notifyUser(advisor.assignedAdvisor, {
+      title: "Assigned student submitted a slot-change request",
+      message: `${user.fullName} (${user.studentId}) submitted a slot-change request for ${slot.course.code}.`,
+      type: "slotChangeSubmitted",
+      link: `/slot-change-requests/${request._id}`,
+    });
+  }
+
   return {
     id: String(request._id),
     status: request.status,
@@ -255,6 +265,16 @@ export async function withdrawSlotChangeRequest(user, requestId, now = new Date(
       { _id: withdrawn.schedule, status: "Change Request Pending" },
       { $set: { status: "Ready for Student Review", blockingStep: "Student to review the schedule" } }
     );
+  }
+
+  const student = await User.findById(user._id).select("assignedAdvisor").lean();
+  if (student?.assignedAdvisor) {
+    await notifyUser(student.assignedAdvisor, {
+      title: "Assigned student withdrew a slot-change request",
+      message: `${user.fullName} (${user.studentId}) withdrew their slot-change request.`,
+      type: "slotChangeWithdrawn",
+      link: "/slot-change-requests",
+    });
   }
 
   return { id: String(withdrawn._id), status: withdrawn.status, withdrawnAt: withdrawn.resolvedAt };

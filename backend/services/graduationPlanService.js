@@ -9,6 +9,8 @@ import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import { calculateCreditHourAllowance, getStudentAcademicHistory } from "./advisingService.js";
 import { findApprovedExitExamCourseCode, findRemainingFailedCourses } from "./exitExamService.js";
 import { findCurrentTerm } from "./weeklyScheduleService.js";
+import { notifyRole, notifyStudent } from "./notificationService.js";
+
 import {
   createNotifications,
   notifyActiveCoordinators,
@@ -649,6 +651,13 @@ export async function submitGraduationPlan(user, planId, now = new Date()) {
     throw new GraduationPlanError(409, "PLAN_NOT_DRAFT", "This plan was already submitted.");
   }
 
+  await notifyRole("coordinator", {
+    title: "Graduation plan requires review",
+    message: `${student.fullName} (${student.studentId}) submitted a graduation plan for coordinator review.`,
+    type: "graduationPlanSubmitted",
+    link: "/graduation-plans/review",
+  });
+
   const saved = await loadPopulatedPlan(plan._id);
   
 // Req 120: notify coordinators when a graduation plan is submitted.
@@ -782,6 +791,13 @@ export async function decideGraduationPlan(user, planId, { decision, note } = {}
 
     throw new GraduationPlanError(409, "PLAN_NOT_SUBMITTED", `Only a submitted plan can be decided. This plan is ${existing.status.toLowerCase()}.`);
   }
+
+  await notifyStudent(updated.student, "advising", {
+    title: `Your graduation plan was ${accepted ? "accepted" : "rejected"}`,
+    message: `The coordinator ${accepted ? "accepted" : "rejected"} your graduation plan. ${cleanNote}`,
+    type: accepted ? "graduationPlanAccepted" : "graduationPlanRejected",
+    link: "/my/graduation-plan",
+  });
 
   return planDetail(await loadPopulatedPlan(planId));
 }
