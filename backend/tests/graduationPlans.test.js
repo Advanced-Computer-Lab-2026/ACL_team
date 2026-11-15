@@ -6,11 +6,13 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import AcademicRecord from "../models/AcademicRecord.js";
 import AcademicTerm from "../models/AcademicTerm.js";
 import Course from "../models/Course.js";
+import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import GraduationPlan from "../models/GraduationPlan.js";
 import Notification from "../models/Notification.js";
 import User from "../models/User.js";
 import {
   GraduationPlanError,
+  creditLimitFor,
   createGraduationPlan,
   decideGraduationPlan,
   deleteGraduationPlan,
@@ -81,6 +83,25 @@ async function createFixtures() {
     course("MATH 201", 2, [], ["Winter"]),
   ]);
 
+  // Electives (4 required). ELEC 006 is Winter only; ELEC 005 needs CSEN 201.
+  const elective = (code, offeringSeason = ["Winter", "Spring"], prerequisites = []) => ({
+    ...course(code, 9, prerequisites, offeringSeason),
+    courseType: "elective",
+    major: "both",
+    curriculum: [
+      { major: "CS", semester: 9 },
+      { major: "DMET", semester: 9 },
+    ],
+  });
+  const electives = await Course.create([
+    elective("ELEC 001"),
+    elective("ELEC 002"),
+    elective("ELEC 003"),
+    elective("ELEC 004"),
+    elective("ELEC 005", ["Winter", "Spring"], ["CSEN 201"]),
+    elective("ELEC 006", ["Winter"]),
+  ]);
+
   const staff = (fullName, email, role) => ({ fullName, email, password: "not-used", role, inAdvisingSystem: role === "advisor" });
   const [advisor, otherAdvisor, coordinator] = await User.create([
     staff("Dina Samir", "dina.samir@guc.edu.eg", "advisor"),
@@ -101,13 +122,50 @@ async function createFixtures() {
     assignedAdvisor: advisor._id,
   });
 
-  // CSEN 101 passed, MATH 201 failed: remaining = CSEN 201, CSEN 301, MATH 201
+  const record = (who, c, season, status, grade = status === "passed" ? "B" : undefined) => ({
+    student: who._id,
+    course: c._id,
+    courseCode: c.code,
+    academicYear: "2024/2025",
+    season,
+    status,
+    grade,
+    gradePoints: grade === "F" ? 5 : grade ? 2.3 : undefined,
+    creditHours: c.creditHours,
+  });
+
+  // CSEN 101 passed, MATH 201 failed: remaining = CSEN 201, CSEN 301, MATH 201.
+  // All 4 electives are already passed, so the main tests need no elective slots.
   await AcademicRecord.create([
-    { student: student._id, course: intro._id, courseCode: "CSEN 101", academicYear: "2024/2025", season: "Winter", status: "passed", grade: "B", gradePoints: 2.3, creditHours: 4 },
-    { student: student._id, course: maths._id, courseCode: "MATH 201", academicYear: "2024/2025", season: "Spring", status: "failed", grade: "F", gradePoints: 5, creditHours: 4 },
+    record(student, intro, "Winter", "passed"),
+    record(student, maths, "Spring", "failed", "F"),
+    ...electives.slice(0, 4).map((c) => record(student, c, "Winter", "passed")),
   ]);
 
-  return { terms: { current, spring, summer, winterNext, springLater }, courses: { intro, programming, dataStructures, maths }, advisor, otherAdvisor, coordinator, student };
+  // Mona: only CSEN 301 left, plus electives: ELEC 001 passed, ELEC 002 in progress,
+  // ELEC 003 failed -> 2 elective slots remain
+  const mona = await User.create({
+    fullName: "Mona Adel",
+    email: "6412351@student.guc.edu.eg",
+    password: "not-used",
+    role: "student",
+    studentType: "advising",
+    studentId: "64-12351",
+    major: "CS",
+    currentSemester: 4,
+    academicStanding: "Good Academic Standing",
+    assignedAdvisor: advisor._id,
+  });
+  await AcademicRecord.create([
+    record(mona, intro, "Winter", "passed"),
+    record(mona, programming, "Winter", "passed"),
+    record(mona, maths, "Winter", "passed"),
+    record(mona, electives[0], "Winter", "passed"),
+    record(mona, electives[1], "Spring", "inProgress"),
+    record(mona, electives[2], "Winter", "failed", "F"),
+  ]);
+
+  return { terms: { current, spring, summer, winterNext, springLater }, courses: { intro, programming, dataStructures, maths }, advisor, otherAdvisor, coordinator, student, mona };
 }
 
 // A full, valid plan: CSEN 201 in Spring, CSEN 301 in Winter (after Spring), MATH 201 in Winter
@@ -121,6 +179,28 @@ async function submittedPlan() {
   const plan = await createGraduationPlan(fx.advisor, { studentId: String(fx.student._id), assignments: fullPlan() }, NOW);
   return submitGraduationPlan(fx.advisor, plan.id, NOW);
 }
+
+test("Req 103: credit-hour limit per plan term (Req 59 allowance, Summer cap, approved extra hours)", () => {
+  const winter = { season: "Winter" };
+  const summer = { season: "Summer" };
+
+  // Standard allowance for the current semester
+  assert.equal(creditLimitFor({ currentSemester: 4 }, winter), 34);
+  assert.equal(creditLimitFor({ currentSemester: 5 }, winter), 30);
+  assert.equal(creditLimitFor({ currentSemester: 7 }, winter), 28);
+  assert.equal(creditLimitFor({ currentSemester: 8 }, winter), 24);
+
+  // Probation: 25% fewer hours, rounded up
+  assert.equal(creditLimitFor({ currentSemester: 8, gpa: 3.8 }, winter), 18);
+
+  // Summer is capped at 10
+  assert.equal(creditLimitFor({ currentSemester: 5 }, summer), 10);
+  assert.equal(creditLimitFor({ currentSemester: 8, gpa: 3.8 }, summer), 10);
+
+  // Approved extra hours raise the limit, never above 34
+  assert.equal(creditLimitFor({ currentSemester: 8 }, winter, 3), 27);
+  assert.equal(creditLimitFor({ currentSemester: 3 }, winter, 6), 34);
+});
 
 describe("Graduation plans (Reqs 103-107, 110-114)", { concurrency: false }, () => {
   before(async () => {
@@ -185,6 +265,57 @@ describe("Graduation plans (Reqs 103-107, 110-114)", { concurrency: false }, () 
     const types = plan.validation.issues.map((issue) => `${issue.type}:${issue.courseCode}`).sort();
     assert.deepEqual(types, ["prerequisite:CSEN 301", "season:MATH 201"]);
     assert.equal(plan.validation.readyToSubmit, false);
+  });
+
+  test("Req 103: a term above the student's credit-hour limit blocks submission", async () => {
+    // Semester 8 -> 24 hours per term; make every course 13 hours
+    await User.updateOne({ _id: fx.student._id }, { $set: { currentSemester: 8 } });
+    await Course.updateMany({}, { $set: { creditHours: 13 } });
+
+    const context = await getPlanEditorContext(fx.advisor, String(fx.student._id), NOW);
+    assert.deepEqual(context.planTerms.map((t) => t.creditLimit), [24, 10, 24]);
+
+    // Winter 2027/2028 gets CSEN 301 + MATH 201 = 26 hours > 24
+    const plan = await createGraduationPlan(fx.advisor, { studentId: String(fx.student._id), assignments: fullPlan() }, NOW);
+    const issue = plan.validation.issues.find((i) => i.type === "creditHours");
+
+    assert.ok(issue, "expected a credit-hours issue");
+    assert.equal(issue.termId, String(fx.terms.winterNext._id));
+    assert.equal(plan.validation.readyToSubmit, false);
+    await expectError(submitGraduationPlan(fx.advisor, plan.id, NOW), "PLAN_NOT_READY");
+  });
+
+  test("Req 103: approved extra hours linked to a term raise its limit; cancelled ones do not", async () => {
+    await User.updateOne({ _id: fx.student._id }, { $set: { currentSemester: 8 } });
+    await Course.updateMany({}, { $set: { creditHours: 13 } });
+
+    const extraHours = (hours, settlementStatus) => ({
+      student: fx.student._id,
+      advisor: fx.advisor._id,
+      items: [{ courseCode: "MATH 201", hours, repeated: true, pricePerHour: 1000, subtotal: hours * 1000 }],
+      requestedHours: hours,
+      totalCost: hours * 1000,
+      decision: "approved",
+      settlementStatus,
+      term: fx.terms.winterNext._id,
+    });
+
+    // A cancelled request does not count
+    await ExtraHoursRequest.create(extraHours(3, "cancelled"));
+    let plan = await createGraduationPlan(fx.advisor, { studentId: String(fx.student._id), assignments: fullPlan() }, NOW);
+    assert.equal(plan.validation.readyToSubmit, false);
+
+    // An approved, paid request linked to Winter 2027/2028: limit 24 + 3 = 27 >= 26
+    await ExtraHoursRequest.create(extraHours(3, "paid"));
+    plan = await updateGraduationPlan(fx.advisor, plan.id, { assignments: fullPlan() }, NOW);
+
+    assert.equal(plan.validation.issues.length, 0);
+    assert.equal(plan.validation.readyToSubmit, true);
+
+    const context = await getPlanEditorContext(fx.advisor, String(fx.student._id), NOW);
+    const winterTerm = context.planTerms.find((t) => t.id === String(fx.terms.winterNext._id));
+    assert.equal(winterTerm.creditLimit, 27);
+    assert.equal(winterTerm.approvedExtraHours, 3);
   });
 
   test("Req 103: a term that is not one of the next terms is refused", async () => {
@@ -326,5 +457,75 @@ describe("Graduation plans (Reqs 103-107, 110-114)", { concurrency: false }, () 
     assert.equal(mine.status, "Accepted");
     assert.deepEqual(mine.terms.map((t) => t.label), ["Spring 2026/2027", "Winter 2027/2028"]);
     assert.equal(mine.history, undefined);
+  });
+
+  /* ---------------- Electives (Req 103: every remaining course includes elective slots) ---------------- */
+
+  const monaPlan = (assignments) =>
+    createGraduationPlan(fx.advisor, { studentId: String(fx.mona._id), assignments }, NOW);
+  const place = (courseCode, termKey) => ({ courseCode, termId: String(fx.terms[termKey]._id) });
+
+  test("Req 103: the editor shows the remaining elective slots and the electives that can fill them", async () => {
+    const context = await getPlanEditorContext(fx.advisor, String(fx.mona._id), NOW);
+
+    assert.deepEqual(context.remaining.map((c) => c.code), ["CSEN 301"]);
+    assert.equal(context.electives.required, 4);
+    assert.equal(context.electives.completedCount, 1);
+    assert.equal(context.electives.currentCount, 1);
+    assert.equal(context.electives.remainingCount, 2);
+    // Passed and in-progress electives are not offered again; a failed one may be retaken
+    assert.deepEqual(context.electives.options.map((c) => c.code), ["ELEC 003", "ELEC 004", "ELEC 005", "ELEC 006"]);
+    assert.equal(context.electives.options.find((c) => c.code === "ELEC 003").failedBefore, true);
+  });
+
+  test("Reqs 103, 107: a plan cannot be submitted until every elective slot is placed", async () => {
+    const plan = await monaPlan([place("CSEN 301", "spring"), place("ELEC 004", "spring")]);
+
+    assert.deepEqual(plan.validation.unassigned, []);
+    assert.equal(plan.validation.electivesRemaining, 2);
+    assert.equal(plan.validation.electivesUnplaced, 1);
+    assert.equal(plan.validation.readyToSubmit, false);
+    await expectError(submitGraduationPlan(fx.advisor, plan.id, NOW), "PLAN_NOT_READY");
+
+    const full = await updateGraduationPlan(
+      fx.advisor,
+      plan.id,
+      { assignments: [place("CSEN 301", "spring"), place("ELEC 004", "spring"), place("ELEC 003", "winterNext")] },
+      NOW
+    );
+    assert.equal(full.validation.readyToSubmit, true);
+
+    const submitted = await submitGraduationPlan(fx.advisor, plan.id, NOW);
+    assert.equal(submitted.status, "Submitted");
+    const winter = submitted.terms.find((t) => t.label === "Winter 2027/2028");
+    assert.deepEqual(winter.courses.map((c) => [c.code, c.elective]), [["ELEC 003", true]]);
+    const spring = submitted.terms.find((t) => t.label === "Spring 2026/2027");
+    assert.equal(spring.courses.find((c) => c.code === "CSEN 301").elective, false);
+  });
+
+  test("Req 103: no more electives than remain, and never one already passed or in progress", async () => {
+    await expectError(
+      monaPlan([place("ELEC 003", "spring"), place("ELEC 004", "spring"), place("ELEC 005", "winterNext")]),
+      "TOO_MANY_ELECTIVES"
+    );
+    await expectError(monaPlan([place("ELEC 001", "spring")]), "NOT_A_REMAINING_COURSE");
+    await expectError(monaPlan([place("ELEC 002", "spring")]), "NOT_A_REMAINING_COURSE");
+  });
+
+  test("Req 103: electives follow offering seasons and count toward the term's credit limit", async () => {
+    // ELEC 006 is Winter only
+    const wrongSeason = await monaPlan([place("CSEN 301", "spring"), place("ELEC 004", "spring"), place("ELEC 006", "spring")]);
+    assert.deepEqual(
+      wrongSeason.validation.issues.map((issue) => `${issue.type}:${issue.courseCode}`),
+      ["season:ELEC 006"]
+    );
+    await deleteGraduationPlan(fx.advisor, wrongSeason.id);
+
+    // Summer is capped at 10 hours: CSEN 301 + two 4-hour electives = 12
+    const tooHeavy = await monaPlan([place("CSEN 301", "summer"), place("ELEC 004", "summer"), place("ELEC 005", "summer")]);
+    const issue = tooHeavy.validation.issues.find((i) => i.type === "creditHours");
+    assert.ok(issue, "expected a credit-hours issue");
+    assert.equal(issue.termId, String(fx.terms.summer._id));
+    assert.equal(tooHeavy.validation.terms.find((t) => t.season === "Summer").creditHours, 12);
   });
 });

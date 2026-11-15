@@ -1,22 +1,31 @@
-// services/notificationService.js
-// Other features (advisor assignment, schedule processed, etc.) call these helpers.
+
 import Notification from "../models/Notification.js";
-import User from "../models/User.js";
-// Create one notification. Never throws, so a notification failure can't break
-// the main action (e.g. assigning an advisor must still succeed).
-export async function notifyUser(recipientId, { title, message, type, link }) {
-  try {
-    return await Notification.create({
-      recipient: recipientId,
-      title,
-      message,
-      type,
-      link,
-    });
-  } catch (err) {
-    console.error("Failed to create notification:", err.message);
-    return null;
+
+/**
+ * Creates an in-app notification.
+ *
+ * recipient can be either a user ID or a User document.
+ */
+export async function createNotification({
+  recipient,
+  title,
+  message,
+  type,
+  link,
+}) {
+  const recipientId = recipient?._id || recipient;
+
+  if (!recipientId || !title || !message || !type) {
+    throw new Error("Missing required notification information.");
   }
+
+  return Notification.create({
+    recipient: recipientId,
+    title,
+    message,
+    type,
+    ...(link ? { link } : {}),
+  });
 }
 
 export async function notifyOnce(recipientId, dedupeKey, { title, message, type, link }) {
@@ -59,27 +68,51 @@ export async function notifyStudent(recipientId, studentType, notification) {
 export async function notifyMany(recipientIds, { title, message, type, link }) {
   try {
     const docs = recipientIds.map((recipient) => ({
+export async function notifyUser(recipient, notification) {
+  return createNotification({ ...notification, recipient });
+}
+
+/**
+ * Backward-compatible helper used by older controllers.
+ * Accepts a recipient list plus the shared notification payload.
+ */
+export async function notifyMany(recipients, { title, message, type, link } = {}) {
+  return createNotifications({
+    recipients,
+    title,
+    message,
+    type,
+    link,
+  });
+}
+
+/**
+ * Sends the same notification to multiple users.
+ */
+export async function createNotifications({
+  recipients,
+  title,
+  message,
+  type,
+  link,
+}) {
+  const uniqueRecipients = [
+    ...new Set(
+      (recipients || [])
+        .map((user) => String(user?._id || user))
+        .filter(Boolean)
+    ),
+  ];
+
+  if (!uniqueRecipients.length) return [];
+
+  return Notification.insertMany(
+    uniqueRecipients.map((recipient) => ({
       recipient,
       title,
       message,
       type,
-      link,
-    }));
-    return await Notification.insertMany(docs);
-  } catch (err) {
-    console.error("Failed to create notifications:", err.message);
-    return [];
-  }
-}
-export async function notifyRole(role, { title, message, type, link }) {
-  try {
-    const users = await User.find({ role, active: true }).select("_id");
-    return await notifyMany(
-      users.map((u) => u._id),
-      { title, message, type, link }
-    );
-  } catch (err) {
-    console.error("Failed to notify role:", err.message);
-    return [];
-  }
+      ...(link ? { link } : {}),
+    }))
+  );
 }

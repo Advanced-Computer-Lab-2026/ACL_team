@@ -9,6 +9,7 @@ import Course from "../models/Course.js";
 import ExitExamRequest from "../models/ExitExamRequest.js";
 import GraduationPlan from "../models/GraduationPlan.js";
 import Notification from "../models/Notification.js";
+import MandatoryRemovalRequest from "../models/MandatoryRemovalRequest.js";
 import User from "../models/User.js";
 import {
   ExitExamError,
@@ -104,12 +105,18 @@ async function createFixtures() {
     creditHours: 4,
   });
 
+  // Youssef has passed all 4 electives, so his plan needs no elective slots
+  const electives = await Course.create(
+    [1, 2, 3, 4].map((n) => ({ ...course(`ELEC 00${n}`, 9, ["Winter", "Spring"]), courseType: "elective" }))
+  );
+
   // Youssef failed only MATH 201; Salma failed MATH 201 and PHYS 201
   await AcademicRecord.create([
     failedRecord(oneFailed, maths),
     failedRecord(twoFailed, maths),
     failedRecord(twoFailed, physics),
     { ...failedRecord(oneFailed, physics), status: "passed", grade: "B", gradePoints: 2.3 },
+    ...electives.map((c) => ({ ...failedRecord(oneFailed, c), status: "passed", grade: "B", gradePoints: 2.3 })),
   ]);
 
   return { spring, courses: { programming, maths, physics }, advisor, otherAdvisor, coordinator, oneFailed, twoFailed };
@@ -234,6 +241,44 @@ describe("Exit exams (Reqs 108, 109, 115)", { concurrency: false }, () => {
 
     const again = await request();
     assert.equal(again.status, "Pending");
+  });
+
+  // An approved mandatory-course removal (Reqs 64-69) changes what is mandatory, not whether the course was failed
+  const approveRemoval = (who, courseCode) =>
+    MandatoryRemovalRequest.create({
+      student: who._id,
+      advisor: fx.advisor._id,
+      courseCode,
+      reasonType: "deferral_restricted_pair",
+      reason: "Deferred to avoid a restricted pair.",
+      status: "approved",
+      decidedBy: fx.coordinator._id,
+      decidedAt: NOW,
+    });
+
+  test("Req 108: a removed failed course still counts, so two failed courses stay ineligible", async () => {
+    await approveRemoval(fx.twoFailed, "PHYS 201");
+
+    const context = await getExitExamContext(fx.advisor, String(fx.twoFailed._id));
+    assert.equal(context.canRequest, false);
+    assert.deepEqual(context.failedCourses.map((c) => c.code), ["MATH 201", "PHYS 201"]);
+
+    await expectError(
+      requestExitExam(fx.advisor, { studentId: String(fx.twoFailed._id), courseCode: "MATH 201", reason: REASON }, NOW),
+      "NOT_EXACTLY_ONE_FAILED_COURSE"
+    );
+  });
+
+  test("Req 108: a single failed course that was removed can still get an exit exam", async () => {
+    await approveRemoval(fx.oneFailed, "MATH 201");
+
+    const context = await getExitExamContext(fx.advisor, String(fx.oneFailed._id));
+    assert.equal(context.canRequest, true);
+    assert.equal(context.eligibleCourse.code, "MATH 201");
+    assert.equal(context.eligibleCourse.lastGrade, "F");
+    assert.equal(context.eligibleCourse.lastSession, "Spring 2025/2026");
+
+    assert.equal((await request()).status, "Pending");
   });
 
   test("Req 115: the student sees the status and the coordinator's response", async () => {

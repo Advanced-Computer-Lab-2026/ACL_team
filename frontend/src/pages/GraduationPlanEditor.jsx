@@ -11,6 +11,7 @@ import {
   errorText,
 } from "../components/GraduationPlanParts.jsx";
 import { ExitExamPanel } from "../components/ExitExamParts.jsx";
+import ExplainedButton from "../components/ExplainedButton.jsx";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import {
   createGraduationPlan,
@@ -29,7 +30,44 @@ import "../styles/graduation-plans.css";
 |   Req 107  submit the finished plan (read-only afterwards)
 */
 
-const toChoices = (assignments = []) => Object.fromEntries(assignments.map((a) => [a.courseCode, a.termId]));
+const electiveCodesOf = (context) => new Set((context?.electives?.options ?? []).map((c) => c.code));
+
+/*
+| Saved assignments split into remaining-course choices ({ code: termId }) and
+| elective rows ([{ courseCode, termId }]). The elective rows are padded with
+| empty slots up to the number of electives the student still needs (Req 103).
+*/
+function splitAssignments(assignments = [], context) {
+  const electiveCodes = electiveCodesOf(context);
+  const choices = {};
+  const electiveRows = [];
+
+  for (const a of assignments) {
+    if (electiveCodes.has(a.courseCode)) electiveRows.push({ courseCode: a.courseCode, termId: a.termId });
+    else choices[a.courseCode] = a.termId;
+  }
+
+  while (electiveRows.length < (context?.electives?.remainingCount ?? 0)) {
+    electiveRows.push({ courseCode: "", termId: "" });
+  }
+
+  return { choices, electiveRows };
+}
+
+function toPayload(choices, electiveRows) {
+  return [
+    ...Object.entries(choices)
+      .filter(([, termId]) => termId)
+      .map(([courseCode, termId]) => ({ courseCode, termId })),
+    ...electiveRows.filter((row) => row.courseCode && row.termId).map(({ courseCode, termId }) => ({ courseCode, termId })),
+  ];
+}
+
+const payloadKey = (rows) =>
+  rows
+    .map((row) => `${row.courseCode}@${row.termId}`)
+    .sort()
+    .join("|");
 
 function GraduationPlanEditor() {
   const { studentId } = useParams();
@@ -39,6 +77,7 @@ function GraduationPlanEditor() {
 
   const [data, setData] = useState(null);
   const [choices, setChoices] = useState({});
+  const [electiveRows, setElectiveRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -49,8 +88,10 @@ function GraduationPlanEditor() {
 
     try {
       const context = await getPlanEditorContext(studentId);
+      const split = splitAssignments(context.plan?.assignments, context);
       setData(context);
-      setChoices(toChoices(context.plan?.assignments));
+      setChoices(split.choices);
+      setElectiveRows(split.electiveRows);
     } catch (err) {
       setError(errorText(err, "The plan could not be loaded."));
     } finally {
@@ -65,26 +106,32 @@ function GraduationPlanEditor() {
   const plan = data?.plan ?? null;
   const editable = data && (plan ? plan.status === "Draft" : data.canCreate);
 
-  const savedChoices = useMemo(() => toChoices(plan?.assignments), [plan]);
-  const dirty = useMemo(() => {
-    const keys = new Set([...Object.keys(savedChoices), ...Object.keys(choices)]);
-    return [...keys].some((key) => (savedChoices[key] || "") !== (choices[key] || ""));
-  }, [savedChoices, choices]);
+  const dirty = useMemo(
+    () => payloadKey(toPayload(choices, electiveRows)) !== payloadKey(plan?.assignments ?? []),
+    [choices, electiveRows, plan]
+  );
 
-  // Credit hours per term as the Advisor edits (before saving)
+  const electiveOptions = useMemo(() => data?.electives?.options ?? [], [data]);
+  const electiveByCode = useMemo(() => new Map(electiveOptions.map((c) => [c.code, c])), [electiveOptions]);
+
+  // Credit hours per term as the Advisor edits (before saving), electives included
   const hoursByTerm = useMemo(() => {
     const result = {};
     for (const course of data?.remaining ?? []) {
       const termId = choices[course.code];
       if (termId) result[termId] = (result[termId] ?? 0) + (course.creditHours ?? 0);
     }
+    for (const row of electiveRows) {
+      const course = electiveByCode.get(row.courseCode);
+      if (course && row.termId) result[row.termId] = (result[row.termId] ?? 0) + (course.creditHours ?? 0);
+    }
     return result;
-  }, [data, choices]);
+  }, [data, choices, electiveRows, electiveByCode]);
 
-  const assignmentsPayload = () =>
-    Object.entries(choices)
-      .filter(([, termId]) => termId)
-      .map(([courseCode, termId]) => ({ courseCode, termId }));
+  const assignmentsPayload = () => toPayload(choices, electiveRows);
+
+  const updateElective = (index, change) =>
+    setElectiveRows((rows) => rows.map((row, i) => (i === index ? { ...row, ...change } : row)));
 
   async function save({ quiet = false } = {}) {
     setBusy(true);
@@ -94,8 +141,10 @@ function GraduationPlanEditor() {
         ? await updateGraduationPlan(plan.id, assignmentsPayload())
         : await createGraduationPlan(studentId, assignmentsPayload());
 
+      const split = splitAssignments(result.plan.assignments, data);
       setData((current) => ({ ...current, plan: result.plan, canCreate: false }));
-      setChoices(toChoices(result.plan.assignments));
+      setChoices(split.choices);
+      setElectiveRows(split.electiveRows);
       if (!quiet) toast.success(result.message, "Draft saved");
       return result.plan;
     } catch (err) {
@@ -232,8 +281,8 @@ function GraduationPlanEditor() {
           <section className="gp-card">
             <h2>Remaining courses</h2>
             <p className="gp-muted">
-              Choose a term for every course. A course must be offered in that season, and its prerequisites must be
-              placed in an earlier term.
+              Choose a term for every course and fill every remaining elective slot. A course must be offered in that
+              season, and its prerequisites must be placed in an earlier term.
             </p>
 
             <div className="gp-table">
@@ -290,13 +339,113 @@ function GraduationPlanEditor() {
               </table>
             </div>
 
-            <div className="gp-term-hours">
-              {data.planTerms.map((term) => (
-                <div key={term.id}>
-                  <span>{term.label}</span>
-                  <strong>{hoursByTerm[term.id] ?? 0} h</strong>
+            {/* Req 103: the student's remaining elective slots, each filled with an elective they can still take */}
+            {data.electives && (
+              <div className="gp-electives">
+                <div className="gp-electives-head">
+                  <h3>Electives</h3>
+                  <span className="gp-muted">
+                    {data.electives.completedCount} of {data.electives.required} completed
+                    {data.electives.currentCount > 0 ? ` · ${data.electives.currentCount} in progress` : ""} ·{" "}
+                    {data.electives.remainingCount} to place
+                  </span>
                 </div>
-              ))}
+
+                {electiveRows.length === 0 ? (
+                  <p className="gp-muted">No electives are left to place for this student.</p>
+                ) : (
+                  <div className="gp-table">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Slot</th>
+                          <th>Elective</th>
+                          <th>Hours</th>
+                          <th>Offered</th>
+                          <th>Term</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {electiveRows.map((row, index) => {
+                          const course = electiveByCode.get(row.courseCode);
+                          const chosenElsewhere = new Set(
+                            electiveRows.filter((_, i) => i !== index).map((other) => other.courseCode)
+                          );
+
+                          return (
+                            <tr key={`elective-${index}`}>
+                              <td>
+                                <strong>Elective {index + 1}</strong>
+                              </td>
+                              <td>
+                                <select
+                                  value={row.courseCode}
+                                  disabled={!editable || busy}
+                                  aria-label={`Course for elective ${index + 1}`}
+                                  onChange={(e) => updateElective(index, { courseCode: e.target.value })}
+                                >
+                                  <option value="">Choose an elective</option>
+                                  {electiveOptions
+                                    .filter((option) => !chosenElsewhere.has(option.code))
+                                    .map((option) => (
+                                      <option key={option.code} value={option.code}>
+                                        {option.code} · {option.name}
+                                        {option.failedBefore ? " (failed before)" : ""}
+                                      </option>
+                                    ))}
+                                </select>
+                                {course?.prerequisites.length > 0 && (
+                                  <div className="gp-muted">Needs {course.prerequisites.join(", ")}</div>
+                                )}
+                              </td>
+                              <td>{course?.creditHours ?? "—"}</td>
+                              <td>
+                                {course ? (course.offeringSeason.length ? course.offeringSeason.join(", ") : "Any") : "—"}
+                              </td>
+                              <td>
+                                <select
+                                  value={row.termId}
+                                  disabled={!editable || busy}
+                                  aria-label={`Term for elective ${index + 1}`}
+                                  onChange={(e) => updateElective(index, { termId: e.target.value })}
+                                >
+                                  <option value="">Not placed yet</option>
+                                  {data.planTerms.map((term) => (
+                                    <option key={term.id} value={term.id}>
+                                      {term.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Req 103: hours placed in each term against the student's limit for that term */}
+            <div className="gp-term-hours">
+              {data.planTerms.map((term) => {
+                const hours = hoursByTerm[term.id] ?? 0;
+                const over = term.creditLimit != null && hours > term.creditLimit;
+
+                return (
+                  <div key={term.id} className={over ? "over" : ""}>
+                    <span>{term.label}</span>
+                    <strong>
+                      {hours} / {term.creditLimit ?? "—"} h
+                    </strong>
+                    {term.approvedExtraHours > 0 && (
+                      <small>incl. {term.approvedExtraHours} approved extra h</small>
+                    )}
+                    {over && <small>Over the limit</small>}
+                  </div>
+                );
+              })}
             </div>
           </section>
 
@@ -317,9 +466,15 @@ function GraduationPlanEditor() {
                 </button>
               )}
               <span />
-              <button type="button" className="button secondary" disabled={busy || (plan && !dirty)} onClick={() => save()}>
+              <ExplainedButton
+                className="button secondary"
+                busy={busy}
+                disabledReason={plan && !dirty ? "Nothing has changed since you last saved this draft." : null}
+                warningTitle="Nothing to save"
+                onClick={() => save()}
+              >
                 <Save size={15} /> Save draft
-              </button>
+              </ExplainedButton>
               <button type="button" className="button primary" disabled={busy} onClick={submit}>
                 <Send size={15} /> Submit to coordinator
               </button>

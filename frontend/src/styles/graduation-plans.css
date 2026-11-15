@@ -118,6 +118,31 @@
   color: var(--green);
 }
 
+/* Req 103: electives in a plan */
+.gp-flag.elective {
+  background: var(--blue-soft);
+  color: var(--primary-ink);
+}
+
+.gp-electives {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gp-electives h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.gp-electives-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 /* Tables */
 .gp-table {
   overflow-x: auto;
@@ -159,6 +184,26 @@
 
 .gp-row-action {
   text-align: right;
+}
+
+/* Search box (plan list, plan review, exit-exam requests).
+   The shared .search-field grows with flex: 1, which is meant for a row of
+   filters; inside a card's column it grew downwards and left a big gap.
+   The input also had no border rule here, so it showed the browser default. */
+.gp-page .search-field {
+  flex: 0 0 auto;
+}
+
+.gp-page .search-field input {
+  border: 1px solid var(--border);
+  box-shadow: none;
+  outline: none;
+  color: var(--text);
+}
+
+.gp-page .search-field input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 /* Filters */
@@ -204,6 +249,22 @@
 .gp-term-hours span {
   color: var(--muted);
   font-size: 0.8rem;
+}
+
+.gp-term-hours small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+/* Req 103: a term above the student's credit-hour limit */
+.gp-term-hours .over {
+  background: var(--red-soft);
+  outline: 1px solid var(--red);
+}
+
+.gp-term-hours .over strong,
+.gp-term-hours .over small:last-child {
+  color: var(--red);
 }
 
 /* A plan's terms */

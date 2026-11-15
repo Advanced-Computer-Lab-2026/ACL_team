@@ -11,6 +11,7 @@ import {
   Undo2,
 } from "lucide-react";
 
+import ExplainedButton from "../components/ExplainedButton.jsx";
 import Timetable from "../components/Timetable";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import {
@@ -46,6 +47,10 @@ const formatDate = (value) =>
     : "—";
 
 const errorText = (err, fallback) => err?.response?.data?.message || fallback;
+
+// Not errors: the student simply has nothing to swap yet (no processed schedule, or no term in progress)
+const UNAVAILABLE_CODES = ["NO_SCHEDULE", "NO_CURRENT_TERM"];
+const isUnavailable = (err) => UNAVAILABLE_CODES.includes(err?.response?.data?.code);
 
 // A group with a button that opens its full weekly schedule
 function GroupSchedule({ title, subtitle, schedule, defaultOpen = false, children }) {
@@ -98,9 +103,16 @@ function Banner({ open, children, title }) {
 /* ------------------------------------------------------------ Req 35: new request */
 
 function NewRequestTab({ overview, busy, onSubmit }) {
+  const toast = useToast();
   const [selected, setSelected] = useState([]);
 
   function toggle(templateId) {
+    // Ticking a group while requests are closed explains why instead of doing nothing
+    if (!overview.canSubmit) {
+      toast.warning(overview.reason, "You can't choose groups right now");
+      return;
+    }
+
     setSelected((current) =>
       current.includes(templateId) ? current.filter((id) => id !== templateId) : [...current, templateId]
     );
@@ -112,6 +124,13 @@ function NewRequestTab({ overview, busy, onSubmit }) {
   }
 
   const { term, currentGroup, courseCodes, currentSchedule, eligibleGroups, activeRequest, canSubmit, reason } = overview;
+
+  // Why Submit can't be used yet (shown in a popup when it is clicked)
+  const submitBlockedReason = !canSubmit
+    ? reason
+    : selected.length === 0
+      ? "Choose at least one group you would like to move to first."
+      : null;
 
   return (
     <form className="sw-stack" onSubmit={submit}>
@@ -182,7 +201,9 @@ function NewRequestTab({ overview, busy, onSubmit }) {
                   <input
                     type="checkbox"
                     checked={selected.includes(group.templateId)}
-                    disabled={!canSubmit || busy}
+                    disabled={busy}
+                    aria-disabled={!canSubmit || undefined}
+                    className={canSubmit ? undefined : "is-disabled"}
                     onChange={() => toggle(group.templateId)}
                     aria-label={`Choose ${group.label}`}
                   />
@@ -196,9 +217,15 @@ function NewRequestTab({ overview, busy, onSubmit }) {
           <span className="sw-muted">
             {selected.length} {selected.length === 1 ? "group" : "groups"} selected
           </span>
-          <button type="submit" className="button primary" disabled={!canSubmit || busy || selected.length === 0}>
+          <ExplainedButton
+            type="submit"
+            className="button primary"
+            busy={busy}
+            disabledReason={submitBlockedReason}
+            warningTitle="You can't submit a swap request yet"
+          >
             <Send size={15} /> {busy ? "Sending..." : "Submit swap request"}
-          </button>
+          </ExplainedButton>
         </div>
       </div>
     </form>
@@ -251,14 +278,19 @@ function OpenSwapsTab({ data, busy, onComplete }) {
 
             <footer>
               <span />
-              <button
-                type="button"
+              <ExplainedButton
                 className="button primary"
-                disabled={busy || data.term.deadlinePassed}
+                busy={busy}
+                disabledReason={
+                  data.term.deadlinePassed
+                    ? `The swap deadline (${formatDate(data.term.swapDeadline)}) has passed, so swaps can no longer be completed.`
+                    : null
+                }
+                warningTitle="You can't complete this swap"
                 onClick={() => onComplete(request)}
               >
                 <ArrowLeftRight size={15} /> Complete swap
-              </button>
+              </ExplainedButton>
             </footer>
           </article>
         ))
@@ -382,11 +414,13 @@ function SwapRequests() {
   const [mine, setMine] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [unavailable, setUnavailable] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
+    setUnavailable("");
 
     try {
       const [nextOverview, nextOpen, nextMine] = await Promise.all([
@@ -399,7 +433,21 @@ function SwapRequests() {
       setOpenSwaps(nextOpen);
       setMine(nextMine);
     } catch (err) {
-      setError(errorText(err, "Your swap information could not be loaded."));
+      setOverview(null);
+      setOpenSwaps(null);
+
+      if (isUnavailable(err)) {
+        // No schedule to swap yet: explain it calmly and still show any past requests
+        const message = errorText(err, "Swaps are not available for you right now.");
+        setUnavailable(
+          err.response.data.code === "NO_SCHEDULE"
+            ? `${message} Once the coordinator assigns you to a standard schedule group, you can ask to swap with another group here.`
+            : message
+        );
+        setMine(await getMySwapRequests().catch(() => []));
+      } else {
+        setError(errorText(err, "Your swap information could not be loaded."));
+      }
     } finally {
       setLoading(false);
     }
@@ -541,6 +589,15 @@ function SwapRequests() {
           {tab === "new" && <NewRequestTab overview={overview} busy={busy} onSubmit={submit} />}
           {tab === "open" && <OpenSwapsTab data={openSwaps} busy={busy} onComplete={complete} />}
           {tab === "mine" && <MyRequestsTab requests={mine} busy={busy} onWithdraw={withdraw} />}
+        </>
+      )}
+
+      {unavailable && !loading && (
+        <>
+          <Banner open={false} title="Swaps aren't available for you yet">
+            {unavailable}
+          </Banner>
+          {mine.length > 0 && <MyRequestsTab requests={mine} busy={busy} onWithdraw={withdraw} />}
         </>
       )}
 

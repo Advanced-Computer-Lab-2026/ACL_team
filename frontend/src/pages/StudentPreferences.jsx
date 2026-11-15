@@ -1,12 +1,13 @@
 // Req 58 - Advisor/Coordinator views an advising student's submitted preferences.
 // Route: /students/:studentId/preferences. Reusable: <StudentPreferences studentId="..." embedded />
+// Pass termId to show a specific term's preferences (defaults to the current term).
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getCurrentTermId, getStudentPreferences } from "../services/preferencesApi";
 import { TYPES, rankedTypes, valuesFor, formatDateTime } from "../utils/preferenceUtils";
 import "../styles/preferences.css";
 
-export default function StudentPreferences({ studentId: idProp, embedded = false }) {
+export default function StudentPreferences({ studentId: idProp, termId: termProp, embedded = false }) {
   const params = useParams();
   const studentId = idProp || params.studentId;
   const [state, setState] = useState({ status: "loading" });
@@ -15,12 +16,12 @@ export default function StudentPreferences({ studentId: idProp, embedded = false
     setState({ status: "loading" });
     (async () => {
       try {
-        const termId = await getCurrentTermId();
+        const termId = termProp || await getCurrentTermId();
         const data = await getStudentPreferences(termId, studentId);
         setState({ status: "ready", ...data });
       } catch (err) { setState({ status: "error", message: err.message }); }
     })();
-  }, [studentId]);
+  }, [studentId, termProp]);
 
   const prefs = state.preferences;
   const order = prefs ? rankedTypes(prefs) : [];

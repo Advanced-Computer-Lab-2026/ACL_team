@@ -21,7 +21,8 @@ function ProtectedRoute({ children }) {
   }
 
   if (!canAccessPath(user, location.pathname)) {
-    return <Navigate to={homePathFor(user)} replace />;
+    // The refused path is shown in a popup by AccessDeniedNotice (App.jsx)
+    return <Navigate to={homePathFor(user)} replace state={{ accessDenied: location.pathname }} />;
   }
 
   return children;

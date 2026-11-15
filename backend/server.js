@@ -2,7 +2,7 @@ import "dotenv/config";
 import express from "express";
 import mongoose from "mongoose";
 import cors from "cors";
-
+import "dotenv/config";
 // Course / scheduling routes
 import courseOfferingRoutes from "./routes/courseOfferingRoutes.js";
 import assignStandardGroupRoutes from "./routes/assignStandardGroupRoutes.js";
@@ -12,7 +12,7 @@ import scheduleRoutes from "./routes/scheduleRoutes.js";
 import courseSlotRoutes from "./routes/courseSlotRoutes.js";
 import scheduleTemplateRoutes from "./routes/scheduleTemplateRoutes.js";
 import schedulingPreferenceRoutes from "./routes/schedulingPreferenceRoutes.js";
-
+import scheduleHistoryRoutes from "./routes/scheduleHistoryRoutes.js";
 // Main branch routes
 import studentDirectoryRoutes from "./routes/studentDirectoryRoutes.js";
 import walletRoutes from "./routes/walletRoutes.js";
@@ -24,7 +24,9 @@ import dashboardRoutes from "./routes/dashboardRoutes.js";
 import pendingWorkRoutes from "./routes/pendingWorkRoutes.js";
 import slotChangeRequestRoutes from "./routes/slotChangeRequestRoutes.js";
 import swapRequestRoutes from "./routes/swapRequestRoutes.js";
+import advisingScheduleRoutes from "./routes/advisingScheduleRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
+import draftScheduleRoutes from "./routes/draftScheduleRoutes.js";
 import courseRoutes from "./routes/courseRoutes.js";
 import currentTermRoutes from "./routes/currentTermRoutes.js";
 // Member 7 - Graduation plans (Reqs 103-107, 110-114)
@@ -33,8 +35,10 @@ import graduationPlanRoutes from "./routes/graduationPlanRoutes.js";
 import exitExamRoutes from "./routes/exitExamRoutes.js";
 import { sendAdvisingDeadlineReminders } from "./services/advisingDeadlineReminderService.js";
 
+import calendarRoutes from "./routes/calendarRoutes.js";
 // Login
 import authRoutes from "./routes/authRoutes.js";
+import paymobCallbackRoutes from "./routes/paymobCallbackRoutes.js";
 import authenticate from "./middleware/authenticate.js";
 import dns from "node:dns";
 const app = express();
@@ -48,6 +52,9 @@ app.use(express.json());
 // =========================
 // Login does not need a logged-in user, so it is mounted before authenticate
 app.use("/api/auth", authRoutes);
+
+// Paymob's server calls this without a student session. The handler verifies HMAC.
+app.use("/api/payments/paymob", paymobCallbackRoutes);
 
 // Sets req.user from the login token for every route below
 app.use(authenticate);
@@ -97,6 +104,11 @@ app.use("/api/student-management", studentDirectoryRoutes);
 app.use("/api/advising", advisingRoutes);
 
 // =========================
+// Advising Drafts (building an advising student's schedule)
+// =========================
+app.use("/api/drafts", draftScheduleRoutes);
+
+// =========================
 // Academic Terms
 // =========================
 app.use("/api/terms", academicTermRoutes);
@@ -109,7 +121,9 @@ app.use("/api/notifications", notificationRoutes);
 // Dashboards: one summary per role
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/pending-work", pendingWorkRoutes);
+app.use("/api/schedule-history", scheduleHistoryRoutes);
 app.use("/api/slot-change-requests", slotChangeRequestRoutes);
+app.use("/api/advising-schedules", advisingScheduleRoutes);
 
 // =========================
 // Whole-schedule swaps (Member 7 - Reqs 35-39)
@@ -125,7 +139,7 @@ app.use("/api/courses", courseRoutes);
 // Wallet
 // =========================
 app.use("/api/me/wallet", walletRoutes);
-
+app.use("/api/calendar", calendarRoutes);
 // =========================
 // Extra-hours financial records (Req 98 list, Req 99 search)
 // =========================

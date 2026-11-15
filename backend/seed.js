@@ -206,6 +206,19 @@ const advisingStudents = [
     advisor: 3,
     failed: ["DMET 602", "DE 404"],
     unattended: []
+  },
+  {
+    studentId: "64-11233",
+    fullName: "Nada Ahmed",
+    gpa: 2.4,
+    major: "CS",
+    academicStanding: "Good Academic Standing",
+    studyGroup: "9th semester",
+    enrollmentStatus: "active",
+    advisingReason: "unattendedCourses",
+    advisor: 4,
+    failed: ["DMET 602", "DE 404"],
+    unattended: []
   }
 ];
 
@@ -1255,7 +1268,7 @@ async function upsertUser(filter, fields) {
 |--------------------------------------------------------------------------
 */
 
-async function seedDatabase() {
+export async function seedDatabase() {
   try {
     if (!process.env.MONGO_URI) {
       throw new Error("MONGO_URI is missing from your .env file");

@@ -5,11 +5,17 @@ import Course from "../models/Course.js";
 import GraduationPlan from "../models/GraduationPlan.js";
 import User from "../models/User.js";
 import { parseCairoDate } from "../utils/cairoTime.js";
-import { getStudentAcademicHistory } from "./advisingService.js";
-import { findApprovedExitExamCourseCode } from "./exitExamService.js";
+import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
+import { calculateCreditHourAllowance, getStudentAcademicHistory } from "./advisingService.js";
+import { findApprovedExitExamCourseCode, findRemainingFailedCourses } from "./exitExamService.js";
 import { findCurrentTerm } from "./weeklyScheduleService.js";
 import { notifyRole, notifyStudent } from "./notificationService.js";
 
+import {
+  createNotifications,
+  notifyActiveCoordinators,
+  safelyNotify,
+} from "./inAppNotificationService.js";
 /*
 | Member 7 - Graduation plans
 |
@@ -31,8 +37,15 @@ import { notifyRole, notifyStudent } from "./notificationService.js";
 | - One plan per student.
 | - Plan terms are the next Winter, Spring and Summer terms that already exist as
 |   Academic Term records after the current term.
-| - The per-term credit-hour limit is NOT checked yet: it waits for the Req 59
-|   allowance code (see creditLimitFor below).
+| - Electives: the student's remaining elective slots (4 required in total, see
+|   electiveProgressService) are part of "every remaining course". The Advisor
+|   fills each slot with an elective they can still take; seasons, prerequisites
+|   and credit limits apply to electives as to any other course.
+| - Per-term credit-hour limit (see creditLimitFor below): every plan term uses
+|   the student's current-semester allowance from Req 59
+|   (calculateCreditHourAllowance, probation already applied). Summer is capped
+|   at 10 hours. A Coordinator-approved extra-hours request linked to the same
+|   term adds its hours, never above 34 in total.
 */
 
 export class GraduationPlanError extends Error {
@@ -52,13 +65,53 @@ function escapeRegex(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+export const SUMMER_CREDIT_CAP = 10;
+export const MAX_TERM_CREDIT_HOURS = 34;
+
 /*
-| HOOK for Requirement 59 (credit-hour allowance, owned by another member).
-| Return the maximum credit hours the student may take in this plan term, or
-| null to skip the check. Until that code is on main, no limit is enforced.
+| Requirement 103: the maximum credit hours the student may take in one plan term.
+| - Winter / Spring: the student's current-semester allowance (Req 59), with
+|   the probation reduction already applied
+| - Summer: at most 10 hours (or the allowance, if that is lower)
+| - plus the hours of Coordinator-approved extra-hours requests linked to that
+|   term (Reqs 83-87), never above 34 in total
 */
-export function creditLimitFor(student, term, termIndex) {
-  return null;
+export function creditLimitFor(student, term, approvedExtraHours = 0) {
+  const { allowedHours } = calculateCreditHourAllowance(student);
+  const base = term?.season === "Summer" ? Math.min(SUMMER_CREDIT_CAP, allowedHours) : allowedHours;
+  const extra = Math.max(Number(approvedExtraHours) || 0, 0);
+
+  return Math.min(base + extra, Math.max(base, MAX_TERM_CREDIT_HOURS));
+}
+
+// Extra-hours requests that were cancelled or refunded no longer raise a limit
+const REVERSED_SETTLEMENTS = ["cancelled", "refunded"];
+
+// The limit for one plan term, using the extra hours loaded with the plan context
+function termCreditLimit(context, term) {
+  return creditLimitFor(context.student, term, context.extraHoursByTerm?.get(idOf(term)) ?? 0);
+}
+
+// Approved extra hours per plan term: Map(termId -> hours)
+async function approvedExtraHoursByTerm(studentId, terms) {
+  if (terms.length === 0) return new Map();
+
+  const requests = await ExtraHoursRequest.find({
+    student: studentId,
+    decision: "approved",
+    term: { $in: terms.map((t) => t._id) },
+    settlementStatus: { $nin: REVERSED_SETTLEMENTS },
+  })
+    .select("term requestedHours")
+    .lean();
+
+  const byTerm = new Map();
+  for (const request of requests) {
+    const key = idOf(request.term);
+    byTerm.set(key, (byTerm.get(key) ?? 0) + (request.requestedHours ?? 0));
+  }
+
+  return byTerm;
 }
 
 /*
@@ -80,7 +133,8 @@ async function loadAdvisingStudent(studentId) {
   }
 
   const student = await User.findOne({ _id: studentId, role: "student", studentType: "advising" })
-    .select("fullName email studentId major currentSemester academicStanding assignedAdvisor")
+    // gpa and advisingReason are needed for the probation rule in the credit-hour limit
+    .select("fullName email studentId major currentSemester academicStanding gpa advisingReason assignedAdvisor")
     .populate("assignedAdvisor", "fullName email")
     .lean();
 
@@ -114,10 +168,10 @@ async function loadPlanContext(student, now) {
   const history = await getStudentAcademicHistory(student._id);
   const planTerms = await findPlanTerms(now);
   const exitExamCode = await approvedExitExamCourseCode(student._id);
+  const extraHoursByTerm = await approvedExtraHoursByTerm(student._id, planTerms);
 
-  const failedCodes = new Set(
-    (history.mandatoryCandidates ?? []).filter((c) => c.reason === "Failed").map((c) => c.code)
-  );
+  // Same failed-course count as the exit-exam check (Req 108), so both pages agree
+  const failedCodes = new Set((await findRemainingFailedCourses(student._id, history)).map((c) => c.code));
 
   const courseDocs = await Course.find({ code: { $in: history.remaining.map((c) => c.code) } })
     .select("code")
@@ -128,14 +182,24 @@ async function loadPlanContext(student, now) {
     .filter((c) => courseIdByCode.has(c.code))
     .map((c) => ({ ...c, courseId: String(courseIdByCode.get(c.code)), failed: failedCodes.has(c.code) }));
 
+  // Req 103: the student's remaining elective slots and the electives that may fill them
+  const electives = history.electives ?? { required: 0, completed: [], current: [], remainingCount: 0, options: [] };
+  const electiveByCode = new Map(electives.options.map((c) => [c.code, { ...c, elective: true }]));
+  const remainingByCode = new Map(remaining.map((c) => [c.code, c]));
+
   return {
     student,
     planTerms,
     remaining,
-    remainingByCode: new Map(remaining.map((c) => [c.code, c])),
+    remainingByCode,
+    electives,
+    electiveByCode,
+    // Every course that may be placed: remaining curriculum courses and choosable electives
+    plannableByCode: new Map([...remainingByCode, ...electiveByCode]),
     // Prerequisites already satisfied (completed) or being taken now
     satisfiedCodes: new Set([...history.completed, ...history.current].map((c) => c.code)),
     exitExamCode,
+    extraHoursByTerm,
   };
 }
 
@@ -160,9 +224,13 @@ function normalizeAssignments(input, context) {
 
     if (!termId) continue;
 
-    const course = context.remainingByCode.get(code);
+    const course = context.plannableByCode.get(code);
     if (!course) {
-      throw new GraduationPlanError(400, "NOT_A_REMAINING_COURSE", `${code || "That course"} is not one of the student's remaining courses.`);
+      throw new GraduationPlanError(
+        400,
+        "NOT_A_REMAINING_COURSE",
+        `${code || "That course"} is not one of the student's remaining courses or electives they can still take.`
+      );
     }
 
     if (!termIds.has(termId)) {
@@ -175,6 +243,16 @@ function normalizeAssignments(input, context) {
 
     seen.add(code);
     rows.push({ course: course.courseId, courseCode: code, term: termId });
+  }
+
+  // Req 103: no more electives than the student still needs
+  const electivesPlaced = rows.filter((row) => context.electiveByCode.has(row.courseCode)).length;
+  if (electivesPlaced > context.electives.remainingCount) {
+    throw new GraduationPlanError(
+      400,
+      "TOO_MANY_ELECTIVES",
+      `Only ${context.electives.remainingCount} elective(s) remain for this student, but ${electivesPlaced} were placed.`
+    );
   }
 
   return rows;
@@ -190,11 +268,11 @@ export function validatePlan(context, assignments) {
   const issues = [];
 
   for (const assignment of assignments) {
-    const course = context.remainingByCode.get(assignment.courseCode);
+    const course = context.plannableByCode.get(assignment.courseCode);
     const term = termById.get(idOf(assignment.term));
 
     if (!course) {
-      issues.push({ type: "notRemaining", courseCode: assignment.courseCode, message: `${assignment.courseCode} is no longer a remaining course.` });
+      issues.push({ type: "notRemaining", courseCode: assignment.courseCode, message: `${assignment.courseCode} is no longer a remaining course or an elective the student can take.` });
       continue;
     }
 
@@ -239,10 +317,10 @@ export function validatePlan(context, assignments) {
   const terms = context.planTerms.map((term, index) => {
     const courses = assignments
       .filter((a) => idOf(a.term) === idOf(term))
-      .map((a) => context.remainingByCode.get(a.courseCode))
+      .map((a) => context.plannableByCode.get(a.courseCode))
       .filter(Boolean);
     const creditHours = courses.reduce((sum, c) => sum + (c.creditHours ?? 0), 0);
-    const creditLimit = creditLimitFor(context.student, term, index);
+    const creditLimit = termCreditLimit(context, term);
 
     if (creditLimit != null && creditHours > creditLimit) {
       issues.push({
@@ -260,12 +338,26 @@ export function validatePlan(context, assignments) {
     .filter((c) => !placed.has(c.code) && c.code !== context.exitExamCode)
     .map((c) => c.code);
 
+  // Req 103: every remaining elective slot must be filled with an elective
+  const electivesPlaced = assignments.filter((a) => context.electiveByCode.has(a.courseCode)).length;
+  const electivesRemaining = context.electives.remainingCount;
+  const electivesUnplaced = Math.max(0, electivesRemaining - electivesPlaced);
+
+  if (electivesPlaced > electivesRemaining) {
+    issues.push({
+      type: "electives",
+      message: `${electivesPlaced} electives are placed, but only ${electivesRemaining} remain for this student.`,
+    });
+  }
+
   return {
     issues,
     unassigned,
+    electivesRemaining,
+    electivesUnplaced,
     exitExamCourseCode: context.exitExamCode && !placed.has(context.exitExamCode) ? context.exitExamCode : null,
     terms,
-    readyToSubmit: issues.length === 0 && unassigned.length === 0,
+    readyToSubmit: issues.length === 0 && unassigned.length === 0 && electivesUnplaced === 0,
   };
 }
 
@@ -277,7 +369,7 @@ const POPULATE_PLAN = [
   { path: "student", select: "fullName email studentId major currentSemester academicStanding" },
   { path: "advisor", select: "fullName email" },
   { path: "decidedBy", select: "fullName email" },
-  { path: "assignments.course", select: "code name creditHours" },
+  { path: "assignments.course", select: "code name creditHours courseType" },
   { path: "assignments.term", select: "academicYear season termStart" },
   { path: "history.by", select: "fullName email role" },
 ];
@@ -312,7 +404,12 @@ function planDetail(plan, validation = null) {
   for (const a of plan.assignments ?? []) {
     const key = idOf(a.term);
     if (!byTerm.has(key)) byTerm.set(key, { termId: key, label: termLabel(a.term), season: a.term?.season, termStart: a.term?.termStart, courses: [] });
-    byTerm.get(key).courses.push({ code: a.course?.code ?? a.courseCode, name: a.course?.name ?? "", creditHours: a.course?.creditHours ?? 0 });
+    byTerm.get(key).courses.push({
+      code: a.course?.code ?? a.courseCode,
+      name: a.course?.name ?? "",
+      creditHours: a.course?.creditHours ?? 0,
+      elective: a.course?.courseType === "elective",
+    });
   }
 
   const terms = [...byTerm.values()]
@@ -347,7 +444,15 @@ function contextView(context) {
       academicStanding: context.student.academicStanding,
       assignedAdvisor: personView(context.student.assignedAdvisor),
     },
-    planTerms: context.planTerms.map((t) => ({ id: idOf(t), label: termLabel(t), season: t.season, termStart: t.termStart })),
+    planTerms: context.planTerms.map((t) => ({
+      id: idOf(t),
+      label: termLabel(t),
+      season: t.season,
+      termStart: t.termStart,
+      // Req 103: the most credit hours this student may take in this term
+      creditLimit: termCreditLimit(context, t),
+      approvedExtraHours: context.extraHoursByTerm?.get(idOf(t)) ?? 0,
+    })),
     remaining: context.remaining.map((c) => ({
       code: c.code,
       name: c.name,
@@ -357,6 +462,21 @@ function contextView(context) {
       recommendedSemester: c.recommendedSemester ?? null,
       failed: c.failed,
     })),
+    // Req 103: elective slots still to fill and the electives that may fill them
+    electives: {
+      required: context.electives.required,
+      completedCount: context.electives.completed.length,
+      currentCount: context.electives.current.length,
+      remainingCount: context.electives.remainingCount,
+      options: context.electives.options.map((c) => ({
+        code: c.code,
+        name: c.name,
+        creditHours: c.creditHours,
+        prerequisites: c.prerequisites ?? [],
+        offeringSeason: c.offeringSeason ?? [],
+        failedBefore: Boolean(c.failedBefore),
+      })),
+    },
     exitExamCourseCode: context.exitExamCode,
   };
 }
@@ -507,6 +627,7 @@ export async function submitGraduationPlan(user, planId, now = new Date()) {
   if (!validation.readyToSubmit) {
     const parts = [];
     if (validation.unassigned.length) parts.push(`not placed yet: ${validation.unassigned.join(", ")}`);
+    if (validation.electivesUnplaced) parts.push(`${validation.electivesUnplaced} elective(s) not placed yet`);
     if (validation.issues.length) parts.push(`${validation.issues.length} rule problem(s) to fix`);
 
     throw new GraduationPlanError(
@@ -538,7 +659,18 @@ export async function submitGraduationPlan(user, planId, now = new Date()) {
   });
 
   const saved = await loadPopulatedPlan(plan._id);
-  return planDetail(saved, validatePlan(context, saved.assignments));
+  
+// Req 120: notify coordinators when a graduation plan is submitted.
+await safelyNotify(() =>
+  notifyActiveCoordinators({
+    title: "Graduation plan submitted",
+    message: `A graduation plan for ${saved.student.fullName} has been submitted and requires your review.`,
+    type: "graduation_plan_submitted",
+    link: `/graduation-plans/review/${planId}`,
+  })
+);
+
+return planDetail(saved, validatePlan(context, saved.assignments));
 }
 
 // Requirement 110 (Advisor): every plan I created, including my private Drafts

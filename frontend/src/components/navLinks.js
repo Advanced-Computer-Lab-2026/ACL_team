@@ -6,6 +6,7 @@ import {
   ClipboardList,
   FileText,
   GraduationCap,
+  History,
   LayoutDashboard,
   ListChecks,
   Receipt,
@@ -16,6 +17,7 @@ import {
   Users,
   WalletCards,
 } from "lucide-react";
+import { Inbox } from "lucide-react";
 
 export const NAV_LINKS = [
   {
@@ -54,6 +56,13 @@ export const NAV_LINKS = [
     label: "Schedule Templates",
     icon: CalendarDays,
     roles: ["coordinator"],
+  },
+
+  {
+    to: "/schedule-history",
+    label: "History Schedules",
+    icon: History,
+    roles: ["coordinator", "administrator"],
   },
 
   {
@@ -105,6 +114,14 @@ export const NAV_LINKS = [
   },
 
   {
+    to: "/my/extra-hours",
+    label: "Extra hours",
+    icon: ClipboardList,
+    roles: ["student"],
+    studentTypes: ["advising"],
+  },
+
+  {
     to: "/students",
     label: "Student Directory",
     icon: Users,
@@ -145,6 +162,18 @@ export const NAV_LINKS = [
     icon: UserCog,
     roles: ["coordinator"],
   },
+    {
+    to: "/coordinator/mandatory-removals",
+    label: "Removal requests",
+    icon: ClipboardList,
+    roles: ["coordinator"],
+  },
+    {
+      to: "/extra-hours-requests",
+      label: "Extra-hours requests",
+      icon: ClipboardList,
+      roles: ["coordinator"],
+    },
 
   // Member 7 - Advising students, academic history & transcript
   {
@@ -170,6 +199,7 @@ export const NAV_LINKS = [
     roles: ["student"],
     studentTypes: ["advising"],
   },
+  { to: "/my/extra-hours", label: "Extra Hours", icon: ClipboardList, roles: ["student"], studentTypes: ["advising"] },
 
   // Member 7 - Graduation plans (Reqs 103-107, 110-114)
   {
@@ -244,6 +274,25 @@ export const NAV_LINKS = [
     label: "Student Preferences",
     icon: ClipboardList,
     roles: ["advisor", "coordinator"],
+  },
+];
+
+/*
+| Sidebar dropdowns (added by Member 7). For the listed roles, the links whose
+| paths are listed here are shown together under one dropdown item instead of
+| separately. The links themselves stay in NAV_LINKS unchanged, so their pages,
+| access rules and the command palette are not affected. Other roles (e.g. an
+| advisor seeing Slot-change requests) still get the normal single link.
+*/
+export const NAV_GROUPS = [
+  {
+    id: "requests",
+    label: "Requests",
+    icon: Inbox,
+    roles: ["coordinator"],
+    // Slot-change requests (Reqs 43-48), mandatory-course removal requests
+    // (Reqs 65-69) and exit-exam requests (Req 109), in this order
+    paths: ["/slot-change-requests", "/coordinator/mandatory-removals", "/exit-exams"],
   },
 ];
 
