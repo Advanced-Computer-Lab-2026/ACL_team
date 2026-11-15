@@ -1,8 +1,10 @@
 /*
- * Isolated migration from the one-tutorial semester-5 baseline to two
- * tutorial subgroups per lecture group. It refuses scheduleDB and
- * scheduleDB_v2. Callers open the connection. This module does not read
- * environment files and does not print credentials or password hashes.
+ * Migration from the one-tutorial semester-5 baseline to two tutorial
+ * subgroups per lecture group. scheduleDB is always refused. scheduleDB_v2
+ * is refused unless the caller passes the shared confirmation value, the
+ * shared flag, and that exact database name. Callers open the connection.
+ * This module does not read environment files and does not print
+ * credentials or password hashes.
  */
 
 import mongoose from "mongoose";
@@ -32,6 +34,9 @@ import { NEW_MEETINGS, SECTION_CAPACITY, SUBGROUP_TEMPLATES } from "./fixtures/s
 
 export const MIGRATION_ID = "semester5-tutorial-subgroups";
 export const ALLOWED_DATABASES = Object.freeze(["scheduleDB_v2_semester5_isolated"]);
+export const SHARED_DATABASE = "scheduleDB_v2";
+export const SHARED_CONFIRMATION = "confirm-scheduleDB_v2";
+const FORBIDDEN_DATABASE = "scheduleDB";
 const LOCKS = "migrationlocks";
 const JOURNALS = "migrationjournals";
 
@@ -53,11 +58,49 @@ function assert(condition, message) {
   if (!condition) throw new MigrationError(message, "SOURCE_MISMATCH");
 }
 
-export function assertMigrationDatabase(name) {
+function sharedFlagsConflict(authorization) {
+  return authorization.confirmSharedMigration === true && authorization.confirmSharedRollback === true;
+}
+
+export function assertMigrationDatabase(name, authorization = {}, mode = "migration") {
   const databaseName = String(name ?? "").trim();
 
-  if (databaseName === "scheduleDB" || databaseName === "scheduleDB_v2") {
-    throw new MigrationError(`Refusing to migrate ${databaseName}.`, "FORBIDDEN_DATABASE");
+  if (databaseName === FORBIDDEN_DATABASE) {
+    throw new MigrationError("Refusing to migrate scheduleDB.", "FORBIDDEN_DATABASE");
+  }
+
+  if (sharedFlagsConflict(authorization)) {
+    throw new MigrationError("Migration and rollback authorization conflict.", "CONFLICTING_FLAGS");
+  }
+
+  if (authorization.databaseName && authorization.databaseName !== databaseName) {
+    throw new MigrationError("The requested database does not match the connected database.", "DATABASE_MISMATCH");
+  }
+
+  if (databaseName === SHARED_DATABASE) {
+    const confirmed = authorization.env?.SEMESTER5_SHARED_MIGRATION === SHARED_CONFIRMATION;
+    const named = authorization.databaseName === SHARED_DATABASE;
+    const migrationFlag = authorization.confirmSharedMigration === true;
+    const rollbackFlag = authorization.confirmSharedRollback === true;
+
+    if (mode === "rollback" && migrationFlag) {
+      throw new MigrationError("Shared migration authorization cannot roll back.", "ROLLBACK_REFUSED");
+    }
+
+    if (mode === "migration" && rollbackFlag) {
+      throw new MigrationError("Shared rollback authorization cannot migrate.", "CONFLICTING_FLAGS");
+    }
+
+    const allowed = confirmed && named && (mode === "rollback" ? rollbackFlag : migrationFlag);
+    if (!allowed) {
+      throw new MigrationError("Refusing to migrate scheduleDB_v2.", "FORBIDDEN_DATABASE");
+    }
+
+    return databaseName;
+  }
+
+  if (authorization.confirmSharedMigration === true || authorization.confirmSharedRollback === true) {
+    throw new MigrationError("Shared authorization does not apply to this database.", "MISMATCHED_AUTHORIZATION");
   }
 
   if (!ALLOWED_DATABASES.includes(databaseName)) {
@@ -67,14 +110,33 @@ export function assertMigrationDatabase(name) {
   return databaseName;
 }
 
-function connectedName() {
+function connectedName(authorization = {}, mode = "migration") {
   const name = mongoose.connection?.db?.databaseName;
 
   if (!name || mongoose.connection.readyState !== 1) {
     throw new MigrationError("There is no open database connection.", "NOT_CONNECTED");
   }
 
-  return assertMigrationDatabase(name);
+  return assertMigrationDatabase(name, authorization, mode);
+}
+
+async function assertReplicaSet() {
+  let hello;
+
+  try {
+    hello = await mongoose.connection.db.command({ hello: 1 });
+  } catch {
+    throw new MigrationError("The database did not confirm transaction support.", "TRANSACTIONS_UNSUPPORTED");
+  }
+
+  if (!hello?.setName && hello?.msg !== "isdbgrid") {
+    throw new MigrationError("The database does not support a transaction.", "TRANSACTIONS_UNSUPPORTED");
+  }
+}
+
+function count(model, session) {
+  const query = model.countDocuments();
+  return session ? query.session(session) : query;
 }
 
 function signatureOf(parts) {
@@ -139,12 +201,12 @@ function sameId(left, right) {
   return String(left) === String(right);
 }
 
-export async function validateSourceBaseline() {
-  connectedName();
+export async function validateSourceBaseline({ authorization = {}, session = null } = {}) {
+  connectedName(authorization);
   const foundation = buildFoundation();
   const legacy = buildLegacyScheduling(foundation);
   const plan = buildSchedulePlan(foundation, legacy, { legacy: true });
-  const context = await loadContext(null);
+  const context = await loadContext(session);
   const failures = [];
   const check = (condition, message) => {
     if (!condition) failures.push(message);
@@ -154,14 +216,14 @@ export async function validateSourceBaseline() {
     users: context.users.length,
     courses: context.courses.length,
     terms: context.terms.length,
-    records: await AcademicRecord.countDocuments(),
+    records: await count(AcademicRecord, session),
     offerings: context.offerings.length,
     slots: context.slots.length,
     templates: context.templates.length,
     schedules: context.schedules.length,
-    preferences: await SchedulingPreference.countDocuments(),
-    walletTransactions: await WalletTransaction.countDocuments(),
-    notifications: await Notification.countDocuments(),
+    preferences: await count(SchedulingPreference, session),
+    walletTransactions: await count(WalletTransaction, session),
+    notifications: await count(Notification, session),
   };
 
   check(counts.users === foundation.counts.users, `users ${counts.users}`);
@@ -177,13 +239,13 @@ export async function validateSourceBaseline() {
   check(counts.notifications === plan.normal.length, `notifications ${counts.notifications}`);
 
   const requests = await Promise.all([
-    SwapRequest.countDocuments(),
-    SlotChangeRequest.countDocuments(),
-    ExtraHoursRequest.countDocuments(),
-    ExtraHoursFinancialRecord.countDocuments(),
-    MandatoryRemovalRequest.countDocuments(),
-    GraduationPlan.countDocuments(),
-    ExitExamRequest.countDocuments(),
+    count(SwapRequest, session),
+    count(SlotChangeRequest, session),
+    count(ExtraHoursRequest, session),
+    count(ExtraHoursFinancialRecord, session),
+    count(MandatoryRemovalRequest, session),
+    count(GraduationPlan, session),
+    count(ExitExamRequest, session),
   ]);
   check(requests.every((count) => count === 0), "A request or plan collection is not empty.");
 
@@ -296,14 +358,15 @@ async function recount(session) {
   }
 }
 
-export async function migrateSemester5({ failAfter = null } = {}) {
-  const databaseName = connectedName();
+export async function migrateSemester5({ failAfter = null, authorization = {} } = {}) {
+  const databaseName = connectedName(authorization, "migration");
+  await assertReplicaSet();
   const prior = await mongoose.connection.collection(LOCKS).findOne({ _id: MIGRATION_ID });
 
   if (prior?.state === "complete") return { databaseName, wrote: false, alreadyMigrated: true };
   if (prior) throw new MigrationError("A semester-5 migration is already running.", "MIGRATION_IN_PROGRESS");
 
-  await validateSourceBaseline();
+  await validateSourceBaseline({ authorization });
 
   const session = await mongoose.startSession();
   let alreadyMigrated = false;
@@ -322,6 +385,7 @@ export async function migrateSemester5({ failAfter = null } = {}) {
         throw new MigrationError("A semester-5 migration is already running.", "MIGRATION_IN_PROGRESS");
       }
 
+      await validateSourceBaseline({ authorization, session });
       await locks.insertOne({ _id: MIGRATION_ID, state: "running", startedAt: new Date() }, { session });
       bump("lock", failAfter);
 
@@ -536,8 +600,9 @@ export async function migrateSemester5({ failAfter = null } = {}) {
   return { databaseName, wrote: true, alreadyMigrated: false, counts: { slots, templates, schedules } };
 }
 
-export async function rollbackSemester5() {
-  const databaseName = connectedName();
+export async function rollbackSemester5({ authorization = {} } = {}) {
+  const databaseName = connectedName(authorization, "rollback");
+  await assertReplicaSet();
   const session = await mongoose.startSession();
 
   try {
