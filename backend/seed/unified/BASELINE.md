@@ -17,6 +17,8 @@ Do not point the seed at `scheduleDB`. The command rejects that name before it c
 
 Run this once, from `backend`, after the team has agreed to create `scheduleDB_v2` on the shared cluster. A second run refuses to overwrite a database that already has collections.
 
+A fresh init writes the semester-5 subgroup baseline: 195 slots and 11 templates. It is not the migration. Do not run `--init` or `--reset` against the existing shared `scheduleDB_v2`. The subgroup migration is a separate isolated procedure and is not approved for that database yet.
+
 macOS, from `backend`. The password is typed at the prompt and is not stored in the command:
 
 ```bash

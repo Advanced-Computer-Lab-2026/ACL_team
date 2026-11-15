@@ -11,7 +11,7 @@ import { assignGroup, offeredGroups, requiredTypes } from "../../services/advisi
 import { markReady } from "../../services/advisingWorkflowService.js";
 import { addCourse, createDraft, saveDraft, selectMandatoryCourses } from "../../services/draftScheduleService.js";
 import { saveMyPreferences } from "../../services/schedulingPreferenceService.js";
-import { ASSIGNMENT_NOW, EVALUATION_NOW, buildSchedulePlan } from "./fixtures/schedules.js";
+import { ASSIGNMENT_NOW, EVALUATION_NOW, buildSchedulePlan, findTemplate } from "./fixtures/schedules.js";
 
 export const OPENING_BALANCE = 5000;
 export const OPENING_BALANCE_DESCRIPTION = "Development test opening balance";
@@ -30,18 +30,14 @@ async function assignMeetings(viewer, studentId, courses, termId, groupNumber) {
   }
 }
 
-export async function applyBaselineSchedules(installed) {
-  const plan = buildSchedulePlan(installed.foundation, installed.scheduling);
+export async function applyBaselineSchedules(installed, { legacy = false } = {}) {
+  const plan = buildSchedulePlan(installed.foundation, installed.scheduling, { legacy });
   const coordinator = installed.userByEmail.get("coordinator@guc.edu.eg");
   const winter = installed.termByKey.get("2026/2027:Winter");
   const spring = installed.termByKey.get("2026/2027:Spring");
 
   for (const assignment of plan.normal) {
-    const template = installed.scheduling.templates.find(
-      (item) => item.major === assignment.major
-        && item.semester === assignment.semester
-        && item.groupNumber === assignment.groupNumber
-    );
+    const template = findTemplate(installed.scheduling, assignment);
 
     await assignStandardGroup({
       studentId: assignment.studentId,

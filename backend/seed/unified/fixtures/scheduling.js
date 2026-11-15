@@ -11,6 +11,7 @@
 import { slotsOverlap, sharedStudentsReason } from "../../../utils/scheduleUtils.js";
 import { coursesFor } from "./courses.js";
 import { buildFoundation } from "./foundation.js";
+import { expandSemester5 } from "./semester5Subgroups.js";
 
 export const DAYS = Object.freeze([
   "Saturday",
@@ -737,7 +738,7 @@ function compatibilityMatrix(foundation, scheduling) {
   ];
 }
 
-export function buildScheduling(foundation = buildFoundation()) {
+export function buildLegacyScheduling(foundation = buildFoundation()) {
   const catalogue = foundation.courses;
   const terms = foundation.terms;
   const specs = specsFor(catalogue);
@@ -826,4 +827,8 @@ export function buildScheduling(foundation = buildFoundation()) {
 
   scheduling.compatibility = compatibilityMatrix(foundation, scheduling);
   return scheduling;
+}
+
+export function buildScheduling(foundation = buildFoundation()) {
+  return expandSemester5(buildLegacyScheduling(foundation), foundation);
 }
