@@ -1,5 +1,5 @@
-
 import Notification from "../models/Notification.js";
+import User from "../models/User.js";
 
 /**
  * Creates an in-app notification.
@@ -64,10 +64,6 @@ export async function notifyStudent(recipientId, studentType, notification) {
   }
 }
 
-// Same notification to several users (e.g. all coordinators)
-export async function notifyMany(recipientIds, { title, message, type, link }) {
-  try {
-    const docs = recipientIds.map((recipient) => ({
 export async function notifyUser(recipient, notification) {
   return createNotification({ ...notification, recipient });
 }
@@ -115,4 +111,18 @@ export async function createNotifications({
       ...(link ? { link } : {}),
     }))
   );
+}
+
+// Same notification to every active user in a role.
+export async function notifyRole(role, { title, message, type, link }) {
+  try {
+    const users = await User.find({ role, active: true }).select("_id");
+    return await notifyMany(
+      users.map((user) => user._id),
+      { title, message, type, link }
+    );
+  } catch (err) {
+    console.error("Failed to notify role:", err.message);
+    return [];
+  }
 }
