@@ -7,7 +7,7 @@ import { useAuth } from "../context/useAuth.js";
 import Timetable from "../components/Timetable";
 import ScheduleState from "../components/ScheduleState";
 import CalendarSync from "../components/CalendarSync";
-import StudentSelect, { loadStudentsFor } from "../components/StudentSelect";
+import { loadStudentsFor } from "../components/StudentSelect";
 import { getMySchedule, getStudentSchedule } from "../services/scheduleService";
 import { canExportSchedule, downloadScheduleHtml } from "../utils/scheduleExport";
 
@@ -60,13 +60,15 @@ function useSchedule(studentId, role) {
   };
 }
 
-// Every student the user may open, as clickable cards with a quick search
+// Search box that opens a dropdown of every student the user may open. Choosing one opens their week.
 function StudentBrowser() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [students, setStudents] = useState([]);
   const [status, setStatus] = useState("loading");
   const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,110 +99,105 @@ function StudentBrowser() {
       )
     : students;
 
+  function go(student) {
+    setOpen(false);
+    navigate(`/students/${student.studentId}/schedule`);
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setOpen(true);
+      setActive((index) => Math.min(index + 1, visible.length - 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActive((index) => Math.max(index - 1, 0));
+    } else if (event.key === "Enter" && open && visible[active]) {
+      event.preventDefault();
+      go(visible[active]);
+    } else if (event.key === "Escape") {
+      setOpen(false);
+    }
+  }
+
   return (
-    <section className="schedule-section browse-card">
+    <section className="schedule-section browse-card picker-card">
       <div className="section-heading">
-        <h2>Browse students</h2>
+        <h2>Student schedules</h2>
         <p>
-          {status === "ready"
-            ? `${visible.length} of ${students.length} students. Click one to open their week.`
-            : status === "error"
-              ? "The student list could not be loaded."
-              : "Loading students..."}
+          {status === "error"
+            ? "The student list could not be loaded."
+            : "Search for a student, then choose their name to open their week."}
         </p>
       </div>
 
-      <div className="search-field browse-search">
-        <Search size={18} />
-        <input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search by name, ID or major..."
-          aria-label="Search students"
-        />
-      </div>
+      <div className="picker">
+        <div className="search-field browse-search">
+          <Search size={18} aria-hidden="true" />
+          <input
+            role="combobox"
+            aria-expanded={open}
+            aria-controls="student-listbox"
+            aria-autocomplete="list"
+            value={search}
+            onFocus={() => setOpen(true)}
+            onBlur={() => setOpen(false)}
+            onKeyDown={handleKeyDown}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setActive(0);
+              setOpen(true);
+            }}
+            placeholder={status === "loading" ? "Loading students..." : `Search ${students.length} students by name, ID or major...`}
+            aria-label="Search students"
+            autoComplete="off"
+          />
+        </div>
 
-      <div className="student-cards">
-        {visible.map((student) => (
-          <button
-            key={student.studentId}
-            type="button"
-            className="student-card"
-            onClick={() => navigate(`/students/${student.studentId}/schedule`)}
-          >
-            <span className="student-avatar">{(student.fullName || "?").slice(0, 1)}</span>
+        {open && status === "ready" && (
+          <ul id="student-listbox" role="listbox" className="picker-list">
+            {visible.map((student, index) => (
+              <li
+                key={student.studentId}
+                role="option"
+                aria-selected={index === active}
+                className={index === active ? "on" : ""}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  go(student);
+                }}
+                onMouseEnter={() => setActive(index)}
+              >
+                <span className="student-avatar">{(student.fullName || "?").slice(0, 1)}</span>
 
-            <span className="student-card-text">
-              <strong>{student.fullName}</strong>
-              <small>
-                {student.studentId}
-                {student.major ? ` · ${student.major}` : ""}
-                {student.currentSemester ? ` · Sem ${student.currentSemester}` : ""}
-              </small>
-            </span>
+                <span className="picker-text">
+                  <strong>{student.fullName}</strong>
+                  <small>
+                    {student.studentId}
+                    {student.major ? ` · ${student.major}` : ""}
+                    {student.currentSemester ? ` · Semester ${student.currentSemester}` : ""}
+                  </small>
+                </span>
 
-            <span className={`status-badge ${student.studentType ?? ""}`}>
-              {student.studentType ?? "student"}
-            </span>
-          </button>
-        ))}
+                <span className={`status-badge ${student.studentType ?? ""}`}>{student.studentType ?? "student"}</span>
+              </li>
+            ))}
+
+            {visible.length === 0 && (
+              <li className="picker-empty" role="presentation">
+                No student matches &ldquo;{search}&rdquo;. Try a name, ID or major.
+              </li>
+            )}
+          </ul>
+        )}
       </div>
     </section>
   );
 }
 
-function StudentLookup({ message }) {
-  const navigate = useNavigate();
-  const [value, setValue] = useState("");
-  const [error, setError] = useState("");
-
-  function handleSubmit(event) {
-    event.preventDefault();
-    const studentId = value.trim();
-
-    if (!STUDENT_ID_PATTERN.test(studentId)) {
-      setError("Choose a student from the list.");
-      return;
-    }
-
-    navigate(`/students/${studentId}/schedule`);
-  }
-
+function StudentLookup() {
   return (
     <div className="lookup-layout">
-      <section className="schedule-section lookup-card">
-        <div className="section-heading">
-          <h2>View a student's schedule</h2>
-          <p>{message}</p>
-        </div>
-
-        <form className="lookup-form" onSubmit={handleSubmit} noValidate>
-          <label htmlFor="student-id">Student ID</label>
-
-          <div className="lookup-row">
-            <StudentSelect
-              id="student-id"
-              value={value}
-              onChange={(studentId) => {
-                setValue(studentId);
-                setError("");
-              }}
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? "student-id-error" : undefined}
-            />
-            <button type="submit" className="button primary">
-              View schedule
-            </button>
-          </div>
-
-          {error && (
-            <p id="student-id-error" className="field-error">
-              {error}
-            </p>
-          )}
-        </form>
-      </section>
-
       <StudentBrowser />
     </div>
   );
@@ -239,9 +236,12 @@ function ScheduleSummary({ data }) {
 
 function Schedule() {
   const { studentId } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { loading, data, error, retry } = useSchedule(studentId, user?.role);
   const isStaffView = Boolean(studentId);
+  // An advisor or coordinator who finds no schedule is offered the next step, not a dead end
+  const canStartDraft = isStaffView && ["advisor", "coordinator"].includes(user?.role);
   const isLookup = error?.code === "NOT_A_STUDENT";
   const canExport = !isStaffView && canExportSchedule(data);
 
@@ -257,7 +257,7 @@ function Schedule() {
   if (loading) {
     body = <ScheduleState tone="loading" title="Loading schedule…" />;
   } else if (isLookup) {
-    body = <StudentLookup message={error.message} />;
+    body = <StudentLookup />;
   } else if (error) {
     const state = ERROR_STATES[error.code] ?? ERROR_STATES.SERVER_ERROR;
     const showDevHint = error.code === "UNAUTHENTICATED" && import.meta.env.DEV;
@@ -265,9 +265,15 @@ function Schedule() {
     body = (
       <ScheduleState
         tone={state.tone}
-        title={state.title}
+        title={isStaffView && error.code === "SCHEDULE_NOT_READY" ? "No schedule started yet" : state.title}
         message={error.message}
-        action={state.retry ? { label: "Try again", onClick: retry } : undefined}
+        action={
+          state.retry
+            ? { label: "Try again", onClick: retry }
+            : canStartDraft && ["NO_SCHEDULE", "SCHEDULE_NOT_READY"].includes(error.code)
+              ? { label: "Create a draft schedule", onClick: () => navigate(`/students/${studentId}/draft`) }
+              : undefined
+        }
       >
         {showDevHint && (
           <p className="dev-hint">

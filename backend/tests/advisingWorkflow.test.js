@@ -9,6 +9,7 @@ import Course from "../models/Course.js";
 import CourseOffering from "../models/CourseOffering.js";
 import Notification from "../models/Notification.js";
 import ScheduleActivity from "../models/ScheduleActivity.js";
+import ScheduleHistory from "../models/ScheduleHistory.js";
 import SlotChangeRequest from "../models/SlotChangeRequest.js";
 import Slot from "../models/Slot.js";
 import StudentSchedule from "../models/StudentSchedule.js";
@@ -286,6 +287,13 @@ describe("ready for review, process and reopen an advising schedule (Reqs 80-82)
     assert.equal(activity[0].action, "Processed");
     assert.equal(String(activity[0].actor), String(f.dina._id));
     assert.equal(activity[0].actorRole, "advisor");
+
+    // The History Schedules page (Req 123-126) reads its own model, which must get the same entry
+    const page = await ScheduleHistory.find({ student: f.students[0]._id }).lean();
+
+    assert.equal(page.length, 1);
+    assert.equal(page[0].action, "Processed");
+    assert.equal(String(page[0].performedBy), String(f.dina._id));
   });
 
   test("a processed schedule cannot be processed again", async () => {
@@ -335,6 +343,12 @@ describe("ready for review, process and reopen an advising schedule (Reqs 80-82)
     assert.equal(history.length, 1);
     assert.equal(history[0].reason, "The student needs a different lab");
     assert.equal(history[0].version, 2);
+
+    const page = await ScheduleHistory.find({ student: f.students[0]._id, action: "Reopened" }).lean();
+
+    assert.equal(page.length, 1);
+    assert.equal(page[0].reason, "The student needs a different lab");
+    assert.equal(page[0].scheduleVersion, 2);
 
     // Req 117: the student is told it was reopened, with the reason
     const reopened = await Notification.find({ recipient: f.students[0]._id, type: "advisingScheduleReopened" }).lean();

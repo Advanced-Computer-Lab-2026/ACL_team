@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import ExtraHoursHistory, { ExtraHoursStatus } from "./ExtraHoursHistory.jsx";
+import { Link } from "react-router-dom";
+import { Info, Lock } from "lucide-react";
 import { useConfirm, useToast } from "./feedbackContext.js";
 import {
   requestExtraHours,
@@ -16,6 +18,22 @@ const DECISION_LABELS = {
   rejected: "Rejected",
   withdrawn: "Withdrawn",
 };
+
+// A reason the request form is unavailable: what it is, why, and a link to the fix when there is one
+function Notice({ title, children, to, linkLabel }) {
+  return (
+    <div className="xh-notice" role="status">
+      <Lock size={26} aria-hidden="true" />
+      <strong>{title}</strong>
+      <p>{children}</p>
+      {to && (
+        <Link className="button secondary" to={to}>
+          {linkLabel}
+        </Link>
+      )}
+    </div>
+  );
+}
 
 function errorMessage(err, fallback) {
   return err?.response?.data?.error?.message || err?.response?.data?.message || fallback;
@@ -137,34 +155,65 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
 
   return (
     <div className="extra-hours-view acad-card">
-      <h2>Extra Credit Hours</h2>
-      <p>
-        Select the courses and hours to request. Probation students cannot receive extra hours.
-        Only courses offered this season and in the student's odd/even semester group can be requested.
-        New-course hours cost EGP {NEW_PRICE} each; repeated-course hours cost EGP {REPEATED_PRICE} each.
-      </p>
+      <div className="xh-head">
+        <h2>Extra credit hours</h2>
+
+        <details className="xh-info">
+          <summary>
+            <Info size={15} aria-hidden="true" /> How pricing and limits work
+          </summary>
+
+          <ul>
+            <li>Probation students cannot receive extra hours.</li>
+            <li>Only courses offered this season, in the student's odd or even semester group, can be requested.</li>
+            <li>
+              New-course hours cost EGP {NEW_PRICE} each. Repeated-course hours cost EGP {REPEATED_PRICE} each.
+            </li>
+          </ul>
+        </details>
+      </div>
+
       {extraHoursAllowance && currentSeason && (
-        <p>
-          <strong>Current schedule:</strong> {extraHoursAllowance.currentHours} hours. {" "}
-          <strong>Maximum total:</strong> {extraHoursAllowance.maximumTotalHours} hours. {" "}
-          <strong>Remaining requestable:</strong> {remainingRequestableHours} hours.
-        </p>
+        <div className="xh-chips">
+          <span>
+            <small>Current schedule</small>
+            <b>{extraHoursAllowance.currentHours} h</b>
+          </span>
+          <span>
+            <small>Maximum total</small>
+            <b>{extraHoursAllowance.maximumTotalHours} h</b>
+          </span>
+          <span>
+            <small>Can still request</small>
+            <b>{remainingRequestableHours} h</b>
+          </span>
+        </div>
       )}
 
       {!canRequest ? (
-        <p className="acad-empty">Only the student's assigned advisor can request extra hours.</p>
+        <Notice title="Only the assigned advisor can request extra hours">
+          This student is assigned to another advisor. Ask them to make the request, or ask the coordinator to reassign the student.
+        </Notice>
       ) : extraHoursAllowance?.onProbation ? (
-        <p className="acad-empty">Probation students cannot receive extra hours.</p>
+        <Notice title="Extra hours aren't available">Probation students cannot receive extra hours.</Notice>
       ) : !currentSeason ? (
-        <p className="acad-empty">No current term is available for extra-hours requests.</p>
+        <Notice title="No term in progress">Extra hours can be requested once a term is in progress.</Notice>
       ) : !extraHoursAllowance?.draftExists ? (
-        <p className="acad-empty">Create the student's draft schedule before requesting extra hours.</p>
+        <Notice title="Create the draft schedule first" to={`/students/${studentId}/draft`} linkLabel="Create the draft">
+          Extra hours are added on top of the student's draft schedule.
+        </Notice>
       ) : !extraHoursAllowance.draftEditable ? (
-        <p className="acad-empty">Reopen the student's schedule draft before requesting extra hours.</p>
+        <Notice
+          title="The schedule is not a draft"
+          to={`/advising-schedules/${history?.student?.studentId ?? studentId}`}
+          linkLabel="Open the schedule"
+        >
+          Reopen the schedule to change it, then request the extra hours.
+        </Notice>
       ) : extraHoursAllowance.currentHours <= 0 ? (
-        <p className="acad-empty">
-          Create adraft schedule before requesting extra hours.
-        </p>
+        <Notice title="The draft has no courses yet" to={`/students/${studentId}/draft`} linkLabel="Open the draft">
+          Add courses to the draft before requesting extra hours.
+        </Notice>
       ) : (
         <form onSubmit={handleSubmit}>
           {error && <div className="assign-feedback error">{error}</div>}
@@ -293,9 +342,6 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
                   {r.items.map((i) => (
                     <li key={i.courseCode}>
                       <span>{i.courseCode}{i.courseName ? ` – ${i.courseName}` : ""}</span>
-                      <span>
-                        {i.hours}h · {i.repeated ? "repeated" : "new"} · EGP {i.subtotal}
-                      </span>
                     </li>
                   ))}
                 </ul>

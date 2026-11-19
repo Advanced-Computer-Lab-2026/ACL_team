@@ -335,14 +335,16 @@ async function normalStudentDashboard(user, working, now) {
 async function advisingStudentDashboard(user, working, now) {
   const termId = working.term?._id;
 
-  const [notifications, scheduleRow, advisor, account, preferences] = await Promise.all([
+  const [notifications, scheduleRow, account, preferences] = await Promise.all([
     notificationsFor(user._id),
     termId ? StudentSchedule.findOne({ student: user._id, term: termId }).select("status").lean() : null,
-    user.assignedAdvisor ? User.findById(user.assignedAdvisor).select("fullName email").lean() : null,
-    // The wallet balance is kept on the user; the wallet transactions are its history
-    User.findById(user._id).select("walletBalance").lean(),
+    // The login only loads a few fields into req.user, so the advisor and the wallet balance
+    // are read from the database here (the wallet transactions are the history of the balance)
+    User.findById(user._id).select("walletBalance assignedAdvisor").populate("assignedAdvisor", "fullName email").lean(),
     termId ? SchedulingPreference.findOne({ student: user._id, term: termId }).select("updatedAt").lean() : null,
   ]);
+
+  const advisor = account?.assignedAdvisor ?? null;
 
   return {
     ...notifications,

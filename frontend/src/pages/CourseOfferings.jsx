@@ -5,9 +5,11 @@ import {
   useState,
 } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  ChevronDown,
   Clock,
   Copy,
   Eye,
@@ -209,9 +211,10 @@ function useToasts() {
       },
     ]);
 
+    // A message with details stays longer, so there is time to open them
     setTimeout(() => {
       dismiss(id);
-    }, 5000);
+    }, Array.isArray(details) && details.length > 0 ? 20000 : 5000);
   }, [dismiss]);
 
   return {
@@ -251,11 +254,17 @@ function ToastStack({ toasts, onDismiss }) {
           <p>{toast.message}</p>
 
           {toast.details?.length > 0 && (
-            <ul>
-              {toast.details.map((detail, index) => (
-                <li key={index}>{detail}</li>
-              ))}
-            </ul>
+            <details className="co-toast-details">
+              <summary>
+                Show {toast.details.length} {toast.details.length === 1 ? "detail" : "details"}
+              </summary>
+
+              <ul>
+                {toast.details.map((detail, index) => (
+                  <li key={index}>{detail}</li>
+                ))}
+              </ul>
+            </details>
           )}
         </div>
       ))}
@@ -1404,16 +1413,32 @@ function CourseOfferings() {
       </div>
 
       {conflicts.length > 0 && (
-        <details className="co-conflicts" open>
+        <details className="co-conflicts">
           <summary>
-            <b>{conflicts.length}</b> conflict(s) already saved in this term. Offerings with a conflict cannot be
-            published until the slots are fixed.
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>
+              {conflicts.length} {conflicts.length === 1 ? "conflict needs" : "conflicts need"} fixing. Offerings with a
+              conflict can't be published until the slots are changed.
+            </span>
+            <ChevronDown size={16} className="co-conflicts-chevron" aria-hidden="true" />
           </summary>
+
           <ul>
             {conflicts.map((c, i) => (
               <li key={`${c.a.slotId}-${c.b.slotId}-${c.kind}-${i}`}>
-                [{c.kind}] {c.a.course} {c.a.type} {c.a.groupNumber} ({c.a.room}) and {c.b.course} {c.b.type}{" "}
-                {c.b.groupNumber} ({c.b.room}), {c.a.day} {c.a.startTime}: {c.detail}
+                <span className="co-conflict-kind">{c.kind}</span>
+                <span>
+                  <strong>
+                    {c.a.course} {c.a.type} {c.a.groupNumber}
+                  </strong>{" "}
+                  and{" "}
+                  <strong>
+                    {c.b.course} {c.b.type} {c.b.groupNumber}
+                  </strong>
+                  <small>
+                    {c.a.day} {c.a.startTime} · {c.a.room} / {c.b.room} · {c.detail}
+                  </small>
+                </span>
               </li>
             ))}
           </ul>

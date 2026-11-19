@@ -1,5 +1,6 @@
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import ScheduleActivity from "../models/ScheduleActivity.js";
+import ScheduleHistory from "../models/ScheduleHistory.js";
 import SlotChangeRequest from "../models/SlotChangeRequest.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
@@ -258,6 +259,15 @@ export async function processSchedule(user, studentId, now = new Date()) {
     version: processed.version ?? 1,
   });
 
+  // The global History Schedules page (Req 123-126) reads this model
+  await ScheduleHistory.create({
+    student: student._id,
+    action: "Processed",
+    scheduleVersion: processed.version ?? 1,
+    performedBy: user._id,
+  });
+
+  // Requirement 117: the advising student is told the schedule was processed
   await notifyStudent(student._id, "advising", {
     title: "Your schedule was processed",
     message: "Your schedule is final. You can view and download it from the Schedule page.",
@@ -312,6 +322,14 @@ export async function reopenSchedule(user, studentId, { reason } = {}, now = new
     actorRole: user.role,
     reason: cleanReason,
     version: reopened.version,
+  });
+
+  await ScheduleHistory.create({
+    student: student._id,
+    action: "Reopened",
+    scheduleVersion: reopened.version,
+    performedBy: user._id,
+    reason: cleanReason,
   });
 
   await notifyStudent(student._id, "advising", {

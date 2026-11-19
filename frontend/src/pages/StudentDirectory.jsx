@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 
 import { getStudents } from "../services/studentManagementService.js";
 
@@ -348,8 +348,10 @@ function StudentDirectory() {
           Loading students...
         </div>
       ) : students.length === 0 ? (
-        <div className="student-directory-empty">
-          No students match the selected filters.
+        <div className="student-directory-empty" role="status">
+          <SearchX size={30} aria-hidden="true" />
+          <strong>No students match these filters</strong>
+          <p>Try a different search, or clear the filters to see everyone.</p>
         </div>
       ) : (
         <div className="student-table-container">
@@ -357,16 +359,12 @@ function StudentDirectory() {
             <thead>
               <tr>
                 <th>Student</th>
-                <th>Student ID</th>
                 <th>Type</th>
-                <th>Major</th>
-                <th>Semester</th>
                 <th>Advisor</th>
                 <th>Workflow</th>
-                <th>Blocking Step</th>
-                <th>Last Update</th>
-                <th>Account</th>
-                <th>Action</th>
+                <th>
+                  <span className="sr-only">Action</span>
+                </th>
               </tr>
             </thead>
 
@@ -375,100 +373,62 @@ function StudentDirectory() {
                 <tr key={student.id}>
                   <td>
                     <div className="student-cell">
-                      <span className="student-avatar">
-                        {(student.fullName || "?").slice(0, 1)}
-                      </span>
+                      <span className="student-avatar">{(student.fullName || "?").slice(0, 1)}</span>
 
                       <div>
                         <div className="student-name">
                           {student.fullName}
+                          {String(student.accountStatus || "").toLowerCase() !== "active" && (
+                            <span className={`status-badge ${getStatusClass(student.accountStatus)} student-flag`}>
+                              {student.accountStatus}
+                            </span>
+                          )}
                         </div>
-
-                        <div className="student-email">
-                          {student.email}
-                        </div>
+                        <div className="student-email">{student.email}</div>
+                        <small>
+                          {student.studentId}
+                          {student.major ? ` · ${student.major}` : ""}
+                          {student.currentSemester ? ` · Semester ${student.currentSemester}` : ""}
+                        </small>
                       </div>
                     </div>
                   </td>
 
-                  <td>{student.studentId}</td>
-
                   <td>
-                    <span
-                      className={`status-badge ${getStatusClass(
-                        student.studentType
-                      )}`}
-                    >
-                      {student.studentType}
-                    </span>
-                  </td>
-
-                  <td>{student.major || "—"}</td>
-
-                  <td>
-                    {student.currentSemester
-                      ? `Semester ${student.currentSemester}`
-                      : "—"}
+                    <span className={`status-badge ${getStatusClass(student.studentType)}`}>{student.studentType}</span>
                   </td>
 
                   <td>
                     {student.assignedAdvisor ? (
                       <div>
-                        <div>
-                          {student.assignedAdvisor.fullName}
-                        </div>
-
-                        <small>
-                          {student.assignedAdvisor.email}
-                        </small>
+                        <div>{student.assignedAdvisor.fullName}</div>
+                        <small>{student.assignedAdvisor.email}</small>
                       </div>
                     ) : (
-                      "Unassigned"
+                      <span className="student-muted">Unassigned</span>
                     )}
                   </td>
 
                   <td>
-                    <span
-                      className={`status-badge ${getStatusClass(
-                        student.workflowStatus
-                      )}`}
-                    >
+                    <span className={`status-badge ${getStatusClass(student.workflowStatus)}`}>
                       {student.workflowStatus || "—"}
                     </span>
+                    {student.blockingStep && <small className="student-step">Next: {student.blockingStep}</small>}
+                    {student.lastUpdateTime && (
+                      <small className="student-date">
+                        Updated{" "}
+                        {new Date(student.lastUpdateTime).toLocaleDateString("en-GB", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </small>
+                    )}
                   </td>
 
                   <td>
-                    {student.blockingStep || "—"}
-                  </td>
-
-                  <td>
-                    {student.lastUpdateTime
-                      ? new Date(
-                          student.lastUpdateTime
-                        ).toLocaleDateString()
-                      : "—"}
-                  </td>
-
-                  <td>
-                    <span
-                      className={`status-badge ${getStatusClass(
-                        student.accountStatus
-                      )}`}
-                    >
-                      {student.accountStatus}
-                    </span>
-                  </td>
-
-                  <td>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigate(
-                          `/students/${student.studentId}`
-                        )
-                      }
-                    >
-                      View Details
+                    <button type="button" onClick={() => navigate(`/students/${student.studentId}`)}>
+                      View
                     </button>
                   </td>
                 </tr>

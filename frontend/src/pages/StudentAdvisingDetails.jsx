@@ -228,7 +228,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   const { user } = useAuth();
   const isSelf = mode === "self";
 
-  const [activeTab, setActiveTab] = useState(initialTab);
+  const [activeTab, setActiveTab] = useState(location.state?.tab || initialTab);
   const [history, setHistory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState("");
@@ -255,8 +255,8 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
       : "← Back to home";
 
   useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab]);
+    setActiveTab(location.state?.tab || initialTab);
+  }, [initialTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Academic history + attended years
   useEffect(() => {
@@ -460,7 +460,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
         </div>
       </div>
 
-      {!isSelf && <AdvisingSummary studentId={studentId} />}
+      {!isSelf && <AdvisingSummary studentId={studentId} collapsible defaultOpen={false} />}
 
       {!isSelf && (
         <div>
