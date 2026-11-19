@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { getStudentAdvisingOverview } from "../services/advisingService";
 
 // "Ready for Student Review" -> "ready-for-student-review" (matches .status-badge colours)
@@ -11,9 +12,11 @@ function statusClass(status) {
  * Advising reason, system-calculated credit-hour allowance, calculated
  * schedule status and bachelor-project eligibility of one advising student.
  */
-function AdvisingSummary({ studentId }) {
+function AdvisingSummary({ studentId, collapsible = false, defaultOpen = true }) {
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState("");
+  // A collapsible summary is a dropdown: closed it shows one line, open it shows the four details
+  const [open, setOpen] = useState(collapsible ? defaultOpen : true);
 
   useEffect(() => {
     let cancelled = false;
@@ -41,11 +44,36 @@ function AdvisingSummary({ studentId }) {
 
   const { advisingReason, creditHourAllowance: hours, scheduleStatus, bachelorProject } = overview;
 
+  const preview = [
+    advisingReason.label,
+    `${hours.allowedHours} h allowed`,
+    scheduleStatus.status,
+    bachelorProject.eligible ? "Project eligible" : "Project not eligible",
+  ].join("  ·  ");
+
   return (
     <section className="acad-card advising-summary">
-      <h2>Advising Summary</h2>
+      {collapsible ? (
+        <button
+          type="button"
+          className="advising-summary-toggle"
+          aria-expanded={open}
+          aria-controls={`advising-summary-${studentId}`}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <span>
+            <h2>Advising Summary</h2>
+            {!open && <small>{preview}</small>}
+          </span>
 
-      <div className="advising-summary-grid">
+          <ChevronDown size={20} className={open ? "open" : ""} aria-hidden="true" />
+        </button>
+      ) : (
+        <h2>Advising Summary</h2>
+      )}
+
+      {open && (
+      <div className="advising-summary-grid" id={`advising-summary-${studentId}`}>
         <div>
           <small>Advising reason</small>
           <strong>{advisingReason.label}</strong>
@@ -83,11 +111,20 @@ function AdvisingSummary({ studentId }) {
               Eligible with failed: {bachelorProject.failedCourses.map((c) => c.code).join(", ")}
             </span>
           )}
-          {bachelorProject.reasons.map((reason) => (
-            <span key={reason}>{reason}</span>
-          ))}
+          {bachelorProject.reasons.length > 0 && (
+            <details className="advising-summary-reasons">
+              <summary>
+                Why not eligible ({bachelorProject.reasons.length})
+              </summary>
+
+              {bachelorProject.reasons.map((reason) => (
+                <span key={reason}>{reason}</span>
+              ))}
+            </details>
+          )}
         </div>
       </div>
+      )}
     </section>
   );
 }

@@ -11,7 +11,6 @@ import {
   saveDraft,
   selectMandatoryCourses,
 } from "../services/draftScheduleService";
-import AdvisingSummary from "../components/AdvisingSummary";
 import MandatoryCourses from "../components/MandatoryCourses";
 import EligibleCourses from "../components/EligibleCourses";
 import DraftHoursSummary from "../components/DraftHoursSummary";
@@ -188,7 +187,6 @@ function DraftSchedule() {
         </div>
       </div>
 
-      <AdvisingSummary studentId={studentId} />
 
       <section className="acad-card">
         <div className="transcript-controls build-schedule-term">

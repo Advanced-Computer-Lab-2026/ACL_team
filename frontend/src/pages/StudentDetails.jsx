@@ -1,7 +1,9 @@
+import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useConfirm } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
 import AdvisingSummary from "../components/AdvisingSummary.jsx";
+import ScheduleHistoryTable from "../components/ScheduleHistoryTable.jsx";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import {
@@ -10,6 +12,7 @@ import {
 } from "../services/studentManagementService.js";
 
 function StudentDetails() {
+  const [historyOpen, setHistoryOpen] = useState(false);
   const confirm = useConfirm();
   const { user } = useAuth();
   const { studentId } = useParams();
@@ -120,30 +123,6 @@ function StudentDetails() {
         </button>
 
         <div className="student-details-actions">
-          {/* Academic history is for Coordinators (Reqs 54-56); Administrators cannot open it */}
-          {user?.role === "coordinator" && student.studentType === "advising" && (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() =>
-                navigate(`/coordinator/students/${student.id}/academic`, {
-                  state: { backTo: `/students/${studentId}` },
-                })
-              }
-            >
-              Academic History & Transcript
-            </button>
-          )}
-          {/* Requirements 75-78: a coordinator builds an advising student's draft schedule */}
-          {user?.role === "coordinator" && student.studentType === "advising" && (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => navigate(`/advising-schedules/${student.studentId}`)}
-            >
-              Build schedule
-            </button>
-          )}
           {user?.role === "administrator" && (
             <button
               type="button"
@@ -159,12 +138,6 @@ function StudentDetails() {
                 : "Activate Account"}
             </button>
           )}
-          {["advisor", "coordinator"].includes(user?.role) &&
-  student.studentType === "advising" && (
-    <Link to={`/students/${student.id}/preferences`} className="secondary-button">
-      View scheduling preferences
-    </Link>
-  )}
         </div>
       </div>
 
@@ -172,6 +145,52 @@ function StudentDetails() {
         <div className="student-directory-error">
           {error}
         </div>
+      )}
+
+      {/* The places a coordinator goes from here, as tabs: academic history and extra hours (Reqs 54-56, 83-97),
+          the draft schedule (Reqs 75-82) and the student's scheduling preferences */}
+      {["advisor", "coordinator"].includes(user?.role) && student.studentType === "advising" && (
+        <nav className="sd-tabs" aria-label="Student sections">
+          <span className="sd-tab on" aria-current="page">
+            Overview
+          </span>
+
+          {user?.role === "coordinator" && (
+            <button
+              type="button"
+              className="sd-tab"
+              onClick={() =>
+                navigate(`/coordinator/students/${student.id}/academic`, { state: { backTo: `/students/${studentId}` } })
+              }
+            >
+              Academic history
+            </button>
+          )}
+
+          {user?.role === "coordinator" && (
+            <button
+              type="button"
+              className="sd-tab"
+              onClick={() =>
+                navigate(`/coordinator/students/${student.id}/academic`, {
+                  state: { backTo: `/students/${studentId}`, tab: "extraHours" },
+                })
+              }
+            >
+              Extra hours
+            </button>
+          )}
+
+          {user?.role === "coordinator" && (
+            <button type="button" className="sd-tab" onClick={() => navigate(`/advising-schedules/${student.studentId}`)}>
+              Schedule
+            </button>
+          )}
+
+          <Link to={`/students/${student.id}/preferences`} className="sd-tab">
+            Preferences
+          </Link>
+        </nav>
       )}
 
       <div className="student-details-header">
@@ -189,9 +208,26 @@ function StudentDetails() {
         </span>
       </div>
 
-      {/* Req 59: Advisors and Coordinators see this on the academic page instead */}
-      {user?.role === "administrator" && student.studentType === "advising" && (
-        <AdvisingSummary studentId={student.id} />
+      {/* Req 59: Coordinators and Administrators see the advising summary here, as a dropdown to keep the page light.
+          Advisors see it on the academic page instead. */}
+      {["coordinator", "administrator"].includes(user?.role) && student.studentType === "advising" && (
+        <AdvisingSummary studentId={student.id} collapsible defaultOpen={false} />
+      )}
+
+      {/* Req 123: this student's own history of processing and reopening, loaded when it is opened */}
+      {["coordinator", "administrator"].includes(user?.role) && student.studentType === "advising" && (
+        <details className="acad-card sd-history" onToggle={(event) => setHistoryOpen(event.currentTarget.open)}>
+          <summary className="advising-summary-toggle">
+            <span>
+              <h2>Schedule history</h2>
+              <small>Each time this student's schedule was processed or reopened</small>
+            </span>
+
+            <ChevronDown size={20} aria-hidden="true" />
+          </summary>
+
+          {historyOpen && <ScheduleHistoryTable studentUserId={student.id} embedded />}
+        </details>
       )}
 
       <div className="student-details-grid">
