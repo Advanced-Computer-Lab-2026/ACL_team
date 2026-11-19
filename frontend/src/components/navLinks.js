@@ -294,6 +294,17 @@ export const NAV_GROUPS = [
     // (Reqs 65-69) and exit-exam requests (Req 109), in this order
     paths: ["/slot-change-requests", "/coordinator/mandatory-removals", "/exit-exams"],
   },
+  {
+    // A normal student's whole-schedule swap pages (Reqs 34-39) under one "Swapping" item.
+    // Advising students have neither link, so they never see this dropdown.
+    id: "swapping",
+    label: "Swapping",
+    icon: Repeat,
+    roles: ["student"],
+    paths: ["/swap-groups", "/swap-requests"],
+    // Inside the dropdown the entries are named for what they are here; the links keep their own labels elsewhere
+    labels: { "/swap-groups": "Eligible groups", "/swap-requests": "Requests" },
+  },
 ];
 
 export function canSee(link, user) {

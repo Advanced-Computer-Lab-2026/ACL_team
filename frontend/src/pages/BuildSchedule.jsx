@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Check, ChevronDown, CircleAlert, Lock, MapPin, RefreshCw, RotateCcw, Send, ShieldCheck, Trash2 } from "lucide-react";
 
 import { useConfirm, useToast } from "../components/feedbackContext.js";
@@ -14,6 +14,7 @@ import {
   processSchedule,
   removeGroup,
   reopenSchedule,
+  setScheduleTerm,
 } from "../services/advisingScheduleService.js";
 
 const STEPS = ["Draft", "Ready for review", "Processed"];
@@ -69,6 +70,9 @@ function GroupRow({ group, hasCurrent, editable, busy, onChoose }) {
 // Requirements 75-78: an Advisor or Coordinator builds an advising student's draft schedule
 function BuildSchedule() {
   const { studentId } = useParams();
+  const [searchParams] = useSearchParams();
+  // The draft page links here with the term of the draft (for example Spring), so every call must use it
+  setScheduleTerm(searchParams.get("termId"));
   const toast = useToast();
   const confirm = useConfirm();
 

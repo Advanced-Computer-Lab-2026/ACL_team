@@ -4233,3 +4233,34 @@ body::after {
   padding: 7px 14px;
   font-size: 0.88rem;
 }
+
+/* ------------------------------------------------------------ copy offerings: the clash option */
+
+.dupx-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-soft);
+  cursor: pointer;
+}
+
+.dupx-option input {
+  margin-top: 4px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--blue);
+}
+
+.dupx-option strong {
+  display: block;
+}
+
+.dupx-option small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  line-height: 1.5;
+}

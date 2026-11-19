@@ -143,7 +143,7 @@ function EligibleSwapGroups() {
           <p className="eyebrow">
             {data ? data.term.label.toUpperCase() : "WHOLE-SCHEDULE SWAP"}
           </p>
-          <h1>Eligible swap groups</h1>
+          <h1>Eligible groups</h1>
           <p className="page-description">
             Destination groups with the same registered courses. Choosing a group only
             shows its week. It does not submit a swap.

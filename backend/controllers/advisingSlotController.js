@@ -21,7 +21,7 @@ function sendError(res, error, label) {
 // GET /api/advising-schedules/students/:studentId
 export async function showDraft(req, res) {
   try {
-    return res.status(200).json(await getDraftOverview(req.user, req.params.studentId));
+    return res.status(200).json(await getDraftOverview(req.user, req.params.studentId, new Date(), req.query.termId));
   } catch (error) {
     return sendError(res, error, "showDraft");
   }
@@ -30,7 +30,7 @@ export async function showDraft(req, res) {
 // GET /api/advising-schedules/students/:studentId/courses/:courseId/slots   (Requirement 75)
 export async function showCourseGroups(req, res) {
   try {
-    return res.status(200).json(await getCourseGroups(req.user, req.params.studentId, req.params.courseId));
+    return res.status(200).json(await getCourseGroups(req.user, req.params.studentId, req.params.courseId, new Date(), req.query.termId));
   } catch (error) {
     return sendError(res, error, "showCourseGroups");
   }
@@ -39,7 +39,7 @@ export async function showCourseGroups(req, res) {
 // POST /api/advising-schedules/students/:studentId/courses/:courseId/slots   { type, groupNumber }   (Requirement 76)
 export async function assign(req, res) {
   try {
-    const result = await assignGroup(req.user, req.params.studentId, req.params.courseId, req.body);
+    const result = await assignGroup(req.user, req.params.studentId, req.params.courseId, req.body, new Date(), req.query.termId);
 
     return res.status(201).json(result);
   } catch (error) {
@@ -50,7 +50,7 @@ export async function assign(req, res) {
 // PATCH /api/advising-schedules/students/:studentId/courses/:courseId/slots/:type   { groupNumber }   (Requirement 77)
 export async function change(req, res) {
   try {
-    return res.status(200).json(await changeGroup(req.user, req.params.studentId, req.params.courseId, req.params.type, req.body));
+    return res.status(200).json(await changeGroup(req.user, req.params.studentId, req.params.courseId, req.params.type, req.body, new Date(), req.query.termId));
   } catch (error) {
     return sendError(res, error, "change");
   }
@@ -59,7 +59,7 @@ export async function change(req, res) {
 // DELETE /api/advising-schedules/students/:studentId/courses/:courseId/slots/:type   (Requirement 78)
 export async function remove(req, res) {
   try {
-    return res.status(200).json(await removeGroup(req.user, req.params.studentId, req.params.courseId, req.params.type));
+    return res.status(200).json(await removeGroup(req.user, req.params.studentId, req.params.courseId, req.params.type, new Date(), req.query.termId));
   } catch (error) {
     return sendError(res, error, "remove");
   }
@@ -70,7 +70,7 @@ export async function remove(req, res) {
 // GET /api/advising-schedules/students/:studentId/workflow
 export async function showWorkflow(req, res) {
   try {
-    return res.status(200).json(await getWorkflow(req.user, req.params.studentId));
+    return res.status(200).json(await getWorkflow(req.user, req.params.studentId, new Date(), req.query.termId));
   } catch (error) {
     return sendError(res, error, "showWorkflow");
   }
@@ -79,7 +79,7 @@ export async function showWorkflow(req, res) {
 // POST /api/advising-schedules/students/:studentId/ready   (Requirement 80)
 export async function ready(req, res) {
   try {
-    return res.status(200).json(await markReady(req.user, req.params.studentId));
+    return res.status(200).json(await markReady(req.user, req.params.studentId, new Date(), req.query.termId));
   } catch (error) {
     return sendError(res, error, "ready");
   }
@@ -88,7 +88,7 @@ export async function ready(req, res) {
 // POST /api/advising-schedules/students/:studentId/process   (Requirement 81)
 export async function processNow(req, res) {
   try {
-    return res.status(200).json(await processSchedule(req.user, req.params.studentId));
+    return res.status(200).json(await processSchedule(req.user, req.params.studentId, new Date(), req.query.termId));
   } catch (error) {
     return sendError(res, error, "processNow");
   }
@@ -97,7 +97,7 @@ export async function processNow(req, res) {
 // POST /api/advising-schedules/students/:studentId/reopen   { reason }   (Requirement 82)
 export async function reopen(req, res) {
   try {
-    return res.status(200).json(await reopenSchedule(req.user, req.params.studentId, req.body));
+    return res.status(200).json(await reopenSchedule(req.user, req.params.studentId, req.body, new Date(), req.query.termId));
   } catch (error) {
     return sendError(res, error, "reopen");
   }

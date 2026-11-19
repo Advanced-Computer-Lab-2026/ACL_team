@@ -32,7 +32,8 @@ function withGroups(links, user) {
       placed.add(group.id);
       const children = group.paths
         .map((path) => links.find((l) => l.to === path))
-        .filter(Boolean);
+        .filter(Boolean)
+        .map((link) => ({ ...link, label: group.labels?.[link.to] ?? link.label }));
       items.push({ type: "group", group, children });
     }
   }
