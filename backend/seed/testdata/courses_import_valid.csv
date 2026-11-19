@@ -1,0 +1,4 @@
+code,name,creditHours,courseType,curriculum,offeringSeason,prerequisites,lectureHours,tutorialHours,labHours
+CSEN 801,Special Topics in Computing,4,core,both:8,Spring,CSEN 301,2,2,0
+ELEC 011,Quantum Computing,4,elective,both:9,Winter;Spring,CSEN 301,2,2,0
+MATH 103,Maths (updated name),8,core,both:1,Winter,,4,4,0

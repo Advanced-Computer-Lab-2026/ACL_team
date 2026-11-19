@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
+import ExtraHoursHistory from "../components/ExtraHoursHistory.jsx";
 import { useSearchParams } from "react-router-dom";
 import {
   getExtraHoursRequestsForCoordinator,
@@ -274,7 +275,8 @@ function ExtraHoursRequests() {
                 <th>Hours</th>
                 <th>Total Cost (EGP)</th>
                 <th>Decision</th>
-                <th>Settlement</th>
+                <th>Settlement option</th>
+                <th>Settlement status</th>
                 <th>Submitted</th>
                 <th></th>
               </tr>
@@ -282,11 +284,11 @@ function ExtraHoursRequests() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="8" style={{ textAlign: "center" }}>Loading requests...</td>
+                  <td colSpan="9" style={{ textAlign: "center" }}>Loading requests...</td>
                 </tr>
               ) : requests.length === 0 ? (
                 <tr>
-                  <td colSpan="8" style={{ textAlign: "center" }}>
+                  <td colSpan="9" style={{ textAlign: "center" }}>
                     {hasActiveFilters
                       ? "No requests match your search or filters."
                       : "No extra-hours requests yet."}
@@ -305,11 +307,8 @@ function ExtraHoursRequests() {
                       <td>{r.requestedHours}</td>
                       <td>{r.totalCost}</td>
                       <td>{labelFor(DECISIONS, r.decision)}</td>
-                      <td>
-                        {labelFor(SETTLEMENT_OPTIONS, r.settlementOption, "Not chosen")}
-                        <br />
-                        <small>{labelFor(SETTLEMENT_STATUSES, r.settlementStatus)}</small>
-                      </td>
+                      <td>{labelFor(SETTLEMENT_OPTIONS, r.settlementOption, "Not chosen")}</td>
+                      <td>{labelFor(SETTLEMENT_STATUSES, r.settlementStatus)}</td>
                       <td>{new Date(r.createdAt).toLocaleString()}</td>
                       <td>
                         <button
@@ -327,7 +326,7 @@ function ExtraHoursRequests() {
 
                     {expandedId === r._id && (
                       <tr>
-                        <td colSpan="8">
+                        <td colSpan="9">
                           <strong>Requested courses and itemized cost</strong>
                           <table>
                             <thead>
@@ -360,13 +359,8 @@ function ExtraHoursRequests() {
                             max extra hours: {r.eligibility?.maxExtraHours ?? "—"} ·{" "}
                             total hours after approval: {r.eligibility?.totalHoursAfter ?? "—"}
                           </p>
-                          {r.note && <p><strong>Advisor note:</strong> {r.note}</p>}
-                          {r.decisionNote && (
-                            <p>
-                              <strong>Coordinator response:</strong> {r.decisionNote}
-                              {r.decidedBy?.fullName ? ` (${r.decidedBy.fullName})` : ""}
-                            </p>
-                          )}
+                          <strong style={{ display: "block", marginTop: "12px" }}>Status and decision history</strong>
+                          <ExtraHoursHistory request={r} />
 
                           {/* Requirement 87: decision form, only while the request is pending */}
                           {r.decision === "pending" && (

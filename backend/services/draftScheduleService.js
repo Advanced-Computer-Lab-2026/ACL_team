@@ -174,14 +174,27 @@ async function publishedCourseIds(termId) {
 async function mandatoryView(student, term, schedule) {
   const { mandatoryCandidates } = await getStudentAcademicHistory(student._id);
   const courses = await Course.find({ code: { $in: mandatoryCandidates.map((c) => c.code) } })
-    .select("code")
+    .select("code offeringSeason")
     .lean();
   const idByCode = new Map(courses.map((c) => [c.code, String(c._id)]));
+  const seasonsByCode = new Map(courses.map((c) => [c.code, c.offeringSeason || []]));
   const offered = await publishedCourseIds(term._id);
+  // A student in an odd semester is in Winter and one in an even semester is in Spring: only the mandatory
+  // courses given in that season can be selected (a Summer term follows its own offerings)
+  const studentSeason = student.currentSemester % 2 === 1 ? "Winter" : "Spring";
   const selected = new Set((schedule?.mandatoryCourses || []).map(String));
 
   const candidates = mandatoryCandidates.map((candidate) => {
     const courseId = idByCode.get(candidate.code) || null;
+    const courseSeasons = seasonsByCode.get(candidate.code) || [];
+    let unavailableReason = null;
+    if (!courseId || !offered.has(courseId)) {
+      unavailableReason = "No published offering this term";
+    } else if (term.season !== "Summer" && term.season !== studentSeason) {
+      unavailableReason = `${studentSeason} student: mandatory courses open in ${studentSeason} only`;
+    } else if (term.season !== "Summer" && courseSeasons.length && !courseSeasons.includes(studentSeason)) {
+      unavailableReason = `Not given in ${studentSeason}`;
+    }
     return {
       courseId,
       code: candidate.code,
@@ -189,7 +202,8 @@ async function mandatoryView(student, term, schedule) {
       creditHours: candidate.creditHours,
       reason: candidate.reason,
       lastResult: candidate.lastGrade ? `${candidate.lastGrade} (${candidate.lastSession})` : null,
-      offeredInTerm: Boolean(courseId && offered.has(courseId)),
+      offeredInTerm: unavailableReason === null,
+      unavailableReason,
       selected: Boolean(courseId && selected.has(courseId)),
     };
   });
@@ -329,7 +343,7 @@ async function validationView(student, term, schedule, mandatory, hours, allowan
     .filter((c) => !c.offeredInTerm)
     .map((c) => ({
       type: "MANDATORY_NOT_OFFERED",
-      message: `Mandatory course ${c.code} (${c.reason.toLowerCase()}) has no published offering this term.`,
+      message: `Mandatory course ${c.code} (${c.reason.toLowerCase()}) cannot be selected: ${(c.unavailableReason || "no published offering this term").toLowerCase()}.`,
     }));
 
   // Offerings and prerequisites
@@ -556,7 +570,7 @@ export async function selectMandatoryCourses({ viewer, studentId, termId, course
       throw new DraftScheduleError(
         409,
         "NOT_OFFERED",
-        `${candidate.code} has no published offering in ${term.season} ${term.academicYear}.`
+        `${candidate.code} cannot be selected: ${candidate.unavailableReason?.toLowerCase() ?? "not offered"} (${term.season} ${term.academicYear}).`
       );
     }
   }
@@ -667,6 +681,8 @@ export async function removeCourse({ viewer, studentId, termId, courseId }) {
       String(s._id)
     )
   );
+  // The draft held a seat in each of those slots; give them back
+  await Slot.releaseSeats([...courseSlots]);
   schedule.courses = schedule.courses.filter((id) => String(id) !== String(courseId));
   schedule.slots = schedule.slots.filter((id) => !courseSlots.has(String(id)));
   schedule.updatedBy = viewer._id;

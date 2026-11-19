@@ -22,7 +22,8 @@ export function expectedBaseline() {
       schedules: schedules.counts.schedules,
       preferences: schedules.counts.preferences,
       walletTransactions: 1,
-      notifications: schedules.normal.length,
+      // one per normal student's assigned group, plus the ready-for-review notice sent when Salma's schedule is marked ready (Req 117)
+      notifications: schedules.normal.length + 1,
     },
   };
 }

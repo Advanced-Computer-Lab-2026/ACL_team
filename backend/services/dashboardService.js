@@ -9,6 +9,7 @@ import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
 import { findTermConflicts } from "../controllers/courseOfferingController.js";
 import { CAIRO } from "../utils/cairoTime.js";
+import { getAdvisingDeadlineReminders } from "./advisingDeadlineReminderService.js";
 import { sumScheduleCourseCreditHours } from "../utils/scheduleCreditHours.js";
 
 /*
@@ -149,6 +150,7 @@ async function coordinatorDashboard(user, working, now) {
     unscheduledPreview: unscheduled.slice(0, 5).map((s) => ({ studentId: s.studentId, fullName: s.fullName })),
     charts: { statusDistribution: distribution, seats },
     attention: [
+      ...(await getAdvisingDeadlineReminders(user, now)),
       attentionItem("unscheduled", unscheduled.length, `${unscheduled.length} student${unscheduled.length === 1 ? " has" : "s have"} no schedule yet`, "/assign-group"),
       attentionItem("draft-templates", drafts, `${drafts} template${drafts === 1 ? " is" : "s are"} still a draft`, "/schedule-templates"),
       attentionItem("unread", notifications.unreadNotifications, `${notifications.unreadNotifications} unread notification${notifications.unreadNotifications === 1 ? "" : "s"}`, "/notifications", "info"),
@@ -204,7 +206,7 @@ async function administratorDashboard(user, working) {
 
 /* ---------------------------------------------------------------- advisor */
 
-async function advisorDashboard(user, working) {
+async function advisorDashboard(user, working, now = new Date()) {
   const termId = working.term?._id;
 
   const [all, mine, withoutAdvisor, notifications, myStudents] = await Promise.all([
@@ -231,6 +233,7 @@ async function advisorDashboard(user, working) {
     })),
     charts: { statusDistribution: distribution },
     attention: [
+      ...(await getAdvisingDeadlineReminders(user, now)),
       attentionItem("unread", notifications.unreadNotifications, `${notifications.unreadNotifications} unread notification${notifications.unreadNotifications === 1 ? "" : "s"}`, "/notifications", "info"),
     ].filter((item) => item.count > 0),
   };
@@ -374,7 +377,7 @@ export async function getDashboard(user, now = new Date()) {
 
   if (user.role === "coordinator") body = await coordinatorDashboard(user, working, now);
   else if (user.role === "administrator") body = await administratorDashboard(user, working);
-  else if (user.role === "advisor") body = await advisorDashboard(user, working);
+  else if (user.role === "advisor") body = await advisorDashboard(user, working, now);
   else if (user.role === "student" && user.studentType === "advising") body = await advisingStudentDashboard(user, working, now);
   else body = await normalStudentDashboard(user, working, now);
 

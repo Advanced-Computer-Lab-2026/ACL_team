@@ -11,12 +11,10 @@ const REASONS = [
 export default function RemovalRequestModal({
   studentId,       // the student's Mongo _id
   course,          // one item from mandatoryCandidates
-  remaining,       // history.remaining, for the related-course dropdown
   onClose,
   onSubmitted,     // called after success, so the page can reload
 }) {
   const [reasonType, setReasonType] = useState(REASONS[0].value);
-  const [relatedCourseCode, setRelatedCourseCode] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -29,8 +27,6 @@ export default function RemovalRequestModal({
       await requestMandatoryRemoval(studentId, course.code, {
         reasonType,
         reason,
-        relatedCourseCode:
-          reasonType === "deferral_restricted_pair" ? relatedCourseCode : undefined,
       });
       onSubmitted();
     } catch (err) {
@@ -67,29 +63,6 @@ export default function RemovalRequestModal({
               <option key={r.value} value={r.value}>{r.label}</option>
             ))}
           </select>
-
-          {reasonType === "deferral_restricted_pair" && (
-            <>
-              <label htmlFor="removal-related" style={{ marginTop: "14px" }}>
-                Other course in the same term
-              </label>
-              <select
-                id="removal-related"
-                value={relatedCourseCode}
-                onChange={(e) => setRelatedCourseCode(e.target.value)}
-                required
-              >
-                <option value="">Select a course</option>
-                {remaining
-                  .filter((c) => c.code !== course.code)
-                  .map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.code} – {c.name}
-                    </option>
-                  ))}
-              </select>
-            </>
-          )}
 
           <label htmlFor="removal-reason" style={{ marginTop: "14px" }}>
             Explanation

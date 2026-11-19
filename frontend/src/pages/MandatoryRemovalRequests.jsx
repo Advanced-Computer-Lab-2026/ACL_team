@@ -15,7 +15,7 @@ import { useAuth } from "../context/useAuth.js";
  * Search and filters live in the URL, so a refresh keeps them.
  */
 
-const FILTER_KEYS = ["advisorId", "status", "dateFrom", "dateTo"];
+const FILTER_KEYS = ["advisorId", "status", "submittedOn"];
 
 const STATUSES = [
   { value: "pending", label: "Pending" },
@@ -222,13 +222,8 @@ function MandatoryRemovalRequests() {
           </select>
 
           <label>
-            Submitted from
-            <input type="date" name="dateFrom" value={filters.dateFrom} onChange={handleFilterChange} />
-          </label>
-
-          <label>
-            Submitted to
-            <input type="date" name="dateTo" value={filters.dateTo} onChange={handleFilterChange} />
+            Submission date
+            <input type="date" name="submittedOn" value={filters.submittedOn} onChange={handleFilterChange} />
           </label>
 
           <button
@@ -326,11 +321,6 @@ function MandatoryRemovalRequests() {
                           <p>
                             <strong>Reason type:</strong> {REASON_TYPES[r.reasonType] || r.reasonType}
                           </p>
-                          {r.relatedCourseCode && (
-                            <p>
-                              <strong>Other course in the same term:</strong> {r.relatedCourseCode}
-                            </p>
-                          )}
                           <p>
                             <strong>Advisor's explanation:</strong> {r.reason}
                           </p>

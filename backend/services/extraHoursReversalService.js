@@ -6,6 +6,7 @@ import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
 import WalletTransaction from "../models/WalletTransaction.js";
 import { AdvisingError } from "./advisingService.js";
+import { notifyStudent } from "./notificationService.js";
 import { loadExtraHoursReversalEligibility } from "./extraHoursReversalEligibility.js";
 
 /*
@@ -464,6 +465,25 @@ export async function reverseExtraHoursCharge({ actor, recordId }) {
     await session.withTransaction(async () => {
       outcome = await reverseInside({ actorId, recordId, session });
     });
+
+    // Requirement 117: a refund or a cancelled deferred charge is reported to the student
+    try {
+      const request = await ExtraHoursRequest.findById(outcome.request.id).select("student").lean();
+      const refunded = outcome.record.status === "refunded";
+      if (request?.student) {
+        await notifyStudent(request.student, "advising", {
+          title: refunded ? "Extra-hours payment refunded" : "Extra-hours deferred charge cancelled",
+          message: refunded
+            ? `EGP ${outcome.record.amount} was refunded to your wallet. The related extra hours were removed from your schedule.`
+            : `The EGP ${outcome.record.amount} extra-hours charge was removed from your next installment. The related extra hours were removed from your schedule.`,
+          type: refunded ? "extraHoursRefunded" : "extraHoursChargeCancelled",
+          link: "/my/financial-history",
+        });
+      }
+    } catch (error) {
+      console.error("Failed to send the reversal notification:", error.message);
+    }
+
     return outcome;
   } catch (error) {
     if (error instanceof AdvisingError) throw error;

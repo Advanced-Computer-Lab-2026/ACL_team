@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import ExtraHoursHistory, { ExtraHoursStatus } from "./ExtraHoursHistory.jsx";
 import { Link } from "react-router-dom";
 import { Info, Lock } from "lucide-react";
 import { useConfirm, useToast } from "./feedbackContext.js";
@@ -16,15 +17,6 @@ const DECISION_LABELS = {
   approved: "Approved",
   rejected: "Rejected",
   withdrawn: "Withdrawn",
-};
-const SETTLEMENT_STATUS_LABELS = {
-  notAvailable: "Not applicable yet",
-  awaitingPaymentChoice: "Awaiting Payment Choice",
-  paid: "Paid",
-  deferredToNextInstallment: "Deferred to Next Installment",
-  failed: "Failed",
-  cancelled: "Cancelled",
-  refunded: "Refunded",
 };
 
 // A reason the request form is unavailable: what it is, why, and a link to the fix when there is one
@@ -327,61 +319,53 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
       {requests.length === 0 ? (
         <p className="acad-empty">No extra-hours requests yet.</p>
       ) : (
-        <div className="acad-table">
-          <table>
-            <thead>
-              <tr>
-                <th>Submitted</th>
-                <th>Courses</th>
-                <th>Hours</th>
-                <th>Cost (EGP)</th>
-                <th>Decision</th>
-                <th>Settlement status</th>
-                <th>Decision history</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {requests.map((r) => (
-                <tr key={r._id}>
-                  <td>{new Date(r.createdAt).toLocaleDateString()}</td>
-                  <td>{r.items.map((i) => `${i.courseCode} (${i.hours}h)`).join(", ")}</td>
-                  <td>{r.requestedHours}</td>
-                  <td>{r.totalCost}</td>
-                  <td>{DECISION_LABELS[r.decision] || r.decision || "Pending"}</td>
-                  <td>{SETTLEMENT_STATUS_LABELS[r.settlementStatus] || r.settlementStatus || "—"}</td>
-                  <td>
-                    {r.decisionNote || (r.decision === "pending" ? "Awaiting coordinator decision." : "—")}
-                    {r.decidedAt && (
-                      <small style={{ display: "block", marginTop: "4px" }}>
-                        {r.decidedBy?.fullName ? `${r.decidedBy.fullName} · ` : ""}
-                        {new Date(r.decidedAt).toLocaleString()}
-                      </small>
-                    )}
-                    {r.withdrawnAt && (
-                      <small style={{ display: "block", marginTop: "4px" }}>
-                        Withdrawn {new Date(r.withdrawnAt).toLocaleString()}
-                      </small>
-                    )}
-                  </td>
-                  <td>
-                    {canRequest &&
-                      r.decision === "pending" &&
-                      String(r.advisor?._id || r.advisor || "") === String(user?._id || user?.id || "") && (
-                        <button
-                          type="button"
-                          className="button secondary"
-                          disabled={Boolean(withdrawingId)}
-                          onClick={() => handleWithdraw(r)}
-                        >
-                          {withdrawingId === r._id ? "Withdrawing..." : "Withdraw"}
-                        </button>
-                      )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="eh-cards">
+          {requests.map((r, index) => {
+            const mine =
+              canRequest &&
+              r.decision === "pending" &&
+              String(r.advisor?._id || r.advisor || "") === String(user?._id || user?.id || "");
+
+            return (
+              <article key={r._id} className="eh-card">
+                <header className="eh-card-head">
+                  <div>
+                    <strong>Submitted {new Date(r.createdAt).toLocaleDateString()}</strong>
+                    <small>
+                      {r.requestedHours} hour{r.requestedHours === 1 ? "" : "s"} · EGP {r.totalCost}
+                    </small>
+                  </div>
+                  <ExtraHoursStatus request={r} />
+                </header>
+
+                <ul className="eh-card-courses">
+                  {r.items.map((i) => (
+                    <li key={i.courseCode}>
+                      <span>{i.courseCode}{i.courseName ? ` – ${i.courseName}` : ""}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <details className="eh-card-history" open={index === 0}>
+                  <summary>Status and decision history</summary>
+                  <ExtraHoursHistory request={r} />
+                </details>
+
+                {mine && (
+                  <div className="eh-card-actions">
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={Boolean(withdrawingId)}
+                      onClick={() => handleWithdraw(r)}
+                    >
+                      {withdrawingId === r._id ? "Withdrawing..." : "Withdraw request"}
+                    </button>
+                  </div>
+                )}
+              </article>
+            );
+          })}
         </div>
       )}
     </div>

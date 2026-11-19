@@ -122,11 +122,11 @@ function validateAllowance(course, slots) {
       return `${course.code} has no ${slot.type.toLowerCase()} hours, so it cannot have a ${slot.type.toLowerCase()} slot.`;
     }
 
-    const key = `${slot.type}-${Number(slot.groupNumber)}`;
+    const key = `${slot.type}-${lectureGroupKey(slot)}-${Number(slot.groupNumber)}`;
     counts[key] = (counts[key] || 0) + 1;
 
     if (counts[key] > a.meetings) {
-      return `${slot.type} group ${slot.groupNumber} can only meet ${a.meetings} time(s) a week (${a.hours} ${slot.type.toLowerCase()} hours).`;
+      return `${slot.type} group ${slot.groupNumber}${lectureGroupKey(slot) ? ` of lecture group ${lectureGroupKey(slot)}` : ""} can only meet ${a.meetings} time(s) a week (${a.hours} ${slot.type.toLowerCase()} hours).`;
     }
   }
 
@@ -143,6 +143,15 @@ const WIZARD_STEPS = ["Course", "People", "Slots"];
 /* ------------------------------------------------------------------ *
  * HELPERS
  * ------------------------------------------------------------------ */
+
+// Tutorials and labs are numbered inside their lecture group (every lecture group has its own
+// tutorials 1, 2, 3, ...), so two slots are the same section only when the lecture group matches too.
+const lectureGroupKey = (slot) =>
+  slot.type === "Lecture" || slot.lectureGroup === undefined || slot.lectureGroup === null || slot.lectureGroup === ""
+    ? ""
+    : String(Number(slot.lectureGroup));
+const sameSection = (a, b) =>
+  a.type === b.type && Number(a.groupNumber) === Number(b.groupNumber) && lectureGroupKey(a) === lectureGroupKey(b);
 
 const emptySlot = () => ({
   type: "Lecture",
@@ -464,7 +473,7 @@ function groupSlots(slots) {
     type,
     slots: slots
       .filter((s) => s.type === type)
-      .sort((a, b) => Number(a.groupNumber) - Number(b.groupNumber)),
+      .sort((a, b) => Number(lectureGroupKey(a)) - Number(lectureGroupKey(b)) || Number(a.groupNumber) - Number(b.groupNumber)),
   })).filter((g) => g.slots.length > 0);
 }
 
@@ -633,10 +642,11 @@ function withPartnerDefaults(prev, next, others) {
   const partnerType = PARTNER[next.type];
 
   if (next.type !== prev.type) {
-    const mine = others.filter((o) => o.type === next.type).map((o) => Number(o.groupNumber));
+    const keyOf = (o) => `${lectureGroupKey(o)}|${Number(o.groupNumber)}`;
+    const mine = others.filter((o) => o.type === next.type).map(keyOf);
     const waiting = others
-      .filter((o) => o.type === partnerType && !mine.includes(Number(o.groupNumber)))
-      .sort((a, b) => Number(a.groupNumber) - Number(b.groupNumber))[0];
+      .filter((o) => o.type === partnerType && !mine.includes(keyOf(o)))
+      .sort((a, b) => Number(lectureGroupKey(a)) - Number(lectureGroupKey(b)) || Number(a.groupNumber) - Number(b.groupNumber))[0];
 
     return waiting
       ? {
@@ -648,8 +658,8 @@ function withPartnerDefaults(prev, next, others) {
       : next;
   }
 
-  if (Number(next.groupNumber) !== Number(prev.groupNumber)) {
-    const partner = others.find((o) => o.type === partnerType && Number(o.groupNumber) === Number(next.groupNumber));
+  if (Number(next.groupNumber) !== Number(prev.groupNumber) || lectureGroupKey(next) !== lectureGroupKey(prev)) {
+    const partner = others.find((o) => sameSection({ ...o, type: next.type }, next) && o.type === partnerType);
 
     if (partner) {
       return {
@@ -668,7 +678,7 @@ function partnerCapacityFor(slot, others) {
   const partnerType = PARTNER[slot.type];
   if (!partnerType) return undefined;
 
-  const partner = others.find((o) => o.type === partnerType && Number(o.groupNumber) === Number(slot.groupNumber));
+  const partner = others.find((o) => o.type === partnerType && sameSection({ ...o, type: slot.type }, slot));
   return partner ? Number(partner.maxCapacity) : undefined;
 }
 
@@ -1035,7 +1045,7 @@ function CourseOfferings() {
 
           // Changing one capacity of a tutorial/lab pair changes the other
           const isPartner =
-            PARTNER[next.type] === s.type && Number(s.groupNumber) === Number(next.groupNumber);
+            PARTNER[next.type] === s.type && sameSection({ ...s, type: next.type }, next);
 
           return isPartner && String(next.maxCapacity) !== String(prev.maxCapacity)
             ? { ...s, maxCapacity: next.maxCapacity }
@@ -1073,7 +1083,7 @@ function CourseOfferings() {
 
       if (problem) return push("error", `Slot ${i + 1}: ${problem}`);
 
-      const key = `${slot.type}-${Number(slot.groupNumber)}-${slot.day}-${slot.timeSlotId}`;
+      const key = `${slot.type}-${lectureGroupKey(slot)}-${Number(slot.groupNumber)}-${slot.day}-${slot.timeSlotId}`;
 
       if (keys.has(key)) {
         return push("error", `Duplicate ${slot.type} group ${slot.groupNumber} at the same day and time.`);
@@ -1203,13 +1213,16 @@ function CourseOfferings() {
   function startAddSlot(offering) {
     const base = emptySlotFor(offering.course);
     const allowance = allowanceFor(offering.course)[base.type];
-    const ofType = (offering.slots || []).filter((s) => s.type === base.type);
+    // Numbers continue across lecture groups (group 1: 1-4, group 2: 5-8 ...); a group that still has
+    // room is filled first, and a new number is the next one after every group's
+    const allOfType = (offering.slots || []).filter((s) => s.type === base.type);
+    const ofType = allOfType.filter((s) => lectureGroupKey(s) === lectureGroupKey(base));
 
     // Fill a group that still has room for another weekly meeting first
     const open = [...new Set(ofType.map((s) => Number(s.groupNumber)))]
       .sort((a, b) => a - b)
       .find((g) => ofType.filter((s) => Number(s.groupNumber) === g).length < allowance.meetings);
-    const next = Math.max(0, ...ofType.map((s) => Number(s.groupNumber))) + 1;
+    const next = Math.max(0, ...allOfType.map((s) => Number(s.groupNumber))) + 1;
 
     setNewSlot({ ...base, groupNumber: open ?? next });
     setAddingSlot(true);

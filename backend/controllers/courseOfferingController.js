@@ -127,6 +127,19 @@ function isSpecialCourse(course) {
   return specialPrefixes.some((prefix) => code.startsWith(prefix));
 }
 
+/*
+ * A tutorial or lab section is identified by its lecture group AND its number:
+ * every lecture group has its own tutorials 1, 2, 3, ... A lecture is identified
+ * by its number alone. English / German tutorials carry no lecture group.
+ */
+function lgKey(slot) {
+  return lectureGroupOf(slot) ?? null;
+}
+
+function sameSection(a, b) {
+  return a.type === b.type && Number(a.groupNumber) === Number(b.groupNumber) && lgKey(a) === lgKey(b);
+}
+
 /* 2 hours = 1 lecture, tutorial or lab: required slots per week = ceil(hours / 2) */
 const requiredMeetings = (hours) => Math.ceil(Number(hours || 0) / 2);
 
@@ -443,7 +456,7 @@ const instructorClashMessage = ({ slot, instructor }) =>
   `Instructor ${instructor} already teaches ${slot.course?.code || "another course"} on ${slot.day} ${slot.startTime}-${slot.endTime}.`;
 
 /* Same type + group number cannot meet twice at overlapping times in one offering */
-async function findGroupDuplicate({ offering, type, groupNumber, day, startTime, endTime, excludeSlotId }) {
+async function findGroupDuplicate({ offering, type, groupNumber, lectureGroup, day, startTime, endTime, excludeSlotId }) {
   const query = {
     offering,
     type,
@@ -452,6 +465,9 @@ async function findGroupDuplicate({ offering, type, groupNumber, day, startTime,
     startTime: { $lt: endTime },
     endTime: { $gt: startTime },
   };
+
+  // Tutorial 1 of lecture group 2 is a different section from tutorial 1 of lecture group 1
+  if (type !== "Lecture") query.lectureGroup = lgKey({ type, lectureGroup });
 
   if (excludeSlotId) query._id = { $ne: excludeSlotId };
 
@@ -558,18 +574,11 @@ function checkSectionCapacity(allSlots, courseDoc, referenceCapacity = new Map()
 
   for (const type of ["Tutorial", "Lab"]) {
     const sections = new Map(); // `${lectureGroup}|${number}` -> capacity
-    const parentOf = new Map(); // number -> lecture group
 
     for (const s of allSlots) {
       if (s.type !== type || !s.lectureGroup) continue;
       const number = Number(s.groupNumber);
       const parent = Number(s.lectureGroup);
-
-      if (parentOf.has(number) && parentOf.get(number) !== parent) {
-        return `${type} ${number} cannot belong to lecture groups ${parentOf.get(number)} and ${parent} at once.`;
-      }
-
-      parentOf.set(number, parent);
       const key = `${parent}|${number}`;
       sections.set(key, Math.max(sections.get(key) || 0, Number(s.maxCapacity)));
     }
@@ -633,13 +642,9 @@ function checkLabMatchesTutorial(courseDoc, others, candidate) {
   if (!partnerType || !(Number(courseDoc?.tutorialHours) > 0 && Number(courseDoc?.labHours) > 0)) return null;
 
   const n = Number(candidate.groupNumber);
-  const partners = others.filter((s) => s.type === partnerType && Number(s.groupNumber) === n);
-  const parent = partners.find((s) => s.lectureGroup != null)?.lectureGroup;
-
-  if (parent != null && Number(candidate.lectureGroup) !== Number(parent)) {
-    return `${candidate.type} ${n} must belong to lecture group ${parent}, the same as ${partnerType.toLowerCase()} ${n}.`;
-  }
-
+  // Tutorial n and lab n are partners inside one lecture group; the same number in another
+  // lecture group is a different section, so there is nothing to mismatch here.
+  void n; void partnerType;
   return null;
 }
 
@@ -654,7 +659,9 @@ const partnersOf = (others, candidate) =>
   PARTNER_TYPE[candidate.type]
     ? others.filter(
         (s) =>
-          s.type === PARTNER_TYPE[candidate.type] && Number(s.groupNumber) === Number(candidate.groupNumber)
+          s.type === PARTNER_TYPE[candidate.type] &&
+          Number(s.groupNumber) === Number(candidate.groupNumber) &&
+          lgKey(s) === lgKey(candidate)
       )
     : [];
 
@@ -666,14 +673,18 @@ function partnerCapacityOf(others, candidate) {
 /* The same two rules for a whole new offering: numbers run 1..k with no gaps */
 function checkBatchNumbering(courseDoc, slots) {
   for (const type of ["Lecture", "Tutorial", "Lab"]) {
-    const numbers = [...new Set(slots.filter((s) => s.type === type).map((s) => Number(s.groupNumber)))].sort(
-      (a, b) => a - b
-    );
+    // Lectures, tutorials and labs are each numbered 1..k across the whole offering: lecture group 1 has
+    // tutorials 1-4, lecture group 2 continues with 5-8, and so on
+    const byGroup = new Map([[type, new Set(slots.filter((x) => x.type === type).map((x) => Number(x.groupNumber)))]]);
 
-    for (let i = 0; i < numbers.length; i++) {
-      if (numbers[i] !== i + 1) {
-        const name = type.toLowerCase();
-        return `${type} ${numbers[i]} cannot be created before ${name} ${i + 1}. Create ${name} ${i + 1} first.`;
+    for (const set of byGroup.values()) {
+      const numbers = [...set].sort((a, b) => a - b);
+
+      for (let i = 0; i < numbers.length; i++) {
+        if (numbers[i] !== i + 1) {
+          const name = type.toLowerCase();
+          return `${type} ${numbers[i]} cannot be created before ${name} ${i + 1}. Create ${name} ${i + 1} first.`;
+        }
       }
     }
   }
@@ -716,6 +727,9 @@ function sharedStudentsReason(a, b) {
       : null;
   }
 
+  // Tutorials and labs of different lecture groups are different students
+  if (lgKey(a) != null && lgKey(b) != null && lgKey(a) !== lgKey(b)) return null;
+
   return Number(a.groupNumber) === Number(b.groupNumber) ? `the same section number ${a.groupNumber}` : null;
 }
 
@@ -734,7 +748,7 @@ function checkLectureGroupClash(allSlots) {
       if (!slotsOverlap(a, b)) continue;
 
       // The same section meeting twice is handled by the duplicate check
-      if (a.type === b.type && Number(a.groupNumber) === Number(b.groupNumber)) continue;
+      if (sameSection(a, b)) continue;
 
       const reason = sharedStudentsReason(a, b);
 
@@ -774,7 +788,7 @@ async function findCohortClash({ term, eligibleGroups, candidate, excludeSlotId 
 
   for (const other of overlapping) {
     // The same section meeting twice is handled by the duplicate check
-    if (other.type === candidate.type && Number(other.groupNumber) === Number(candidate.groupNumber)
+    if (sameSection(other, candidate)
       && String(other.course?._id ?? other.course) === String(candidate.course ?? "")) continue;
 
     const reason = sharedStudentsReason(other, candidate);
@@ -793,6 +807,7 @@ async function checkGroupSlotLimit({ offering, courseDoc, merged, excludeSlotId 
   if (!(limit > 0)) return null;
 
   const query = { offering, type: merged.type, groupNumber: Number(merged.groupNumber) };
+  if (merged.type !== "Lecture") query.lectureGroup = lgKey(merged);
   if (excludeSlotId) query._id = { $ne: excludeSlotId };
 
   const currentCount = await Slot.countDocuments(query);
@@ -916,7 +931,7 @@ export async function findTermConflicts(termId) {
       const offeringA = byId.get(String(a.offering));
       const offeringB = byId.get(String(b.offering));
       const sameOffering = String(a.offering) === String(b.offering);
-      const sameSection = a.type === b.type && Number(a.groupNumber) === Number(b.groupNumber) && sameOffering;
+      const sameSectionHere = sameSection(a, b) && sameOffering;
 
       if (ENFORCE_ROOM_CLASH && roomKey(a.room) === roomKey(b.room)) {
         conflicts.push({ kind: "room", detail: `both use room ${a.room}`, a: describe(a), b: describe(b) });
@@ -929,7 +944,7 @@ export async function findTermConflicts(termId) {
         }
       }
 
-      if (!sameSection && offeringA && offeringB && (sameOffering || sameCohort(offeringA, offeringB))) {
+      if (!sameSectionHere && offeringA && offeringB && (sameOffering || sameCohort(offeringA, offeringB))) {
         const reason = sharedStudentsReason(a, b);
         if (reason) {
           conflicts.push({ kind: "students", detail: `the same students attend both (${reason})`, a: describe(a), b: describe(b) });
@@ -975,7 +990,7 @@ async function ownClashIssue(offering) {
 async function publishBlockers(offering) {
   const issues = [];
 
-  const slots = await Slot.find({ offering: offering._id }).select("type groupNumber").lean();
+  const slots = await Slot.find({ offering: offering._id }).select("type groupNumber lectureGroup").lean();
   const course =
     offering.course?.lectureHours !== undefined
       ? offering.course
@@ -1024,16 +1039,27 @@ async function publishBlockers(offering) {
 
   // Every tutorial has the lab with the same number, and the other way round
   if (required.Tutorial > 0 && required.Lab > 0) {
-    const numbersOf = (type) => new Set(slots.filter((s) => s.type === type).map((s) => Number(s.groupNumber)));
+    // Pairs are per lecture group: tutorial 2 of lecture group 1 goes with lab 2 of lecture group 1
+    const keyOf = (s) => `${lgKey(s) ?? ""}|${Number(s.groupNumber)}`;
+    const numbersOf = (type) => new Set(slots.filter((s) => s.type === type).map(keyOf));
     const tutorials = numbersOf("Tutorial");
     const labs = numbersOf("Lab");
+    const describeKey = (key, name) => {
+      const [group, n] = key.split("|");
+      return `${name} ${n}${group ? ` of lecture group ${group}` : ""}`;
+    };
+    const ordered = (set) => [...set].sort((a, b) => {
+      const [ga, na] = a.split("|").map(Number);
+      const [gb, nb] = b.split("|").map(Number);
+      return ga - gb || na - nb;
+    });
 
-    for (const n of [...tutorials].sort((a, b) => a - b)) {
-      if (!labs.has(n)) issues.push(`tutorial ${n} has no lab ${n}`);
+    for (const key of ordered(tutorials)) {
+      if (!labs.has(key)) issues.push(`${describeKey(key, "tutorial")} has no lab ${key.split("|")[1]}`);
     }
 
-    for (const n of [...labs].sort((a, b) => a - b)) {
-      if (!tutorials.has(n)) issues.push(`lab ${n} has no tutorial ${n}`);
+    for (const key of ordered(labs)) {
+      if (!tutorials.has(key)) issues.push(`${describeKey(key, "lab")} has no tutorial ${key.split("|")[1]}`);
     }
   }
 
@@ -1159,7 +1185,7 @@ export async function createCourseOffering(req, res) {
       if (notAllowed) {
         return res.status(400).json({ message: `Slot ${i + 1}: ${notAllowed}` });
       }
-      const typeKey = `${slot.type}-${Number(slot.groupNumber)}-${slot.day}-${slot.startTime}`;
+      const typeKey = `${slot.type}-${lgKey(slot) ?? ""}-${Number(slot.groupNumber)}-${slot.day}-${slot.startTime}`;
       if (typeGroupKeys.has(typeKey)) {
         return res.status(400).json({
           message: `Duplicate ${slot.type} group ${slot.groupNumber} in this offering.`,
@@ -1178,7 +1204,7 @@ export async function createCourseOffering(req, res) {
 
         if (!overlaps) continue;
 
-        if (prev.type === slot.type && Number(prev.groupNumber) === Number(slot.groupNumber)) {
+        if (sameSection(prev, slot)) {
           return res.status(400).json({
             message: `Slot ${i + 1}: ${slot.type} group ${slot.groupNumber} is already scheduled at ${slot.day} ${prev.startTime}-${prev.endTime} in this offering.`,
           });
@@ -1191,9 +1217,7 @@ export async function createCourseOffering(req, res) {
         }
       }
 
-      const sameGroupCount = slots.filter(
-        (x) => x.type === slot.type && Number(x.groupNumber) === Number(slot.groupNumber)
-      ).length;
+      const sameGroupCount = slots.filter((x) => sameSection(x, slot)).length;
       const groupLimit = requiredComponents(courseDoc)[slot.type];
 
       if (groupLimit > 0 && sameGroupCount > groupLimit) {
@@ -1254,7 +1278,7 @@ export async function createCourseOffering(req, res) {
     // Tutorial N and lab N in the same request share one capacity: the tutorial's
     for (const slot of slots) {
       if (slot.type !== "Lab") continue;
-      const tutorial = slots.find((s) => s.type === "Tutorial" && Number(s.groupNumber) === Number(slot.groupNumber));
+      const tutorial = slots.find((s) => s.type === "Tutorial" && sameSection(s, { ...slot, type: "Tutorial" }));
       if (tutorial) slot.maxCapacity = tutorial.maxCapacity;
     }
 
@@ -1534,6 +1558,7 @@ export async function addCourseOfferingSlot(req, res) {
       offering: offering._id,
       type: data.type,
       groupNumber: data.groupNumber,
+      lectureGroup: data.lectureGroup,
       day: data.day,
       startTime: data.startTime,
       endTime: data.endTime,
@@ -1674,6 +1699,7 @@ export async function updateCourseOfferingSlot(req, res) {
       offering: offering._id,
       type: merged.type,
       groupNumber: merged.groupNumber,
+      lectureGroup: merged.lectureGroup,
       day: merged.day,
       startTime: merged.startTime,
       endTime: merged.endTime,

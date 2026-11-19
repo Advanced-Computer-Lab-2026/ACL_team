@@ -175,6 +175,17 @@ describe("Whole-schedule swaps (Reqs 35-39)", { concurrency: false }, () => {
     const notification = await Notification.findOne({ recipient: fx.hana._id }).lean();
     assert.equal(notification.type, "swapRequestOpened");
 
+    // Req 117: students who could complete the swap (in the desired group, same courses) are told it is open;
+    // the requester's identity is not in the notice
+    const available = await Notification.find({ type: "swapRequestAvailable" }).lean();
+    const inDesiredGroup = await StudentSchedule.find({ template: fx.templates[2]._id, student: { $ne: fx.hana._id } }).lean();
+    assert.equal(available.length, inDesiredGroup.length);
+    assert.deepEqual(
+      available.map((n) => String(n.recipient)).sort(),
+      inDesiredGroup.map((s) => String(s.student)).sort()
+    );
+    assert.ok(!available.some((n) => /Hana/i.test(n.message)));
+
     // Only one active request
     await expectError(
       createSwapRequest(fx.hana, { desiredTemplateIds: [String(fx.templates[3]._id)] }, NOW),

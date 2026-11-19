@@ -11,11 +11,6 @@ import { findApprovedExitExamCourseCode, findRemainingFailedCourses } from "./ex
 import { findCurrentTerm } from "./weeklyScheduleService.js";
 import { notifyRole, notifyStudent } from "./notificationService.js";
 
-import {
-  createNotifications,
-  notifyActiveCoordinators,
-  safelyNotify,
-} from "./inAppNotificationService.js";
 /*
 | Member 7 - Graduation plans
 |
@@ -658,19 +653,10 @@ export async function submitGraduationPlan(user, planId, now = new Date()) {
     link: "/graduation-plans/review",
   });
 
+  // (Requirement 120: the coordinator was notified just above)
   const saved = await loadPopulatedPlan(plan._id);
-  
-// Req 120: notify coordinators when a graduation plan is submitted.
-await safelyNotify(() =>
-  notifyActiveCoordinators({
-    title: "Graduation plan submitted",
-    message: `A graduation plan for ${saved.student.fullName} has been submitted and requires your review.`,
-    type: "graduation_plan_submitted",
-    link: `/graduation-plans/review/${planId}`,
-  })
-);
 
-return planDetail(saved, validatePlan(context, saved.assignments));
+  return planDetail(saved, validatePlan(context, saved.assignments));
 }
 
 // Requirement 110 (Advisor): every plan I created, including my private Drafts

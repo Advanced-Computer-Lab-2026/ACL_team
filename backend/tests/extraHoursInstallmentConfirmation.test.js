@@ -9,6 +9,7 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import Course from "../models/Course.js";
 import ExtraHoursFinancialRecord from "../models/ExtraHoursFinancialRecord.js";
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
+import Notification from "../models/Notification.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
 import WalletTransaction from "../models/WalletTransaction.js";
@@ -295,6 +296,8 @@ describe("next-installment confirmation", { concurrency: false }, () => {
     assert.equal(response.body.walletBalance, 2500);
     assert.equal(response.body.checkoutUrl, undefined);
     assert.equal(response.body.request.settlementStatus, "deferredToNextInstallment");
+    // Req 117: the student is told the amount was added to the next installment
+    assert.equal(await Notification.countDocuments({ recipient: student._id, type: "extraHoursDeferred" }), 1);
     assert.equal(response.body.request.settlementOption, "nextInstallment");
     assert.equal(response.body.request.paymentMethod, null);
     assert.equal(response.body.request.paidAt, null);

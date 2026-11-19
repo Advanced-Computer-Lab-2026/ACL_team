@@ -9,6 +9,7 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import Course from "../models/Course.js";
 import ExtraHoursFinancialRecord from "../models/ExtraHoursFinancialRecord.js";
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
+import Notification from "../models/Notification.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
 import WalletTransaction from "../models/WalletTransaction.js";
@@ -198,6 +199,8 @@ describe("wallet payment and activation", { concurrency: false }, () => {
     const response = await pay(student, request._id);
 
     assert.equal(response.status, 200);
+    // Req 117: the student is told the payment was received
+    assert.equal(await Notification.countDocuments({ recipient: student._id, type: "extraHoursPaid" }), 1);
     assert.equal(response.body.walletBalance, 900);
     assert.equal(response.body.request.settlementStatus, "paid");
     assert.equal(response.body.request.paymentMethod, "wallet");

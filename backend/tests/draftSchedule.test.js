@@ -74,7 +74,7 @@ async function createStaff(role, email) {
   return User.create({ fullName: email.split("@")[0], email, password: "x", role });
 }
 
-async function createTerm({ season = "Spring", advisingDeadlineInDays = 10 } = {}) {
+async function createTerm({ season = "Winter", advisingDeadlineInDays = 10 } = {}) {
   const now = Date.now();
   return AcademicTerm.create({
     academicYear: "2026/2027",
@@ -88,7 +88,7 @@ async function createTerm({ season = "Spring", advisingDeadlineInDays = 10 } = {
   });
 }
 
-async function setup() {
+async function setup(season = "Winter") {
   const advisor = await createStaff("advisor", "advisor@guc.edu.eg");
   const otherAdvisor = await createStaff("advisor", "other@guc.edu.eg");
   const coordinator = await createStaff("coordinator", "coordinator@guc.edu.eg");
@@ -100,11 +100,11 @@ async function setup() {
     studentType: "advising",
     studentId: "64-12345",
     major: "CS",
-    currentSemester: 5,
+    currentSemester: 5, // odd semester = Winter: mandatory courses only open in the student's own season
     gpa: 2.5,
     assignedAdvisor: advisor._id,
   });
-  const term = await createTerm();
+  const term = await createTerm({ season });
   return { advisor, otherAdvisor, coordinator, student, term };
 }
 
@@ -155,7 +155,7 @@ test("Req 62: only one schedule per student per term", async () => {
 
 test("Req 62: no draft after the advising deadline", async () => {
   const { advisor, student } = await setup();
-  const closed = await createTerm({ season: "Winter", advisingDeadlineInDays: -1 });
+  const closed = await createTerm({ season: "Spring", advisingDeadlineInDays: -1 });
 
   const { status, body } = await call(advisor, "POST", draftPath(student), { termId: closed._id });
 
@@ -165,7 +165,7 @@ test("Req 62: no draft after the advising deadline", async () => {
 
 test("Req 62: draft terms list only terms still open for advising", async () => {
   const { advisor, term } = await setup();
-  await createTerm({ season: "Winter", advisingDeadlineInDays: -1 });
+  await createTerm({ season: "Spring", advisingDeadlineInDays: -1 });
 
   const { status, body } = await call(advisor, "GET", "/api/drafts/terms");
 
@@ -214,8 +214,8 @@ async function fail(student, course) {
 }
 
 // Student in semester 5 who failed CSEN 301 and never attended CSEN 401
-async function setupMandatory() {
-  const context = await setup();
+async function setupMandatory(season = "Winter") {
+  const context = await setup(season);
   const failed = await createCourse("CSEN 301", 3, 4);
   const unattended = await createCourse("CSEN 401", 4, 6);
   const notOffered = await createCourse("CSEN 302", 3, 2);
@@ -313,6 +313,23 @@ test("Req 63: selecting needs an editable draft", async () => {
   assert.equal(body.error.code, "DRAFT_NOT_EDITABLE");
 });
 
+test("Req 63: mandatory courses open only in the season the student is in", async () => {
+  // The student is in semester 5 (odd = Winter), so a Spring term offers none of the mandatory courses
+  const { advisor, student, failed } = await setupMandatory();
+  const spring = await createTerm({ season: "Spring" });
+  await offer(failed, spring);
+  assert.equal((await call(advisor, "POST", draftPath(student), { termId: spring._id })).status, 201);
+
+  const { body } = await call(advisor, "GET", `${draftPath(student)}?termId=${spring._id}`);
+  const candidate = body.mandatory.candidates.find((c) => c.code === "CSEN 301");
+  assert.equal(candidate.offeredInTerm, false);
+  assert.match(candidate.unavailableReason, /Winter student/);
+
+  const picked = await call(advisor, "PUT", mandatoryPath(student), { termId: spring._id, courseIds: [failed._id] });
+  assert.equal(picked.status, 409);
+  assert.equal(picked.body.error.code, "NOT_OFFERED");
+});
+
 /* ---------------- Requirement 70 ---------------- */
 
 async function pass(student, course) {
@@ -343,7 +360,7 @@ async function setupEligible() {
   const os = await createCourse("CSEN 602", 6);
   const winterOnly = await Course.create({
     code: "CSEN 502", name: "Theory", creditHours: 6,
-    curriculum: [{ major: "CS", semester: 5 }], offeringSeason: ["Winter"],
+    curriculum: [{ major: "CS", semester: 5 }], offeringSeason: ["Spring"],
   });
   const dmetOnly = await Course.create({
     code: "DMET 501", name: "Media", creditHours: 4, curriculum: [{ major: "DMET", semester: 5 }],
@@ -368,7 +385,7 @@ test("Req 70: eligible courses follow progression, prerequisites, season and off
 
   assert.equal(status, 200);
   // CSEN 503 needs the failed CSEN 301, MATH 501 is passed, CSEN 602 is semester 6,
-  // CSEN 502 is Winter only, DMET 501 is another major, CSEN 605 is unpublished and
+  // CSEN 502 is Spring only, DMET 501 is another major, CSEN 605 is unpublished and
   // CSEN 301 / 401 are mandatory courses
   assert.deepEqual(eligibleCodes(body), ["CSEN 501"]);
 });
@@ -383,12 +400,12 @@ test("Req 70: a course becomes eligible once its prerequisite is passed", async 
   assert.ok(!body.mandatory.candidates.some((c) => c.code === "CSEN 301"));
 });
 
-test("Req 70: the Winter-only course is eligible in a Winter term", async () => {
+test("Req 70: the Spring-only course is eligible in a Spring term", async () => {
   const { advisor, student, winterOnly } = await setupEligible();
-  const winter = await createTerm({ season: "Winter" });
-  await offer(winterOnly, winter);
+  const spring = await createTerm({ season: "Spring" });
+  await offer(winterOnly, spring);
 
-  const { body } = await call(advisor, "GET", `${draftPath(student)}?termId=${winter._id}`);
+  const { body } = await call(advisor, "GET", `${draftPath(student)}?termId=${spring._id}`);
 
   assert.deepEqual(eligibleCodes(body), ["CSEN 502"]);
 });
@@ -740,7 +757,7 @@ test("Req 79: a new draft lists its missing courses", async () => {
   assert.equal(body.validation.issues.filter((i) => i.type === "MISSING_MANDATORY").length, 2);
   // CSEN 302 is not offered this term, so it is a note rather than an issue
   assert.equal(body.validation.notes.length, 1);
-  assert.match(body.validation.notes[0].message, /CSEN 302 \(failed\) has no published offering/);
+  assert.match(body.validation.notes[0].message, /CSEN 302 \(failed\) cannot be selected: no published offering/);
 });
 
 test("Req 79: slots, clashes, capacity, prerequisites, offerings and hours are all reported", async () => {

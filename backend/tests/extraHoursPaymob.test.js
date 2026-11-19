@@ -10,6 +10,7 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import Course from "../models/Course.js";
 import ExtraHoursFinancialRecord from "../models/ExtraHoursFinancialRecord.js";
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
+import Notification from "../models/Notification.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
 import WalletTransaction from "../models/WalletTransaction.js";
@@ -480,6 +481,8 @@ describe("Paymob extra-hours payment", () => {
     assert.equal(first.body.settlementStatus, "paid");
     assert.equal(second.status, 200);
     assert.equal(second.body.settlementStatus, "paid");
+    // Req 117: one "payment received" notice, even though the callback arrived twice
+    assert.equal(await Notification.countDocuments({ type: "extraHoursPaid" }), 1);
     assert.equal(paid.settlementStatus, "paid");
     assert.equal(paid.paymentMethod, "gateway");
     assert.equal(paid.activation.extraHoursApplied, 2);
@@ -516,6 +519,8 @@ describe("Paymob extra-hours payment", () => {
     assert.equal(stillPending.settlementStatus, "gatewayPending");
     assert.equal(failed.status, 200);
     assert.equal(after.settlementStatus, "failed");
+    // Req 117: the student is told the card payment failed
+    assert.equal(await Notification.countDocuments({ recipient: student._id, type: "extraHoursPaymentFailed" }), 1);
     assert.equal(after.paymentMethod ?? null, null);
     assert.equal(after.activation?.appliedAt ?? null, null);
     assert.equal(await ExtraHoursFinancialRecord.countDocuments({ origin: "payment" }), 0);

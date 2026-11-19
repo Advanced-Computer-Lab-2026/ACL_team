@@ -4,6 +4,7 @@ import ExtraHoursFinancialRecord from "../models/ExtraHoursFinancialRecord.js";
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import User from "../models/User.js";
 import { AdvisingError } from "./advisingService.js";
+import { notifyStudent } from "./notificationService.js";
 import { applyActivation } from "./extraHoursActivationService.js";
 import { NEXT_INSTALLMENT_LABEL } from "./extraHoursScheduleLinkService.js";
 
@@ -317,6 +318,12 @@ export async function confirmExtraHoursInstallment({ userId, requestId, body = {
     let outcome;
     await session.withTransaction(async () => {
       outcome = await confirmInside({ userId, requestId, session });
+    });
+    await notifyStudent(userId, "advising", {
+      title: "Extra hours added to your next installment",
+      message: `EGP ${outcome.financialRecord.amount} will be added to your next university installment (${outcome.financialRecord.deferredChargeReference}). Your approved extra hours are now active.`,
+      type: "extraHoursDeferred",
+      link: "/my/financial-history",
     });
     return outcome;
   } catch (error) {

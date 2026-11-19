@@ -295,7 +295,7 @@ describe("course offerings (Reqs 22, 23, 25, 26, 27)", { concurrency: false }, (
     // A tutorial cannot point at a lecture group that does not exist
     const noLecture = await request("POST", `/api/course-offerings/${f.offering._id}/slots`, {
       type: "Tutorial",
-      groupNumber: 5,
+      groupNumber: 1,
       lectureGroup: 9,
       day: "Thursday",
       startTime: "13:45",
@@ -478,14 +478,14 @@ describe("course offerings (Reqs 22, 23, 25, 26, 27)", { concurrency: false }, (
     assert.equal(created.status, 201);
     const url = `/api/course-offerings/${created.body.offering._id}`;
 
-    // Lab 2 before lab 1, and a lab in another lecture group than its tutorial
+    // Lab 2 before lab 1, and a lab in a lecture group that does not exist
     const labSkipped = await request("POST", `${url}/slots`, lab(2, "Thursday", "LB3"));
     assert.equal(labSkipped.status, 400);
     assert.match(labSkipped.body.message, /cannot be created before lab 1/);
 
     const labWrongGroup = await request("POST", `${url}/slots`, lab(1, "Thursday", "LB3", 2));
     assert.equal(labWrongGroup.status, 400);
-    assert.match(labWrongGroup.body.message, /same as tutorial 1/);
+    assert.match(labWrongGroup.body.message, /Lecture group 2 does not exist yet/);
 
     assert.equal((await request("POST", `${url}/slots`, lab(1, "Thursday", "LB3"))).status, 201);
 
@@ -493,10 +493,60 @@ describe("course offerings (Reqs 22, 23, 25, 26, 27)", { concurrency: false }, (
     assert.equal((await request("POST", `${url}/slots`, tutorial(2, "Sunday", "LB4"))).status, 201);
     const incomplete = await request("PATCH", `${url}/publication`, { published: true });
     assert.equal(incomplete.status, 409);
-    assert.match(incomplete.body.message, /tutorial 2 has no lab 2/);
+    assert.match(incomplete.body.message, /tutorial 2 of lecture group 1 has no lab 2/);
 
     assert.equal((await request("POST", `${url}/slots`, lab(2, "Monday", "LB5"))).status, 201);
     assert.equal((await request("PATCH", `${url}/publication`, { published: true })).status, 200);
+  });
+
+  test("tutorial and lab numbers continue across lecture groups", async () => {
+    const course = await Course.create({
+      code: "RST 301",
+      name: "Continuing numbers",
+      creditHours: 6,
+      curriculum: [{ major: "CS", semester: 5 }],
+      offeringSeason: ["Winter"],
+      lectureHours: 2,
+      tutorialHours: 2,
+      labHours: 2,
+    });
+    const lecture = (n, day, room) => ({ type: "Lecture", groupNumber: n, day, startTime: "10:00", endTime: "11:30", room, maxCapacity: 120 });
+    const section = (type, n, lectureGroup, day, time, room) => ({
+      type, groupNumber: n, lectureGroup, day, startTime: time[0], endTime: time[1], room, maxCapacity: 25,
+    });
+    const tut = ["11:45", "13:15"];
+    const lab = ["15:45", "17:15"];
+
+    // Lecture group 1 has tutorials 1-2 and labs 1-2; lecture group 2 continues with 3-4
+    const created = await createOffering({
+      course: course._id,
+      instructors: ["Dr. Restart"],
+      eligibleGroups: [{ major: "CS", semester: 5 }],
+      slots: [
+        lecture(1, "Saturday", "R-L1"), lecture(2, "Sunday", "R-L2"),
+        section("Tutorial", 1, 1, "Monday", tut, "R-T1"), section("Tutorial", 2, 1, "Tuesday", tut, "R-T2"),
+        section("Tutorial", 3, 2, "Wednesday", tut, "R-T3"), section("Tutorial", 4, 2, "Thursday", tut, "R-T4"),
+        section("Lab", 1, 1, "Monday", lab, "R-B1"), section("Lab", 2, 1, "Tuesday", lab, "R-B2"),
+        section("Lab", 3, 2, "Wednesday", lab, "R-B3"), section("Lab", 4, 2, "Thursday", lab, "R-B4"),
+      ],
+    });
+    assert.equal(created.status, 201);
+    assert.deepEqual(
+      (await Slot.distinct("groupNumber", { offering: created.body.offering._id, type: "Tutorial", lectureGroup: 2 })).sort(),
+      [3, 4]
+    );
+
+    const url = `/api/course-offerings/${created.body.offering._id}`;
+    assert.equal((await request("PATCH", `${url}/publication`, { published: true })).status, 200);
+
+    // The next tutorial after 4 is 5, so tutorial 6 cannot be created before it
+    const skipped = await request("POST", `${url}/slots`, section("Tutorial", 6, 2, "Saturday", tut, "R-T5"));
+    assert.equal(skipped.status, 400);
+    assert.match(skipped.body.message, /cannot be created before tutorial 5/);
+
+    // Starting again at 1 in another lecture group is not how numbering works any more
+    const restart = await request("POST", `${url}/slots`, section("Tutorial", 5, 2, "Saturday", tut, "R-T6"));
+    assert.equal(restart.status, 201);
   });
 
   test("a course with no lectures is assigned to a lecture group without creating a lecture first", async () => {
@@ -512,28 +562,28 @@ describe("course offerings (Reqs 22, 23, 25, 26, 27)", { concurrency: false }, (
       type: "Lab", groupNumber: n, lectureGroup, day, startTime: "13:45", endTime: "15:15", room, maxCapacity: capacity,
     });
 
-    // Labs for groups 1 and 2 with no lecture anywhere in the offering
+    // Lab 1 of lecture groups 1 and 2 with no lecture anywhere in the offering (each group restarts at 1)
     const created = await createOffering({
       course: acl._id,
       instructors: ["Dr. Acl"],
       eligibleGroups: [{ major: "CS", semester: 5 }],
-      slots: [lab(1, 1, "Saturday", "ACL-1"), lab(2, 2, "Sunday", "ACL-2")],
+      slots: [lab(1, 1, "Saturday", "ACL-1"), lab(1, 2, "Sunday", "ACL-2")],
     });
     assert.equal(created.status, 201);
-    assert.deepEqual(created.body.offering.slots.map((s) => [s.groupNumber, s.lectureGroup]), [[1, 1], [2, 2]]);
+    assert.deepEqual(created.body.offering.slots.map((s) => [s.groupNumber, s.lectureGroup]), [[1, 1], [1, 2]]);
 
-    // A third lab can be added for group 3, and the lab still needs a lecture group number
+    // Lab 1 of group 3 can be added, and the lab still needs a lecture group number
     const url = `/api/course-offerings/${created.body.offering._id}/slots`;
-    assert.equal((await request("POST", url, lab(3, 3, "Monday", "ACL-3"))).status, 201);
+    assert.equal((await request("POST", url, lab(1, 3, "Monday", "ACL-3"))).status, 201);
 
     // Lecture group 1 holds 120 seats in the other subjects of CS semester 5, so the
     // labs of group 1 (25 so far) can add up to 120 but no more
-    const tooMany = await request("POST", url, lab(4, 1, "Tuesday", "ACL-5", 100));
+    const tooMany = await request("POST", url, lab(2, 1, "Tuesday", "ACL-5", 100));
     assert.equal(tooMany.status, 400);
     assert.match(tooMany.body.message, /other subjects of this semester \(120\)/);
-    assert.equal((await request("POST", url, lab(4, 1, "Tuesday", "ACL-5", 95))).status, 201);
+    assert.equal((await request("POST", url, lab(2, 1, "Tuesday", "ACL-5", 95))).status, 201);
 
-    const noGroup = await request("POST", url, { ...lab(5, 4, "Tuesday", "ACL-4"), lectureGroup: undefined });
+    const noGroup = await request("POST", url, { ...lab(1, 4, "Tuesday", "ACL-4"), lectureGroup: undefined });
     assert.equal(noGroup.status, 400);
     assert.match(noGroup.body.message, /lecture group/);
 

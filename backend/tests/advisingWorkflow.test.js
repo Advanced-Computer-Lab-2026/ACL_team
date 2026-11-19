@@ -7,6 +7,7 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import AcademicTerm from "../models/AcademicTerm.js";
 import Course from "../models/Course.js";
 import CourseOffering from "../models/CourseOffering.js";
+import Notification from "../models/Notification.js";
 import ScheduleActivity from "../models/ScheduleActivity.js";
 import ScheduleHistory from "../models/ScheduleHistory.js";
 import SlotChangeRequest from "../models/SlotChangeRequest.js";
@@ -197,6 +198,10 @@ describe("ready for review, process and reopen an advising schedule (Reqs 80-82)
     const saved = await schedule(1);
     assert.equal(saved.status, "Ready for Student Review");
     assert.equal(saved.blockingStep, "Student to review the schedule");
+
+    // Req 117: the advising student is told the schedule is ready for review
+    const notes = await Notification.find({ recipient: f.students[0]._id, type: "advisingScheduleReadyForReview" }).lean();
+    assert.equal(notes.length, 1);
   });
 
   test("after that the slots are read-only and it cannot be marked ready twice", async () => {
@@ -270,6 +275,9 @@ describe("ready for review, process and reopen an advising schedule (Reqs 80-82)
     assert.ok(saved.processedAt);
     assert.equal(String(saved.processedBy), String(f.dina._id));
     assert.equal(saved.blockingStep, undefined);
+
+    // Req 117: the advising student is told the schedule was processed
+    assert.equal(await Notification.countDocuments({ recipient: f.students[0]._id, type: "advisingScheduleProcessed" }), 1);
   });
 
   test("processing is written to the schedule history", async () => {
@@ -341,6 +349,11 @@ describe("ready for review, process and reopen an advising schedule (Reqs 80-82)
     assert.equal(page.length, 1);
     assert.equal(page[0].reason, "The student needs a different lab");
     assert.equal(page[0].scheduleVersion, 2);
+
+    // Req 117: the student is told it was reopened, with the reason
+    const reopened = await Notification.find({ recipient: f.students[0]._id, type: "advisingScheduleReopened" }).lean();
+    assert.equal(reopened.length, 1);
+    assert.match(reopened[0].message, /different lab/);
   });
 
   test("a reopened draft can be edited again and goes through the steps once more", async () => {

@@ -33,7 +33,6 @@ import currentTermRoutes from "./routes/currentTermRoutes.js";
 import graduationPlanRoutes from "./routes/graduationPlanRoutes.js";
 // Member 7 - Exit exams (Reqs 108, 109, 115)
 import exitExamRoutes from "./routes/exitExamRoutes.js";
-import { sendAdvisingDeadlineReminders } from "./services/advisingDeadlineReminderService.js";
 
 import calendarRoutes from "./routes/calendarRoutes.js";
 // Login
@@ -201,14 +200,7 @@ async function startServer() {
     console.log("MongoDB connected");
     console.log("Database:", mongoose.connection.name);
 
-    const runDeadlineReminders = () => {
-      sendAdvisingDeadlineReminders().catch((error) => {
-        console.error("Failed to send advising deadline reminders:", error);
-      });
-    };
-    runDeadlineReminders();
-    const reminderTimer = setInterval(runDeadlineReminders, 60 * 60 * 1000);
-    reminderTimer.unref();
+    // Advising-deadline reminders (Req 121) are shown on the dashboard, not sent as notifications
 
     // A lecture group can have one template per tutorial number, so the old unique
     // index on (term, major, semester, groupNumber) has to go. The new index, which
