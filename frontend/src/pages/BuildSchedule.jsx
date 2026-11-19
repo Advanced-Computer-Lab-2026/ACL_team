@@ -50,7 +50,9 @@ function GroupCard({ group, hasCurrent, editable, busy, onChoose }) {
   return (
     <article className={`bs-group${group.assigned ? " assigned" : ""}${group.full ? " full" : ""}`}>
       <header>
-        <strong>Group {group.groupNumber}</strong>
+        <strong>
+          {group.lectureGroup ? `Lecture group ${group.lectureGroup} · ` : ""}Group {group.groupNumber}
+        </strong>
         {group.assigned && (
           <span className="bs-badge on">
             <Check size={13} /> Assigned
@@ -164,8 +166,8 @@ function BuildSchedule() {
     act(
       () =>
         component.assignedGroup
-          ? changeGroup(studentId, courseId, component.type, group.groupNumber)
-          : assignGroup(studentId, courseId, component.type, group.groupNumber),
+          ? changeGroup(studentId, courseId, component.type, group.groupNumber, group.lectureGroup)
+          : assignGroup(studentId, courseId, component.type, group.groupNumber, group.lectureGroup),
       component.assignedGroup ? "Group changed" : "Group assigned"
     );
 
@@ -447,7 +449,7 @@ function BuildSchedule() {
                 <div className="bs-groups">
                   {component.groups.map((group) => (
                     <GroupCard
-                      key={group.groupNumber}
+                      key={`${group.lectureGroup ?? ""}-${group.groupNumber}`}
                       group={group}
                       hasCurrent={Boolean(component.assignedGroup)}
                       editable={groups.editable}

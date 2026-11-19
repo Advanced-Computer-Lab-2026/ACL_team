@@ -8,6 +8,7 @@ import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
 import WalletTransaction from "../models/WalletTransaction.js";
 import { AdvisingError } from "./advisingService.js";
+import { notifyOnce } from "./notificationService.js";
 import { applyActivation, evaluateActivation, loadActivation } from "./extraHoursActivationService.js";
 import {
   PaymobCallError,
@@ -993,14 +994,35 @@ export async function handlePaymobCallback({ body, hmac }) {
   }
 
   if (transaction.success === false) {
-    return recordFailedCallback(request, located, transaction);
+    const failedResult = await recordFailedCallback(request, located, transaction);
+    // Requirement 117: the student hears that the payment failed (once per transaction)
+    if (failedResult?.body?.settlementStatus === "failed") {
+      await notifyOnce(request.student, `extraHoursPaymentFailed:${request._id}:${transaction.id}`, {
+        title: "Extra-hours payment failed",
+        message: "Your card payment for the approved extra hours did not go through. You can retry the payment from the Extra hours page.",
+        type: "extraHoursPaymentFailed",
+        link: "/my/extra-hours",
+      });
+    }
+    return failedResult;
   }
 
   if (!isCapturingSuccess(transaction)) {
     return callbackResult(200, { received: true, settlementStatus: request.settlementStatus });
   }
 
-  return callbackResult(200, await acceptCapture(request, located, transaction));
+  const accepted = await acceptCapture(request, located, transaction);
+
+  if (accepted?.settlementStatus === "paid" && !accepted.duplicateCapture) {
+    await notifyOnce(request.student, `extraHoursPaid:${request._id}:${transaction.id}`, {
+      title: "Extra-hours payment received",
+      message: "Your card payment for the approved extra hours was successful and the hours are now active.",
+      type: "extraHoursPaid",
+      link: "/my/financial-history",
+    });
+  }
+
+  return callbackResult(200, accepted);
 }
 
 export async function getExtraHoursGatewayStatus({ userId, requestId }) {

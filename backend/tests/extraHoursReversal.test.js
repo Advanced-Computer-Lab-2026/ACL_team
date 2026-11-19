@@ -7,6 +7,7 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import Course from "../models/Course.js";
 import ExtraHoursFinancialRecord from "../models/ExtraHoursFinancialRecord.js";
 import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
+import Notification from "../models/Notification.js";
 import Slot from "../models/Slot.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
@@ -324,6 +325,8 @@ describe("extra-hours charge reversal", { concurrency: false }, () => {
     const result = await reverseExtraHoursCharge({ actor, recordId: String(charge.record._id) });
 
     assert.equal(result.record.status, "refunded");
+    // Req 117: the student is told about the refund
+    assert.equal(await Notification.countDocuments({ recipient: charge.student._id, type: "extraHoursRefunded" }), 1);
     assert.equal(result.record.reversalNote, "Refunded the approved amount to the student wallet.");
     assert.equal(result.record.transactionReference, String(charge.debit._id));
     assert.equal(result.request.settlementStatus, "refunded");
@@ -409,6 +412,8 @@ describe("extra-hours charge reversal", { concurrency: false }, () => {
     const result = await reverseExtraHoursCharge({ actor, recordId: String(charge.record._id) });
 
     assert.equal(result.record.status, "cancelled");
+    // Req 117: the student is told the deferred charge was cancelled
+    assert.equal(await Notification.countDocuments({ recipient: charge.student._id, type: "extraHoursChargeCancelled" }), 1);
     assert.equal(result.record.deferredChargeReference, reference);
     assert.equal(result.record.transactionReference, null);
     assert.equal(result.record.reversalNote, "Cancelled the unpaid deferred charge. The wallet was not credited.");

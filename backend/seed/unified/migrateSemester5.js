@@ -236,7 +236,11 @@ export async function validateSourceBaseline({ authorization = {}, session = nul
   check(counts.schedules === plan.counts.schedules, `schedules ${counts.schedules}`);
   check(counts.preferences === 1, `preferences ${counts.preferences}`);
   check(counts.walletTransactions === 1, `wallet ${counts.walletTransactions}`);
-  check(counts.notifications === plan.normal.length, `notifications ${counts.notifications}`);
+  // one assigned-group notice per normal student; a seed made after Req 117 also holds Salma's ready-for-review notice
+  check(
+    counts.notifications === plan.normal.length || counts.notifications === plan.normal.length + 1,
+    `notifications ${counts.notifications}`
+  );
 
   const requests = await Promise.all([
     count(SwapRequest, session),

@@ -66,8 +66,9 @@ slotSchema.virtual("remainingCapacity").get(function () {
   return this.maxCapacity - this.assignedCount;
 });
 
-// e.g. only one "Tutorial 3" per offering at a specific time
-slotSchema.index({ offering: 1, type: 1, groupNumber: 1, day: 1, startTime: 1 }, { unique: true });
+// Tutorials and labs are numbered inside their lecture group (every lecture group has its own
+// tutorial 1, 2, 3, ...), so the lecture group is part of a section's identity.
+slotSchema.index({ offering: 1, type: 1, lectureGroup: 1, groupNumber: 1, day: 1, startTime: 1 }, { unique: true });
 // Room and timetable clash checks within a term
 slotSchema.index({ term: 1, day: 1, room: 1 });
 
@@ -84,7 +85,8 @@ const HAS_ROOM = { $expr: { $lt: ["$assignedCount", "$maxCapacity"] } };
 // dropdown on the next load because it is a normal slot.
 slotSchema.statics.createOverflowGroup = async function (fullSlot) {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const last = await this.findOne({ offering: fullSlot.offering, type: fullSlot.type })
+    const sameGroup = fullSlot.type === "Lecture" ? {} : { lectureGroup: fullSlot.lectureGroup ?? null };
+    const last = await this.findOne({ offering: fullSlot.offering, type: fullSlot.type, ...sameGroup })
       .sort({ groupNumber: -1 })
       .select("groupNumber")
       .lean();
@@ -130,6 +132,7 @@ slotSchema.statics.reserveSeat = async function (slotId) {
     const spare = await this.exists({
       offering: slot.offering,
       type: slot.type,
+      ...(slot.type === "Lecture" ? {} : { lectureGroup: slot.lectureGroup ?? null }),
       day: slot.day,
       startTime: slot.startTime,
       _id: { $ne: slot._id },

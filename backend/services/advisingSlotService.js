@@ -112,7 +112,11 @@ export function requiredTypes(course, offeredTypes) {
   return wanted.length ? wanted : TYPES.filter((type) => offeredTypes.has(type));
 }
 
-// All the groups the course offers this term, as { type, groupNumber, meetings[] }
+// Tutorials and labs are numbered inside their lecture group, so "tutorial 2" of lecture group 1 and
+// "tutorial 2" of lecture group 2 are different groups. A lecture is identified by its number alone.
+const lectureGroupOfMeeting = (slot) => (slot.type === "Lecture" || slot.lectureGroup == null ? null : Number(slot.lectureGroup));
+
+// All the groups the course offers this term, as { type, groupNumber, lectureGroup, meetings[] }
 export async function offeredGroups(courseId, termId) {
   const offerings = await CourseOffering.find({ course: courseId, term: termId, published: true }).select("_id").lean();
 
@@ -125,9 +129,9 @@ export async function offeredGroups(courseId, termId) {
   const groups = new Map();
 
   for (const slot of slots) {
-    const key = `${slot.type}|${slot.groupNumber}`;
+    const key = `${slot.type}|${lectureGroupOfMeeting(slot) ?? ""}|${slot.groupNumber}`;
 
-    if (!groups.has(key)) groups.set(key, { type: slot.type, groupNumber: slot.groupNumber, lectureGroup: slot.lectureGroup ?? null, meetings: [] });
+    if (!groups.has(key)) groups.set(key, { type: slot.type, groupNumber: slot.groupNumber, lectureGroup: lectureGroupOfMeeting(slot), meetings: [] });
 
     groups.get(key).meetings.push(slot);
   }
@@ -148,7 +152,7 @@ export async function offeredGroups(courseId, termId) {
 const assignedGroup = (schedule, courseId, type) => {
   const meetings = (schedule.slots ?? []).filter((s) => s && String(s.course?._id ?? s.course) === String(courseId) && s.type === type);
 
-  return meetings.length ? { groupNumber: meetings[0].groupNumber, meetings } : null;
+  return meetings.length ? { groupNumber: meetings[0].groupNumber, lectureGroup: lectureGroupOfMeeting(meetings[0]), meetings } : null;
 };
 
 // What an overlap with the rest of the schedule looks like, ignoring the slots being replaced
@@ -230,20 +234,22 @@ export async function getCourseGroups(user, studentId, courseId, now = new Date(
     return {
       type,
       assignedGroup: current?.groupNumber ?? null,
+      assignedLectureGroup: current?.lectureGroup ?? null,
       groups: groups
         .filter((g) => g.type === type)
-        .sort((a, b) => a.groupNumber - b.groupNumber)
+        .sort((a, b) => (a.lectureGroup ?? 0) - (b.lectureGroup ?? 0) || a.groupNumber - b.groupNumber)
         .map((group) => {
           // A group that replaces the current one is compared with everything except that current group
           const clashes = findClashes(group.meetings, schedule, current?.meetings ?? []);
 
           return {
             groupNumber: group.groupNumber,
+            lectureGroup: group.lectureGroup,
             meetings: group.meetings.map(meetingView),
             capacity: group.capacity,
             remaining: Math.max(group.remaining, 0),
             full: group.remaining <= 0,
-            assigned: current?.groupNumber === group.groupNumber,
+            assigned: current?.groupNumber === group.groupNumber && (current?.lectureGroup ?? null) === group.lectureGroup,
             clashes,
           };
         }),
@@ -284,11 +290,23 @@ async function takeSeats(meetings) {
 }
 
 // Looks the group up again, so the numbers used for the decision are the current ones
-async function findGroup(courseId, termId, type, groupNumber) {
-  const group = (await offeredGroups(courseId, termId)).find((g) => g.type === type && g.groupNumber === Number(groupNumber));
+async function findGroup(courseId, termId, type, groupNumber, lectureGroup) {
+  const matches = (await offeredGroups(courseId, termId)).filter((g) => g.type === type && g.groupNumber === Number(groupNumber));
+  const wanted = lectureGroup === undefined || lectureGroup === null || lectureGroup === "" ? null : Number(lectureGroup);
+  const group = type === "Lecture" || wanted !== null
+    ? matches.find((g) => type === "Lecture" || g.lectureGroup === wanted)
+    : matches.length === 1 ? matches[0] : null;
+
+  if (!group && matches.length > 1) {
+    throw new AdvisingSlotError(
+      400,
+      "LECTURE_GROUP_REQUIRED",
+      `${type} ${groupNumber} exists in several lecture groups. Say which lecture group it belongs to.`
+    );
+  }
 
   if (!group) {
-    throw new AdvisingSlotError(404, "GROUP_NOT_FOUND", `${type} group ${groupNumber} is not offered for this course this term.`);
+    throw new AdvisingSlotError(404, "GROUP_NOT_FOUND", `${type} group ${groupNumber}${wanted !== null ? ` of lecture group ${wanted}` : ""} is not offered for this course this term.`);
   }
 
   return group;
@@ -340,7 +358,7 @@ const ids = (slots) => slots.map((s) => s._id);
 
 /* ------------------------------------------------------------------ Requirement 76 */
 
-export async function assignGroup(user, studentId, courseId, { type, groupNumber } = {}, now = new Date()) {
+export async function assignGroup(user, studentId, courseId, { type, groupNumber, lectureGroup } = {}, now = new Date()) {
   validateRequest(type, groupNumber);
 
   const { term, schedule, course } = await loadEditable(user, studentId, courseId, type, now);
@@ -349,7 +367,7 @@ export async function assignGroup(user, studentId, courseId, { type, groupNumber
     throw new AdvisingSlotError(409, "ALREADY_ASSIGNED", `${course.code} already has a ${type.toLowerCase()} group. Change it instead.`);
   }
 
-  const group = await findGroup(course._id, term._id, type, groupNumber);
+  const group = await findGroup(course._id, term._id, type, groupNumber, lectureGroup);
   const clashes = findClashes(group.meetings, schedule);
 
   if (clashes.length) {
@@ -372,7 +390,7 @@ export async function assignGroup(user, studentId, courseId, { type, groupNumber
 
 /* ------------------------------------------------------------------ Requirement 77 */
 
-export async function changeGroup(user, studentId, courseId, type, { groupNumber } = {}, now = new Date()) {
+export async function changeGroup(user, studentId, courseId, type, { groupNumber, lectureGroup } = {}, now = new Date()) {
   validateRequest(type, groupNumber);
 
   const { term, schedule, course } = await loadEditable(user, studentId, courseId, type, now);
@@ -382,11 +400,13 @@ export async function changeGroup(user, studentId, courseId, type, { groupNumber
     throw new AdvisingSlotError(409, "NOT_ASSIGNED", `${course.code} has no ${type.toLowerCase()} group to change. Assign one first.`);
   }
 
-  if (current.groupNumber === Number(groupNumber)) {
+  const target = await findGroup(course._id, term._id, type, groupNumber, lectureGroup);
+
+  if (current.groupNumber === target.groupNumber && (current.lectureGroup ?? null) === (target.lectureGroup ?? null)) {
     throw new AdvisingSlotError(409, "SAME_GROUP", `${type} group ${groupNumber} is already assigned.`);
   }
 
-  const group = await findGroup(course._id, term._id, type, groupNumber);
+  const group = target;
   const clashes = findClashes(group.meetings, schedule, current.meetings);
 
   if (clashes.length) {

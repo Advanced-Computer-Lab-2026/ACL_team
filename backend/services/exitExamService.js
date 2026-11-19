@@ -321,6 +321,7 @@ export async function decideExitExamRequest(user, requestId, { decision, note } 
     title: `Your exit-exam request was ${approved ? "approved" : "rejected"}`,
     message: `The coordinator ${approved ? "approved" : "rejected"} your exit-exam request for ${updated.courseCode}.${cleanNote ? ` ${cleanNote}` : ""}`,
     type: approved ? "exitExamApproved" : "exitExamRejected",
+    link: "/my/graduation-plan",
   });
 
   return requestView(await ExitExamRequest.findById(requestId).populate(POPULATE_REQUEST).lean());

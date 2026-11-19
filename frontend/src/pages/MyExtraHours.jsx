@@ -13,6 +13,7 @@ import {
 } from "../services/advisingService";
 import { getMyWallet } from "../services/walletService.js";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
+import ExtraHoursHistory, { ExtraHoursStatus } from "../components/ExtraHoursHistory.jsx";
 
 /*
  * Requirements 88 and 95: view extra-hours requests and decision/status history.
@@ -33,18 +34,6 @@ const DECISION_LABELS = {
   withdrawn: "Withdrawn",
 };
 
-const SETTLEMENT_STATUS_LABELS = {
-  notAvailable: "Not applicable yet",
-  awaitingPaymentChoice: "Awaiting Payment Choice",
-  choiceConfirmed: "Choice confirmed",
-  paid: "Paid",
-  gatewayPending: "Card payment pending",
-  gatewayPaidPendingActivation: "Paid, activation pending",
-  deferredToNextInstallment: "Deferred to Next Installment",
-  failed: "Failed",
-  cancelled: "Cancelled",
-  refunded: "Refunded",
-};
 
 const CONFIRMED_MESSAGE =
   "Your choice is confirmed. Payment or installment processing is still pending.";
@@ -684,6 +673,8 @@ function MyExtraHours() {
   const confirm = useConfirm();
   const toast = useToast();
   const [requests, setRequests] = useState([]);
+  // Req 88: only a Coordinator-approved request is shown, with its courses, hours, prices and total
+  const approvedRequests = requests.filter((r) => r.decision === "approved");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [savingId, setSavingId] = useState("");
@@ -772,19 +763,19 @@ function MyExtraHours() {
 
       <div className="page-header">
         <h1>My Extra Hours</h1>
-        <p>Your extra credit-hour request decisions and settlement statuses.</p>
+        <p>Your approved extra credit-hour requests with their price and settlement, and the status and decision history of every request.</p>
       </div>
 
       {loading && <p className="acad-empty acad-card">Loading your requests...</p>}
       {error && <p className="error-message" role="alert">{error}</p>}
 
-      {!loading && !error && requests.length === 0 && (
-        <p className="acad-empty acad-card">You have no extra-hours requests.</p>
+      {!loading && !error && approvedRequests.length === 0 && (
+        <p className="acad-empty acad-card">You have no Coordinator-approved extra-hours request.</p>
       )}
 
       {!loading &&
         !error &&
-        requests.map((r) => {
+        approvedRequests.map((r) => {
           const waiting =
             r.settlementStatus === "awaitingPaymentChoice" && !r.settlementOption;
           const payingNow =
@@ -809,8 +800,7 @@ function MyExtraHours() {
                 {DECISION_LABELS[r.decision] || r.decision || "Pending"}
               </p>
               <p>
-                <strong>Settlement status:</strong>{" "}
-                {SETTLEMENT_STATUS_LABELS[r.settlementStatus] || r.settlementStatus || "—"}
+                <strong>Status:</strong> <ExtraHoursStatus request={r} />
               </p>
               {r.decidedAt && (
                 <p>
@@ -822,9 +812,9 @@ function MyExtraHours() {
                   <strong>Withdrawn:</strong> {new Date(r.withdrawnAt).toLocaleString()}
                 </p>
               )}
+              {/* Req 88: the approved request with its courses, hours, price per hour, subtotals and total */}
               <p>
-                <strong>{r.decision === "approved" ? "Approved total:" : "Requested total:"}</strong>{" "}
-                {money(r.totalCost)}
+                <strong>Approved total:</strong> {money(r.totalCost)}
               </p>
 
               <div className="acad-table">
@@ -934,6 +924,24 @@ function MyExtraHours() {
             </section>
           );
         })}
+
+      {/* Req 95: the status and decision history of every request, approved or not */}
+      {!loading && !error && requests.length > 0 && (
+        <section className="acad-card" style={{ marginBottom: "20px" }}>
+          <h2>Status and decision history</h2>
+          {requests.map((r) => (
+            <div key={r._id} style={{ marginBottom: "18px" }}>
+              <p>
+                <strong>Submitted {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "—"}</strong>
+                {" · "}
+                {r.items.map((i) => `${i.courseCode} (${i.hours}h)`).join(", ")} · {r.requestedHours} hour
+                {r.requestedHours === 1 ? "" : "s"} · <ExtraHoursStatus request={r} />
+              </p>
+              <ExtraHoursHistory request={r} />
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 import User from "../models/User.js";
 import { notifyUser } from "./notificationService.js";
+import { notifyActiveCoordinators, safelyNotify } from "./inAppNotificationService.js";
+import { withHistory } from "./extraHoursHistory.js";
 import { sendAdvisorSystemEmail } from "./emailService.js";
 import AcademicRecord from "../models/AcademicRecord.js";
 import Course from "../models/Course.js";
@@ -927,7 +929,7 @@ function restrictedGroup(code) {
 }
 
 export async function createMandatoryRemovalRequest({
-  studentId, courseCode, reasonType, reason, relatedCourseCode, advisorId,
+  studentId, courseCode, reasonType, reason, advisorId,
 }) {
 
   if (!advisorId || !mongoose.isValidObjectId(advisorId)) {
@@ -944,7 +946,7 @@ export async function createMandatoryRemovalRequest({
     _id: studentId,
     role: "student",
     studentType: "advising",
-  }).select("assignedAdvisor");
+  }).select("fullName studentId assignedAdvisor");
 
   if (!advisingStudent) {
     throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
@@ -995,26 +997,16 @@ export async function createMandatoryRemovalRequest({
         throw new AdvisingError(400, "HOURS_NOT_EXCEEDED", "The student has not completed more than 157 hours.");
       }
       break;
-    case "deferral_restricted_pair": {
-  const related = String(relatedCourseCode || "").trim();
-  const relatedCourse = history.remaining.find((c) => c.code === related);
-
-  if (!related || related === code || !relatedCourse) {
-    throw new AdvisingError(
-      400,
-      "INVALID_RELATED_COURSE",
-      "Choose another remaining course the student would take in the same term."
-    );
-  }
-  if (!restrictedGroup(code) || !restrictedGroup(related)) {
-    throw new AdvisingError(
-      400,
-      "NOT_RESTRICTED_PAIR",
-      "Both courses must be CS, Math or Physics courses."
-    );
-  }
-  break;
-}
+    case "deferral_restricted_pair":
+      // The course is only removed (deferred); no other course is chosen to replace it
+      if (!restrictedGroup(code)) {
+        throw new AdvisingError(
+          400,
+          "NOT_RESTRICTED_PAIR",
+          "Only a CS, Math or Physics course can be deferred for a restricted pair."
+        );
+      }
+      break;
   }
 
   const request = await MandatoryRemovalRequest.create({
@@ -1023,9 +1015,18 @@ export async function createMandatoryRemovalRequest({
     courseCode: code,
     courseName: candidate.name,
     reasonType,
-    relatedCourseCode: reasonType === "deferral_restricted_pair" ? String(relatedCourseCode).trim() : undefined,
     reason: reasonText,
   });
+
+  // Requirement 120: the Coordinator is told a removal request is waiting for a decision
+  await safelyNotify(() =>
+    notifyActiveCoordinators({
+      title: "Mandatory-course removal request needs a decision",
+      message: `${advisor.fullName} asked to remove ${code} from the mandatory courses of ${advisingStudent.fullName} (${advisingStudent.studentId}).`,
+      type: "mandatoryRemovalRequestSubmitted",
+      link: "/coordinator/mandatory-removals",
+    })
+  );
 
   return { request };
 }
@@ -1071,21 +1072,25 @@ export async function listMandatoryRemovalRequestsForCoordinator({ query, filter
     match.status = filters.status;
   }
 
-  if (filters.dateFrom || filters.dateTo) {
+  // One submission date (the whole day), or a from / to range
+  const dateFrom = filters.submittedOn || filters.dateFrom;
+  const dateTo = filters.submittedOn || filters.dateTo;
+
+  if (dateFrom || dateTo) {
     match.createdAt = {};
 
-    if (filters.dateFrom) {
-      const from = new Date(`${filters.dateFrom}T00:00:00`);
+    if (dateFrom) {
+      const from = new Date(`${dateFrom}T00:00:00`);
       if (Number.isNaN(from.getTime())) {
-        throw new AdvisingError(400, "INVALID_DATE_FILTER", "Invalid 'from' date.");
+        throw new AdvisingError(400, "INVALID_DATE_FILTER", "Invalid submission date.");
       }
       match.createdAt.$gte = from;
     }
 
-    if (filters.dateTo) {
-      const to = new Date(`${filters.dateTo}T23:59:59.999`);
+    if (dateTo) {
+      const to = new Date(`${dateTo}T23:59:59.999`);
       if (Number.isNaN(to.getTime())) {
-        throw new AdvisingError(400, "INVALID_DATE_FILTER", "Invalid 'to' date.");
+        throw new AdvisingError(400, "INVALID_DATE_FILTER", "Invalid submission date.");
       }
       match.createdAt.$lte = to;
     }
@@ -1223,7 +1228,7 @@ export async function createExtraHoursRequest({ studentId, items, note, advisorI
   if (!advisor) throw new AdvisingError(403, "ADVISOR_NOT_FOUND", "Advisor account was not found.");
 
   const student = await User.findOne({ _id: studentId, role: "student", studentType: "advising" })
-    .select("assignedAdvisor advisingReason academicStanding gpa currentSemester");
+    .select("fullName studentId assignedAdvisor advisingReason academicStanding gpa currentSemester");
   if (!student) {
     throw new AdvisingError(404, "ADVISING_STUDENT_NOT_FOUND", "Advising student was not found.");
   }
@@ -1340,6 +1345,16 @@ export async function createExtraHoursRequest({ studentId, items, note, advisorI
     },
   });
 
+  // Requirement 120: the Coordinator is told a request is waiting for a decision
+  await safelyNotify(() =>
+    notifyActiveCoordinators({
+      title: "Extra-hours request needs a decision",
+      message: `${advisor.fullName} requested ${requestedHours} extra hour(s) (EGP ${totalCost}) for ${student.fullName} (${student.studentId}).`,
+      type: "extraHoursRequestSubmitted",
+      link: "/extra-hours-requests",
+    })
+  );
+
   return { request };
 }
 
@@ -1354,7 +1369,8 @@ export async function listStudentExtraHoursRequests(studentId) {
     .sort({ createdAt: -1 })
     .lean();
 
-  return { requests };
+  // Requirement 95: every request carries its current status and its decision history
+  return { requests: await withHistory(requests) };
 }
 
 /*
@@ -1540,7 +1556,7 @@ export async function listExtraHoursRequestsForCoordinator({ query, filters = {}
     .sort({ createdAt: -1 })
     .lean();
 
-  return { requests };
+  return { requests: await withHistory(requests) };
 }
 /*
 ============================================================
@@ -1658,9 +1674,10 @@ export async function listMyExtraHoursRequests(userId) {
 
   const stored = await ExtraHoursRequest.find({ student: student._id })
     .select(
-      "items requestedHours totalCost decision decisionNote decidedBy decidedAt withdrawnAt settlementOption settlementStatus paidAt paymentMethod activation deferredConfirmation createdAt gatewayAttempt previousGatewayAttempts settledCapture"
+      "items requestedHours totalCost note decision decisionNote decidedBy decidedAt withdrawnAt advisor settlementOption settlementStatus paidAt paymentMethod activation deferredConfirmation createdAt gatewayAttempt previousGatewayAttempts settledCapture"
     )
     .populate("decidedBy", "fullName email")
+    .populate("advisor", "fullName email")
     .sort({ createdAt: -1 })
     .lean();
 
@@ -1684,11 +1701,14 @@ export async function listMyExtraHoursRequests(userId) {
       activation: request.activation,
       deferredConfirmation: request.deferredConfirmation,
       createdAt: request.createdAt,
+      advisor: request.advisor,
+      note: request.note,
       retryEligible,
     });
   }
 
-  return { requests };
+  // Requirement 95: every request carries its current status and its decision history
+  return { requests: await withHistory(requests) };
 }
 /*
 ============================================================

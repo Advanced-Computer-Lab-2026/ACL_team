@@ -14,6 +14,7 @@ import {
   requiredTypes,
 } from "./advisingSlotService.js";
 import { evaluateProcessingAllowance } from "./extraHoursActivationService.js";
+import { notifyStudent } from "./notificationService.js";
 
 /*
 | Requirements 80-82 - the steps of an advising schedule after the slots are chosen.
@@ -200,6 +201,14 @@ export async function markReady(user, studentId, now = new Date()) {
     throw new AdvisingSlotError(409, "SCHEDULE_CHANGED", "The schedule was changed by someone else. Reload and try again.");
   }
 
+  // Requirement 117: the student is told the schedule is ready to review
+  await notifyStudent(student._id, "advising", {
+    title: "Your schedule is ready for review",
+    message: "Your advisor completed your schedule for the term. Review it, and request a change to a slot if you need one before it is processed.",
+    type: "advisingScheduleReadyForReview",
+    link: "/slot-changes",
+  });
+
   return { message: `${student.fullName}'s schedule is ready for their review.`, status: READY };
 }
 
@@ -249,6 +258,13 @@ export async function processSchedule(user, studentId, now = new Date()) {
     version: processed.version ?? 1,
   });
 
+  await notifyStudent(student._id, "advising", {
+    title: "Your schedule was processed",
+    message: "Your schedule is final. You can view and download it from the Schedule page.",
+    type: "advisingScheduleProcessed",
+    link: "/",
+  });
+
   return { message: `${student.fullName}'s schedule was processed.`, status: "Processed", processedAt: now };
 }
 
@@ -296,6 +312,13 @@ export async function reopenSchedule(user, studentId, { reason } = {}, now = new
     actorRole: user.role,
     reason: cleanReason,
     version: reopened.version,
+  });
+
+  await notifyStudent(student._id, "advising", {
+    title: "Your schedule was reopened",
+    message: `Your advisor reopened your processed schedule: ${cleanReason} You will be told when it is ready for your review again.`,
+    type: "advisingScheduleReopened",
+    link: "/",
   });
 
   return { message: `${student.fullName}'s schedule was reopened as a draft.`, status: "Draft", version: reopened.version };

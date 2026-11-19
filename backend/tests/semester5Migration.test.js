@@ -448,8 +448,14 @@ describe("semester-5 subgroup migration", { concurrency: false }, () => {
     const pending = await createSlotChangeRequest(salma, { slotId: String(tutorial1._id), note: "isolated alternatives" }, evaluationNow);
     const detail = await getSlotChangeRequestDetail(coordinator, pending.id);
     const alternative5 = detail.alternatives.find((slot) => slot.groupNumber === 5);
-    assert.equal(alternative5.clashes, false);
-    await resolveSlotChangeRequest(coordinator, pending.id, { status: "Rejected", responseNote: "Conflicting section recorded. Approval would accept it." });
+    // The alternative overlaps another slot of this student's own schedule, so it is a clash even though
+    // the two sections have no students in common, and it cannot be approved
+    assert.equal(alternative5.clashes, true);
+    await assert.rejects(
+      () => resolveSlotChangeRequest(coordinator, pending.id, { status: "Approved", replacementSlotId: String(tutorial5._id), responseNote: "Overlaps." }),
+      (error) => error.code === "TIMETABLE_CLASH" && error.status === 409
+    );
+    await resolveSlotChangeRequest(coordinator, pending.id, { status: "Rejected", responseNote: "Replacement overlaps the student's schedule." });
 
     const positive = await createSlotChangeRequest(salma, { slotId: String(tutorial1._id) }, evaluationNow);
     const approved = await resolveSlotChangeRequest(coordinator, positive.id, {

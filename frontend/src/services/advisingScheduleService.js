@@ -17,15 +17,15 @@ export async function getCourseGroups(studentId, courseId) {
 }
 
 // Requirement 76: assign a group
-export async function assignGroup(studentId, courseId, type, groupNumber) {
-  const response = await api.post(`${base(studentId)}/courses/${courseId}/slots`, { type, groupNumber });
+export async function assignGroup(studentId, courseId, type, groupNumber, lectureGroup) {
+  const response = await api.post(`${base(studentId)}/courses/${courseId}/slots`, { type, groupNumber, lectureGroup });
 
   return response.data;
 }
 
 // Requirement 77: change the assigned group of one component
-export async function changeGroup(studentId, courseId, type, groupNumber) {
-  const response = await api.patch(`${base(studentId)}/courses/${courseId}/slots/${type}`, { groupNumber });
+export async function changeGroup(studentId, courseId, type, groupNumber, lectureGroup) {
+  const response = await api.patch(`${base(studentId)}/courses/${courseId}/slots/${type}`, { groupNumber, lectureGroup });
 
   return response.data;
 }

@@ -318,6 +318,33 @@ export async function createSwapRequest(user, { desiredTemplateIds } = {}, now =
     link: "/swap-requests",
   });
 
+  // Requirement 117: students who could complete this swap are told it is open (never who asked for it)
+  try {
+    const myCodes = courseCodeSet(schedule.courses);
+    const candidates = await StudentSchedule.find({
+      term: term._id,
+      studentType: "normal",
+      student: { $ne: user._id },
+      template: { $in: requested },
+    })
+      .select("student studentType status template courses")
+      .populate({ path: "courses", select: "code" })
+      .lean();
+
+    for (const candidate of candidates) {
+      if (!isProcessedNormalSchedule(candidate) || !sameCourseCodeSet(myCodes, courseCodeSet(candidate.courses))) continue;
+
+      await notifyStudent(candidate.student, "normal", {
+        title: "A group swap you can complete is open",
+        message: `A student in ${groupLabel(saved.currentTemplate)} wants to swap into your group. Open Swap requests to see it and complete the swap.`,
+        type: "swapRequestAvailable",
+        link: "/swap-requests",
+      });
+    }
+  } catch (error) {
+    console.error("Failed to notify the eligible students:", error.message);
+  }
+
   return requestSummary(saved);
 }
 

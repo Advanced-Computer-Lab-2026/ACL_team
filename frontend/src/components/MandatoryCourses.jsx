@@ -76,7 +76,7 @@ function MandatoryCourses({ mandatory, allowance, editable, selectedAt, onSave }
                   <td>{c.creditHours}</td>
                   <td>{c.reason}</td>
                   <td>{c.lastResult || "Never attended"}</td>
-                  <td>{c.offeredInTerm ? "Yes" : "No published offering"}</td>
+                  <td>{c.offeredInTerm ? "Yes" : c.unavailableReason || "No published offering"}</td>
                 </tr>
               ))}
             </tbody>

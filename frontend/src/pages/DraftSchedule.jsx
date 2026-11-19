@@ -14,6 +14,7 @@ import {
 import AdvisingSummary from "../components/AdvisingSummary";
 import MandatoryCourses from "../components/MandatoryCourses";
 import EligibleCourses from "../components/EligibleCourses";
+import { useToast } from "../components/feedbackContext.js";
 import DraftHoursSummary from "../components/DraftHoursSummary";
 import SaveDraftPanel from "../components/SaveDraftPanel";
 import ValidationIssues from "../components/ValidationIssues";
@@ -48,6 +49,7 @@ function statusClass(status) {
 function DraftSchedule() {
   const { studentId } = useParams();
   const navigate = useNavigate();
+  const toast = useToast();
   const location = useLocation();
   const backTarget = location.state?.backTo || `/students/${studentId}/advising`;
 
@@ -114,17 +116,25 @@ function DraftSchedule() {
     try {
       setError("");
       setData(await selectMandatoryCourses(studentId, termId, courseIds));
+      toast.success("The mandatory selection was saved.");
     } catch (err) {
-      setError(errorMessage(err, "Failed to save the mandatory courses."));
+      const message = errorMessage(err, "Failed to save the mandatory courses.");
+      setError(message);
+      toast.error(message);
     }
   }
 
+  // The add / remove buttons are far below the page's error line, so every outcome is also a toast
   async function handleAddCourse(courseId) {
+    const code = data?.eligible?.courses?.find((c) => c.courseId === courseId)?.code || "The course";
     try {
       setError("");
       setData(await addDraftCourse(studentId, termId, courseId));
+      toast.success(`${code} was added to the draft.`);
     } catch (err) {
-      setError(errorMessage(err, "Failed to add the course."));
+      const message = errorMessage(err, "Failed to add the course.");
+      setError(message);
+      toast.error(message);
     }
   }
 
@@ -132,8 +142,11 @@ function DraftSchedule() {
     try {
       setError("");
       setData(await addBachelorProject(studentId, termId, season));
+      toast.success(`The bachelor project was added for ${season}.`);
     } catch (err) {
-      setError(errorMessage(err, "Failed to add the bachelor project."));
+      const message = errorMessage(err, "Failed to add the bachelor project.");
+      setError(message);
+      toast.error(message);
     }
   }
 
@@ -141,8 +154,11 @@ function DraftSchedule() {
     try {
       setError("");
       setData(await removeBachelorProject(studentId, termId));
+      toast.success("The bachelor project was removed.");
     } catch (err) {
-      setError(errorMessage(err, "Failed to remove the bachelor project."));
+      const message = errorMessage(err, "Failed to remove the bachelor project.");
+      setError(message);
+      toast.error(message);
     }
   }
 
@@ -156,12 +172,16 @@ function DraftSchedule() {
   }
 
   async function handleRemoveCourse(courseId) {
+    const code = draft?.courses?.find((c) => c._id === courseId)?.code || "The course";
     try {
       setRemovingId(courseId);
       setError("");
       setData(await removeDraftCourse(studentId, termId, courseId));
+      toast.success(`${code} was removed from the draft.`);
     } catch (err) {
-      setError(errorMessage(err, "Failed to remove the course."));
+      const message = errorMessage(err, "Failed to remove the course.");
+      setError(message);
+      toast.error(message);
     } finally {
       setRemovingId("");
     }

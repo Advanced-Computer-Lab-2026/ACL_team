@@ -512,6 +512,57 @@ export default function ScheduleTemplate() {
       .sort((a, b) => String(a.course.code).localeCompare(String(b.course.code)));
   }, [offerings, selectedMajor, selectedSemester, activeLectureGroup]);
 
+  // The only lecture group a NEW template can be built for: the next available one. A group is "done"
+  // once it has a template for every tutorial its offerings provide, so a group that still lacks some
+  // tutorial templates stays the next available group until they are all built.
+  const groupOptions = useMemo(() => {
+    if (!selectedTerm || !selectedMajor || !selectedSemester) return { ready: false, done: [], next: null };
+
+    const semester = Number(selectedSemester);
+    const built = new Map(); // lecture group -> tutorial numbers that already have a template
+
+    for (const t of templates) {
+      if (
+        String(t.term?._id || t.term || "") !== String(selectedTerm) ||
+        t.major !== selectedMajor ||
+        Number(t.semester) !== semester
+      ) {
+        continue;
+      }
+
+      const group = Number(t.groupNumber);
+      if (!built.has(group)) built.set(group, new Set());
+      if (t.tutorialNumber != null) built.get(group).add(Number(t.tutorialNumber));
+    }
+
+    const offered = new Map(); // lecture group -> tutorial numbers its offerings provide
+
+    for (const o of offerings) {
+      if (!o.eligibleGroups?.some((g) => g.major === selectedMajor && Number(g.semester) === semester)) continue;
+
+      for (const slot of o.slots || []) {
+        const group = Number(slot.type === "Lecture" ? slot.groupNumber : slot.lectureGroup);
+        if (!Number.isFinite(group)) continue;
+        if (!offered.has(group)) offered.set(group, new Set());
+        if (slot.type !== "Lecture") offered.get(group).add(Number(slot.groupNumber));
+      }
+    }
+
+    const isDone = (group) =>
+      built.has(group) && [...(offered.get(group) ?? [])].every((n) => built.get(group).has(n));
+    const everyGroup = [...new Set([...built.keys(), ...offered.keys()])].sort((a, b) => a - b);
+    const next = everyGroup.find((g) => !isDone(g)) ?? Math.max(0, ...everyGroup) + 1;
+
+    return { ready: true, done: everyGroup.filter(isDone), next };
+  }, [templates, offerings, selectedTerm, selectedMajor, selectedSemester]);
+
+  // Building a new template is locked to the next available group; editing keeps the template's own group
+  useEffect(() => {
+    if (view !== "create" || editingTemplate || !groupOptions.ready) return;
+
+    if (String(selectedGroup) !== String(groupOptions.next)) setSelectedGroup(String(groupOptions.next));
+  }, [view, editingTemplate, groupOptions, selectedGroup]);
+
   const totalRequired = requirements.reduce(
     (n, r) => n + SLOT_TYPES.reduce((m, t) => m + r.required[t], 0),
     0
@@ -656,13 +707,16 @@ export default function ScheduleTemplate() {
         return;
       }
 
-      const nextGroupNumber =
-        Math.max(0, ...existingOfType.map((s) => Number(s.groupNumber) || 0)) + 1;
-
       // The server copies a full slot into the next group number (day, time,
       // capacity, lecture group, room with a "(group N)" suffix). Coordinators
       // are allowed to do this; the add-slot route is administrator-only.
       const fullSlot = existingOfType.find((s) => Number(s.remainingCapacity) <= 0) ?? base;
+
+      // Tutorials and labs are numbered inside their lecture group
+      const sameGroup = (s) =>
+        type === "Lecture" || String(s.lectureGroup ?? "") === String(fullSlot.lectureGroup ?? "");
+      const nextGroupNumber =
+        Math.max(0, ...existingOfType.filter(sameGroup).map((s) => Number(s.groupNumber) || 0)) + 1;
       const result = await createOverflowGroup(offering._id, fullSlot._id);
       const newSlotId = result?.slot?._id;
 
@@ -1134,17 +1188,22 @@ export default function ScheduleTemplate() {
           <div className="template-field">
             <label>Lecture group (study group)</label>
 
-            <input
-              type="number"
-              min="1"
+            <select
               value={selectedGroup}
-              onChange={(e) =>
-                setSelectedGroup(e.target.value)
-              }
-              placeholder="e.g. 1"
-            />
+              disabled={!groupOptions.ready}
+              onChange={(e) => setSelectedGroup(e.target.value)}
+            >
+              {!groupOptions.ready && <option value="">Choose term, major and semester first</option>}
+              {groupOptions.ready && editingTemplate && (
+                <option value={selectedGroup}>Group {selectedGroup} (this template's group)</option>
+              )}
+              {groupOptions.ready && !editingTemplate && (
+                <option value={groupOptions.next}>Group {groupOptions.next} (next available)</option>
+              )}
+            </select>
             <span className="template-muted">
-              A lecture group can have several templates, one for each tutorial number you build.
+              A new template can only be built for the next available group. Groups that already have their
+              templates are not offered; a group stays available until a template exists for each of its tutorials.
             </span>
           </div>
 

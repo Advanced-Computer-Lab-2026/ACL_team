@@ -1,4 +1,5 @@
 import User from "../models/User.js";
+import { createNotifications } from "./notificationService.js";
 export {
   createNotification,
   notifyUser,

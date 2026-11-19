@@ -4,10 +4,10 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 
 import AcademicTerm from "../models/AcademicTerm.js";
-import Notification from "../models/Notification.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
-import { sendAdvisingDeadlineReminders } from "../services/advisingDeadlineReminderService.js";
+import { getAdvisingDeadlineReminders } from "../services/advisingDeadlineReminderService.js";
+import { getDashboard } from "../services/dashboardService.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -90,26 +90,40 @@ describe("advising deadline reminders", { concurrency: false }, () => {
     await createStudent(5, null, "Reopened");
   });
 
-  test("notifies advisors and coordinators once for open assigned schedules", async () => {
-    await sendAdvisingDeadlineReminders(now);
-    await sendAdvisingDeadlineReminders(now);
+  test("advisors and the coordinator get a reminder with the count of open schedules, and no notification", async () => {
+    const [one] = await getAdvisingDeadlineReminders(advisors[0], now);
+    const [two] = await getAdvisingDeadlineReminders(advisors[1], now);
+    const [coord] = await getAdvisingDeadlineReminders(coordinator, now);
 
-    const notifications = await Notification.find().lean();
-    assert.equal(notifications.length, 3);
+    assert.equal(one.count, 2);
+    assert.match(one.label, /^2 assigned advising schedules for Winter 2026\/2027 still open\. The advising deadline is in 7 days/);
+    assert.equal(two.count, 1);
+    assert.match(two.label, /^1 assigned advising schedule for/);
+    assert.equal(coord.count, 4);
+    assert.match(coord.label, /^4 advising schedules/);
+    assert.equal(one.to, "/advisor/students");
+    assert.equal(coord.to, "/pending-work");
+    assert.equal(await mongoose.connection.collection("notifications").countDocuments(), 0);
+  });
 
-    const advisorOne = notifications.find(
-      (notification) => String(notification.recipient) === String(advisors[0]._id)
-    );
-    const advisorTwo = notifications.find(
-      (notification) => String(notification.recipient) === String(advisors[1]._id)
-    );
-    const coordinatorNotice = notifications.find(
-      (notification) => String(notification.recipient) === String(coordinator._id)
-    );
+  test("the reminder shows under 'Needs your attention' on the dashboard", async () => {
+    const advisorBoard = await getDashboard(advisors[0], now);
+    assert.equal(advisorBoard.attention.some((item) => item.key.startsWith("advising-deadline-")), true);
 
-    assert.match(advisorOne.message, /^2 assigned advising schedules/);
-    assert.match(advisorTwo.message, /^1 assigned advising schedule/);
-    assert.match(coordinatorNotice.message, /^4 advising schedules/);
-    assert.equal(notifications.every((notification) => notification.type === "advisingDeadlineReminder"), true);
+    const coordinatorBoard = await getDashboard(coordinator, now);
+    assert.equal(coordinatorBoard.attention.some((item) => item.key.startsWith("advising-deadline-")), true);
+  });
+
+  test("nothing is shown before the reminder window, after the deadline, or for other roles", async () => {
+    assert.deepEqual(await getAdvisingDeadlineReminders(advisors[0], new Date(now.getTime() - 3 * DAY)), []);
+    assert.deepEqual(await getAdvisingDeadlineReminders(advisors[0], new Date(now.getTime() + 8 * DAY)), []);
+    assert.deepEqual(await getAdvisingDeadlineReminders({ role: "student", _id: advisors[0]._id }, now), []);
+  });
+
+  test("processing a schedule lowers the count, and an advisor with none open sees nothing", async () => {
+    await StudentSchedule.updateOne({ student: (await User.findOne({ email: "student3@student.guc.edu.eg" }))._id }, { status: "Processed" });
+
+    assert.deepEqual(await getAdvisingDeadlineReminders(advisors[1], now), []);
+    assert.equal((await getAdvisingDeadlineReminders(coordinator, now))[0].count, 3);
   });
 });

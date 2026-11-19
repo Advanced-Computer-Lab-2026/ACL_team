@@ -614,7 +614,6 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
         <RemovalRequestModal
           studentId={studentId}
           course={removalCourse}
-          remaining={history?.remaining || []}
           onClose={() => setRemovalCourse(null)}
           onSubmitted={() => {
             setRemovalCourse(null);

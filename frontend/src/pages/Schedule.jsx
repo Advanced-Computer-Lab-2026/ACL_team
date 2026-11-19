@@ -26,14 +26,20 @@ const ERROR_STATES = {
   NETWORK_ERROR: { tone: "error", title: "Couldn't reach the server", retry: true },
 };
 
-function useSchedule(studentId) {
+function useSchedule(studentId, role) {
   const [result, setResult] = useState({ key: null, data: null, error: null });
   const [attempt, setAttempt] = useState(0);
   const requestKey = `${studentId ?? "me"}#${attempt}`;
 
   useEffect(() => {
     let ignore = false;
-    const load = studentId ? getStudentSchedule(studentId) : getMySchedule();
+    // Only students have their own schedule; staff go straight to the student lookup,
+    // so the request that would answer 403 is not sent at all
+    const load = studentId
+      ? getStudentSchedule(studentId)
+      : role && role !== "student"
+        ? Promise.reject({ code: "NOT_A_STUDENT" })
+        : getMySchedule();
 
     load
       .then((data) => !ignore && setResult({ key: requestKey, data, error: null }))
@@ -42,7 +48,7 @@ function useSchedule(studentId) {
     return () => {
       ignore = true;
     };
-  }, [studentId, requestKey]);
+  }, [studentId, requestKey, role]);
 
   const isCurrent = result.key === requestKey;
 
@@ -233,7 +239,8 @@ function ScheduleSummary({ data }) {
 
 function Schedule() {
   const { studentId } = useParams();
-  const { loading, data, error, retry } = useSchedule(studentId);
+  const { user } = useAuth();
+  const { loading, data, error, retry } = useSchedule(studentId, user?.role);
   const isStaffView = Boolean(studentId);
   const isLookup = error?.code === "NOT_A_STUDENT";
   const canExport = !isStaffView && canExportSchedule(data);

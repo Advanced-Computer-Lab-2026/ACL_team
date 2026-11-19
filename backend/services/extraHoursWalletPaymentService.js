@@ -5,6 +5,7 @@ import ExtraHoursRequest from "../models/ExtraHoursRequest.js";
 import User from "../models/User.js";
 import WalletTransaction from "../models/WalletTransaction.js";
 import { AdvisingError } from "./advisingService.js";
+import { notifyStudent } from "./notificationService.js";
 import { applyActivation, loadActivation } from "./extraHoursActivationService.js";
 
 /*
@@ -290,6 +291,12 @@ export async function payExtraHoursWithWallet({ userId, requestId, method, amoun
     let outcome;
     await session.withTransaction(async () => {
       outcome = await payInside({ userId, requestId, session });
+    });
+    await notifyStudent(userId, "advising", {
+      title: "Extra-hours payment received",
+      message: `EGP ${outcome.debit.amount} was paid from your wallet (reference ${outcome.financialRecord.transactionReference}). Your approved extra hours are now active.`,
+      type: "extraHoursPaid",
+      link: "/my/financial-history",
     });
     return outcome;
   } catch (error) {

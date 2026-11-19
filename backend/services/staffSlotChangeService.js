@@ -8,7 +8,7 @@ import { notifyStudent } from "./notificationService.js";
 import Slot from "../models/Slot.js";
 import { parseCairoDate } from "../utils/cairoTime.js";
 import { SlotChangeError } from "./slotChangeRequestService.js";
-import { slotsOverlap, sharedStudentsReason } from "../utils/scheduleUtils.js";
+import { slotsOverlap } from "../utils/scheduleUtils.js";
 
 /*
 | Requirements 43-46: the Advisor's and Coordinator's side of slot-change requests.
@@ -238,7 +238,8 @@ export async function getSlotChangeRequestDetail(user, requestId) {
       const hasCapacity = slot.assignedCount < slot.maxCapacity;
       const clash = studentSlots.some((s) => {
         if (String(s._id) === String(request.currentSlot._id)) return false;
-        return slotsOverlap(slot, s) && sharedStudentsReason(slot, s);
+        // One student cannot be in two places: any overlap with the rest of their schedule is a clash
+        return slotsOverlap(slot, s);
       });
 
       return {
@@ -344,13 +345,17 @@ export async function resolveSlotChangeRequest(user, requestId, resolution) {
       // Validate clashes
       const schedule = await StudentSchedule.findById(request.schedule).populate("slots").lean();
       const studentSlots = schedule?.slots || [];
-      const clash = studentSlots.some((s) => {
-        if (String(s._id) === String(request.currentSlot._id)) return false;
-        return slotsOverlap(replacementSlot, s) && sharedStudentsReason(replacementSlot, s);
-      });
+      // The slot being replaced does not count; any other slot of the schedule that overlaps is a clash
+      const clashWith = studentSlots.find(
+        (s) => String(s._id) !== String(request.currentSlot._id) && slotsOverlap(replacementSlot, s)
+      );
 
-      if (clash) {
-        throw new SlotChangeError(409, "TIMETABLE_CLASH", "The replacement slot clashes with the student's current schedule.");
+      if (clashWith) {
+        throw new SlotChangeError(
+          409,
+          "TIMETABLE_CLASH",
+          `The replacement slot overlaps another slot in the student's schedule (${clashWith.type} group ${clashWith.groupNumber}, ${clashWith.day} ${clashWith.startTime}-${clashWith.endTime}), so it cannot be approved.`
+        );
       }
 
       // Atomic Seat Updates

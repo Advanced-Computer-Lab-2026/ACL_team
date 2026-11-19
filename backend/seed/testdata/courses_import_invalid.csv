@@ -1,0 +1,7 @@
+code,name,creditHours,courseType,curriculum,offeringSeason,prerequisites,lectureHours,tutorialHours,labHours
+CSEN 802,Missing Prerequisite,4,core,both:8,Spring,NOPE 999,2,2,0
+CSEN 803,Bad Season,4,core,both:8,Autumn,,2,2,0
+CSEN 804,Bad Type,4,wrong,both:8,Spring,,2,2,0
+CSEN 805,Bad Semester,4,core,both:12,Spring,,2,2,0
+CSEN 805,Duplicate In File,4,core,both:8,Spring,,2,2,0
+,No Code,4,core,both:8,Spring,,2,2,0
