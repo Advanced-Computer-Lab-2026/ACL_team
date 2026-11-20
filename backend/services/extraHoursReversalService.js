@@ -7,6 +7,7 @@ import User from "../models/User.js";
 import WalletTransaction from "../models/WalletTransaction.js";
 import { AdvisingError } from "./advisingService.js";
 import { notifyStudent } from "./notificationService.js";
+import { notifyActiveCoordinators, safelyNotify } from "./inAppNotificationService.js";
 import { loadExtraHoursReversalEligibility } from "./extraHoursReversalEligibility.js";
 
 /*
@@ -483,6 +484,22 @@ export async function reverseExtraHoursCharge({ actor, recordId }) {
     } catch (error) {
       console.error("Failed to send the reversal notification:", error.message);
     }
+
+    // Requirement 120: the Coordinator is told a financial reversal was carried out
+    await safelyNotify(async () => {
+      const [request, actor] = await Promise.all([
+        ExtraHoursRequest.findById(outcome.request.id).select("student").populate("student", "fullName studentId").lean(),
+        User.findById(actorId).select("fullName").lean(),
+      ]);
+      const refunded = outcome.record.status === "refunded";
+      const who = request?.student ? `${request.student.fullName} (${request.student.studentId})` : "a student";
+      await notifyActiveCoordinators({
+        title: refunded ? "Extra-hours payment refunded" : "Extra-hours charge cancelled",
+        message: `${actor?.fullName ?? "A staff member"} ${refunded ? "refunded" : "cancelled"} the EGP ${outcome.record.amount} extra-hours ${refunded ? "payment" : "charge"} of ${who}.`,
+        type: refunded ? "financialReversalRefunded" : "financialReversalCancelled",
+        link: `/financial-records/${outcome.record.id}`,
+      });
+    });
 
     return outcome;
   } catch (error) {
