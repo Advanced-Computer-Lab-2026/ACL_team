@@ -8,7 +8,7 @@ import mongoose from "mongoose";
 import AcademicTerm from "../models/AcademicTerm.js";
 import User from "../models/User.js";
 
-const email = process.argv[2];
+const email = process.argv.slice(2).find((a) => a.includes("@"));
 if (!email?.includes("@")) throw new Error("Usage: npm run probation:add -- you@gmail.com");
 if (!process.env.MONGO_URI) throw new Error("MONGO_URI is missing from backend/.env");
 const password = process.env.SEED_PASSWORD;

@@ -17,7 +17,7 @@
     "seed:unified": "node seed/unified/run.js",
     "seed:topup": "node seed/topup/run.js",
     "seed:verify": "node seed/topup/verify.js",
-    "probation:add": "node seed/probationTestStudent.js add",
+    "probation:add": "node seed/probationTestStudent.js",
     "check:data": "node tools/checkEvaluationData.js",
     "test": "node --test \"tests/**/*.test.js\""
   },
