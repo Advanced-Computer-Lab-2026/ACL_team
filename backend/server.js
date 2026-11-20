@@ -39,6 +39,7 @@ import calendarRoutes from "./routes/calendarRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import paymobCallbackRoutes from "./routes/paymobCallbackRoutes.js";
 import authenticate from "./middleware/authenticate.js";
+import { recordEndedTermStandings } from "./services/probationService.js";
 import dns from "node:dns";
 const app = express();
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
@@ -231,6 +232,15 @@ async function startServer() {
       }
     }
 
+
+    // Probation warning email (Req 118): when a term ends, record each advising
+    // student's standing; the second consecutive probation term sends the warning.
+    const runProbationJob = () =>
+      recordEndedTermStandings().catch((error) =>
+        console.error("Probation standings job failed:", error.message)
+      );
+    runProbationJob();
+    setInterval(runProbationJob, 60 * 60 * 1000);
 
     app.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);

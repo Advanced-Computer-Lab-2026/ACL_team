@@ -22,6 +22,8 @@ const academicTermSchema = new mongoose.Schema(
     advisingDeadline: { type: Date, required: true },
     // Normal-student whole-schedule swaps are blocked after this date
     swapDeadline: { type: Date, required: true },
+    // Set once the end-of-term probation standings have been recorded (Req 118)
+    standingsRecordedAt: { type: Date },
   },
   { timestamps: true }
 );

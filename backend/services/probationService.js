@@ -1,3 +1,4 @@
+import AcademicTerm from "../models/AcademicTerm.js";
 import User from "../models/User.js";
 import { sendEmail } from "./emailService.js";
 
@@ -34,4 +35,35 @@ export async function recordSemesterStanding(studentId, standing) {
 
   await student.save();
   return student;
+}
+// Runs when a term has ended: records the standing every active advising student
+// finished the term on. Each term is claimed atomically, so it is processed once
+// even if the job runs again or on several servers.
+export async function recordEndedTermStandings(now = new Date()) {
+  const ended = await AcademicTerm.find({
+    termEnd: { $lt: now },
+    standingsRecordedAt: { $exists: false },
+  }).sort({ termEnd: 1 });
+
+  let processed = 0;
+  for (const term of ended) {
+    const claimed = await AcademicTerm.findOneAndUpdate(
+      { _id: term._id, standingsRecordedAt: { $exists: false } },
+      { $set: { standingsRecordedAt: now } }
+    );
+    if (!claimed) continue;
+
+    const students = await User.find({
+      role: "student",
+      studentType: "advising",
+      active: { $ne: false },
+      academicStanding: { $exists: true },
+    }).select("_id academicStanding");
+
+    for (const student of students) {
+      await recordSemesterStanding(student._id, student.academicStanding);
+      processed += 1;
+    }
+  }
+  return processed;
 }

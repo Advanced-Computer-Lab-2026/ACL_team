@@ -80,3 +80,24 @@ University Schedule Management System`,
     console.log("Password reset email preview:", previewUrl);
   }
 }
+
+// Generic email used by the probation warning (Req 118).
+// Returns true when sent and false when it failed, so callers can decide
+// whether to record that the email went out. It never throws.
+export async function sendEmail(to, subject, text) {
+  if (!to) return false;
+  try {
+    const info = await transporter.sendMail({
+      from: process.env.EMAIL_FROM || process.env.SMTP_USER,
+      to,
+      subject,
+      text,
+    });
+    const previewUrl = nodemailer.getTestMessageUrl(info);
+    if (previewUrl) console.log(`Email "${subject}" preview:`, previewUrl);
+    return true;
+  } catch (error) {
+    console.error(`Could not send email "${subject}" to ${to}:`, error.message);
+    return false;
+  }
+}
