@@ -1,62 +1,41 @@
-// Req 118 test helper: one advising student whose NEXT probation semester is the 2nd in a row.
-//
-//   npm run probation:add -- you@student.guc.edu.eg   create / reset the student (counter 1)
-//   npm run probation:end                             simulate the semester ending (sends the email)
-//
-// Re-run probation:add any time to test again.
+// Req 118 test helper. Creates/resets one advising student who has already been
+// on probation for 2 consecutive terms, and re-arms the current term so the
+// warning email is sent the next time the backend starts.
+//   npm run probation:add -- you@gmail.com
 import "dotenv/config";
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
+import AcademicTerm from "../models/AcademicTerm.js";
 import User from "../models/User.js";
-import { recordSemesterStanding } from "../services/probationService.js";
 
-const STUDENT_ID = "64-99001";
-const [mode, emailArg] = process.argv.slice(2);
-
+const email = process.argv[2];
+if (!email?.includes("@")) throw new Error("Usage: npm run probation:add -- you@gmail.com");
 if (!process.env.MONGO_URI) throw new Error("MONGO_URI is missing from backend/.env");
+const password = process.env.SEED_PASSWORD;
+if (!password || password.length < 8) throw new Error("SEED_PASSWORD (8+ chars) is missing from backend/.env");
+
 await mongoose.connect(process.env.MONGO_URI);
-
 try {
-  if (mode === "add") {
-    if (!emailArg?.includes("@")) throw new Error("Usage: npm run probation:add -- your.email@student.guc.edu.eg");
-    const password = process.env.SEED_PASSWORD;
-    if (!password || password.length < 8) throw new Error("SEED_PASSWORD (8+ chars) is missing from backend/.env");
-
-    await User.updateOne(
-      { studentId: STUDENT_ID },
-      {
-        $set: {
-          fullName: "Probation Tester",
-          email: emailArg.toLowerCase(),
-          password: await bcrypt.hash(password, 10),
-          role: "student",
-          studentType: "advising",
-          active: true,
-          faculty: "MET",
-          major: "CS",
-          currentSemester: 4,
-          studyGroup: "4th semester",
-          gpa: 3.8,
-          academicStanding: "Probation",
-          advisingReason: "probation",
-          enrollmentStatus: "active",
-          consecutiveProbationSemesters: 1, // finished 1 semester on probation already
-        },
-        $unset: { probationWarningSentAt: "" },
+  await User.updateOne(
+    { studentId: "64-99001" },
+    {
+      $set: {
+        fullName: "Probation Tester", email: email.toLowerCase(), password: await bcrypt.hash(password, 10),
+        role: "student", studentType: "advising", active: true, faculty: "MET", major: "CS",
+        currentSemester: 4, studyGroup: "4th semester", gpa: 3.8, academicStanding: "Probation",
+        advisingReason: "probation", enrollmentStatus: "active", consecutiveProbationSemesters: 2,
       },
-      { upsert: true }
-    );
-    console.log(`Ready: ${STUDENT_ID} Probation Tester <${emailArg}>, 1 probation semester so far.`);
-    console.log("Next: npm run probation:end");
-  } else if (mode === "end") {
-    const student = await User.findOne({ studentId: STUDENT_ID });
-    if (!student) throw new Error("Student not found. Run: npm run probation:add -- your.email@...");
-    await recordSemesterStanding(student._id, "Probation");
-    const u = await User.findById(student._id);
-    console.log("consecutive semesters:", u.consecutiveProbationSemesters);
-    console.log("warning sent at:", u.probationWarningSentAt ?? "NOT SENT (see 'Could not send email' above)");
+      $unset: { probationWarningSentAt: "" },
+    },
+    { upsert: true }
+  );
+  const term = await AcademicTerm.findOne({ termStart: { $lte: new Date() } }).sort({ termStart: -1 });
+  if (!term) {
+    console.log("Student ready, but NO started term exists. Create a term in the app that starts today, then restart the backend.");
   } else {
-    console.log("Usage: probationTestStudent.js add <email> | end");
+    await AcademicTerm.updateOne({ _id: term._id }, { $unset: { probationWarningsSentAt: "" } });
+    console.log(`Student 64-99001 ready (2 probation terms, email ${email}). Term re-armed: ${term.season} ${term.academicYear}.`);
+    console.log("Now (re)start the backend: npm start");
   }
 } finally {
   await mongoose.disconnect();

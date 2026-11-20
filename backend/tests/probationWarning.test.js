@@ -15,7 +15,7 @@ mock.method(nodemailer, "createTransport", () => ({
 
 const { default: User } = await import("../models/User.js");
 const { default: AcademicTerm } = await import("../models/AcademicTerm.js");
-const { recordSemesterStanding, recordEndedTermStandings } = await import(
+const { recordSemesterStanding, sendProbationWarningsForNewTerm } = await import(
   "../services/probationService.js"
 );
 
@@ -47,67 +47,52 @@ describe("probation warning email (Req 118)", { concurrency: false }, () => {
       ...extra,
     });
 
-  test("1st probation semester: no email", async () => {
-    const s = await makeStudent(1);
-    await recordSemesterStanding(s._id, "Probation");
+  const termStarted = (extra = {}) => {
+    const day = 86400000, now = Date.now();
+    return AcademicTerm.collection.insertOne({
+      academicYear: "2026/2027", season: "Winter",
+      termStart: new Date(now - day), termEnd: new Date(now + 90 * day),
+      teachingStart: new Date(now), teachingEnd: new Date(now + 80 * day),
+      advisingDeadline: new Date(now + 5 * day), swapDeadline: new Date(now - day / 2),
+      ...extra,
+    });
+  };
+
+  test("new term: student with 2 consecutive probation terms gets one warning", async () => {
+    await makeStudent(1, { consecutiveProbationSemesters: 2 });
+    await termStarted();
+    await sendProbationWarningsForNewTerm();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, "s1@student.guc.edu.eg");
+    assert.match(sent[0].text, /termination/);
+    await sendProbationWarningsForNewTerm(); // same term again
+    assert.equal(sent.length, 1);
+  });
+
+  test("students at 1 or 3 terms, or in good standing, get nothing", async () => {
+    await makeStudent(2, { consecutiveProbationSemesters: 1 });
+    await makeStudent(3, { consecutiveProbationSemesters: 3 });
+    await makeStudent(4, { consecutiveProbationSemesters: 2, academicStanding: "Good Academic Standing" });
+    await termStarted();
+    await sendProbationWarningsForNewTerm();
     assert.equal(sent.length, 0);
   });
 
-  test("2nd consecutive semester: one warning to the student's email, and only once", async () => {
-    const s = await makeStudent(2, { consecutiveProbationSemesters: 1 });
-    await recordSemesterStanding(s._id, "Probation");
-    assert.equal(sent.length, 1);
-    assert.equal(sent[0].to, "s2@student.guc.edu.eg");
-    assert.match(sent[0].text, /termination/);
-    assert.ok((await User.findById(s._id)).probationWarningSentAt);
-
-    await recordSemesterStanding(s._id, "Probation"); // 3rd
-    assert.equal(sent.length, 1);
+  test("a term that has not started yet sends nothing", async () => {
+    await makeStudent(5, { consecutiveProbationSemesters: 2 });
+    const day = 86400000, now = Date.now();
+    await termStarted({ termStart: new Date(now + 10 * day), termEnd: new Date(now + 100 * day),
+      teachingStart: new Date(now + 20 * day), teachingEnd: new Date(now + 90 * day),
+      advisingDeadline: new Date(now + 30 * day), swapDeadline: new Date(now + 5 * day) });
+    await sendProbationWarningsForNewTerm();
+    assert.equal(sent.length, 0);
   });
 
-  test("leaving probation resets the streak", async () => {
-    const s = await makeStudent(3, { consecutiveProbationSemesters: 1 });
+  test("recordSemesterStanding counts probation terms and resets on leaving", async () => {
+    const s = await makeStudent(6, { consecutiveProbationSemesters: 1 });
+    await recordSemesterStanding(s._id, "Probation");
+    assert.equal((await User.findById(s._id)).consecutiveProbationSemesters, 2);
     await recordSemesterStanding(s._id, "Good Academic Standing");
     assert.equal((await User.findById(s._id)).consecutiveProbationSemesters, 0);
-    assert.equal(sent.length, 0);
-  });
-
-  test("when a term ends the job warns the student, and only once per term", async () => {
-    await makeStudent(4, { consecutiveProbationSemesters: 1 });
-    const day = 86400000;
-    const now = Date.now();
-    await AcademicTerm.collection.insertOne({
-      academicYear: "2026/2027",
-      season: "Winter",
-      termStart: new Date(now - 100 * day),
-      termEnd: new Date(now - day),
-      teachingStart: new Date(now - 90 * day),
-      teachingEnd: new Date(now - 10 * day),
-      advisingDeadline: new Date(now - 80 * day),
-      swapDeadline: new Date(now - 95 * day),
-    });
-
-    await recordEndedTermStandings();
-    assert.equal(sent.length, 1);
-    await recordEndedTermStandings(); // same term again: nothing
-    assert.equal(sent.length, 1);
-  });
-
-  test("a term that has not ended is ignored", async () => {
-    await makeStudent(5, { consecutiveProbationSemesters: 1 });
-    const day = 86400000;
-    const now = Date.now();
-    await AcademicTerm.collection.insertOne({
-      academicYear: "2026/2027",
-      season: "Spring",
-      termStart: new Date(now - day),
-      termEnd: new Date(now + 50 * day),
-      teachingStart: new Date(now),
-      teachingEnd: new Date(now + 40 * day),
-      advisingDeadline: new Date(now + 5 * day),
-      swapDeadline: new Date(now - day),
-    });
-    await recordEndedTermStandings();
-    assert.equal(sent.length, 0);
   });
 });
