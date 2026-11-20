@@ -5,6 +5,7 @@ import { CircleAlert, RefreshCw, Search, X } from "lucide-react";
 import { PlanStatus, errorText, formatDate } from "../components/GraduationPlanParts.jsx";
 import { getSubmittedPlanFilters, getSubmittedPlans } from "../services/graduationPlanService.js";
 import "../styles/graduation-plans.css";
+import Pager, { usePaged } from "../components/Pager.jsx";
 
 /*
 | Member 7 - Coordinator: submitted graduation plans
@@ -24,6 +25,8 @@ function GraduationPlanReview() {
   const [query, setQuery] = useState("");
   const [advisors, setAdvisors] = useState([]);
   const [plans, setPlans] = useState(null);
+  // A page at a time; a new filter starts again at page 1
+  const paged = usePaged(plans ?? [], 10, plans);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -158,7 +161,7 @@ function GraduationPlanReview() {
               </tr>
             </thead>
             <tbody>
-              {(plans ?? []).map((plan) => (
+              {paged.rows.map((plan) => (
                 <tr key={plan.id} tabIndex={0} onClick={() => open(plan)} onKeyDown={(e) => e.key === "Enter" && open(plan)}>
                   <td>
                     <strong>{plan.student?.fullName}</strong>
@@ -186,6 +189,8 @@ function GraduationPlanReview() {
             </tbody>
           </table>
         </div>
+
+        <Pager paged={paged} noun="plans" />
       </section>
     </div>
   );

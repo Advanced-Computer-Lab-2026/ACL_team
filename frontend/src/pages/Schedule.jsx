@@ -7,7 +7,7 @@ import { useAuth } from "../context/useAuth.js";
 import Timetable from "../components/Timetable";
 import ScheduleState from "../components/ScheduleState";
 import CalendarSync from "../components/CalendarSync";
-import { loadStudentsFor } from "../components/StudentSelect";
+import { StudentSearchBox, loadStudentsFor } from "../components/StudentSelect";
 import { getMySchedule, getStudentSchedule } from "../services/scheduleService";
 import { canExportSchedule, downloadScheduleHtml } from "../utils/scheduleExport";
 
@@ -60,15 +60,12 @@ function useSchedule(studentId, role) {
   };
 }
 
-// Search box that opens a dropdown of every student the user may open. Choosing one opens their week.
+// Search box for the students the user may open. Choosing one opens their week.
 function StudentBrowser() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [students, setStudents] = useState([]);
   const [status, setStatus] = useState("loading");
-  const [search, setSearch] = useState("");
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,11 +73,7 @@ function StudentBrowser() {
     loadStudentsFor(user?.role)
       .then((list) => {
         if (cancelled) return;
-        setStudents(
-          list
-            .filter((s) => s.studentId)
-            .sort((a, b) => a.fullName.localeCompare(b.fullName))
-        );
+        setStudents(list.filter((s) => s.studentId).sort((a, b) => String(a.fullName).localeCompare(String(b.fullName))));
         setStatus("ready");
       })
       .catch(() => {
@@ -92,34 +85,6 @@ function StudentBrowser() {
     };
   }, [user?.role]);
 
-  const needle = search.trim().toLowerCase();
-  const visible = needle
-    ? students.filter((s) =>
-        `${s.fullName} ${s.studentId} ${s.major ?? ""}`.toLowerCase().includes(needle)
-      )
-    : students;
-
-  function go(student) {
-    setOpen(false);
-    navigate(`/students/${student.studentId}/schedule`);
-  }
-
-  function handleKeyDown(event) {
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      setOpen(true);
-      setActive((index) => Math.min(index + 1, visible.length - 1));
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setActive((index) => Math.max(index - 1, 0));
-    } else if (event.key === "Enter" && open && visible[active]) {
-      event.preventDefault();
-      go(visible[active]);
-    } else if (event.key === "Escape") {
-      setOpen(false);
-    }
-  }
-
   return (
     <section className="schedule-section browse-card picker-card">
       <div className="section-heading">
@@ -127,70 +92,17 @@ function StudentBrowser() {
         <p>
           {status === "error"
             ? "The student list could not be loaded."
-            : "Search for a student, then choose their name to open their week."}
+            : `Type a name, ID or major to find a student among ${students.length || "all"} students, then choose their name to open their week.`}
         </p>
       </div>
 
-      <div className="picker">
-        <div className="search-field browse-search">
-          <Search size={18} aria-hidden="true" />
-          <input
-            role="combobox"
-            aria-expanded={open}
-            aria-controls="student-listbox"
-            aria-autocomplete="list"
-            value={search}
-            onFocus={() => setOpen(true)}
-            onBlur={() => setOpen(false)}
-            onKeyDown={handleKeyDown}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setActive(0);
-              setOpen(true);
-            }}
-            placeholder={status === "loading" ? "Loading students..." : `Search ${students.length} students by name, ID or major...`}
-            aria-label="Search students"
-            autoComplete="off"
-          />
-        </div>
-
-        {open && status === "ready" && (
-          <ul id="student-listbox" role="listbox" className="picker-list">
-            {visible.map((student, index) => (
-              <li
-                key={student.studentId}
-                role="option"
-                aria-selected={index === active}
-                className={index === active ? "on" : ""}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  go(student);
-                }}
-                onMouseEnter={() => setActive(index)}
-              >
-                <span className="student-avatar">{(student.fullName || "?").slice(0, 1)}</span>
-
-                <span className="picker-text">
-                  <strong>{student.fullName}</strong>
-                  <small>
-                    {student.studentId}
-                    {student.major ? ` · ${student.major}` : ""}
-                    {student.currentSemester ? ` · Semester ${student.currentSemester}` : ""}
-                  </small>
-                </span>
-
-                <span className={`status-badge ${student.studentType ?? ""}`}>{student.studentType ?? "student"}</span>
-              </li>
-            ))}
-
-            {visible.length === 0 && (
-              <li className="picker-empty" role="presentation">
-                No student matches &ldquo;{search}&rdquo;. Try a name, ID or major.
-              </li>
-            )}
-          </ul>
-        )}
-      </div>
+      <StudentSearchBox
+        students={students}
+        status={status}
+        placeholder="Search by name, ID or major"
+        onPick={(student) => navigate(`/students/${student.studentId}/schedule`)}
+        inputProps={{ "aria-label": "Search students" }}
+      />
     </section>
   );
 }

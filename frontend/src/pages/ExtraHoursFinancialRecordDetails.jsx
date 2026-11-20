@@ -179,9 +179,6 @@ function ExtraHoursFinancialRecordDetails() {
 
   return (
     <div className="fin-page">
-      <Link className="back-link" to={listPath}>
-        ← Back to financial records
-      </Link>
 
       <div className="page-heading wallet-heading">
         <div>

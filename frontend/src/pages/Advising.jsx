@@ -8,6 +8,7 @@ import {
   assignAdvisor,
 } from "../services/advisingService";
 import StudentSelect from "../components/StudentSelect";
+import Pager, { usePaged } from "../components/Pager.jsx";
 
 
 
@@ -20,6 +21,7 @@ export default function Advising() {
 
   const [advisors, setAdvisors] = useState([]);
   const [students, setStudents] = useState([]);
+  const paged = usePaged(students, 10, students);
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -107,6 +109,12 @@ export default function Advising() {
 
   async function handleAssignAdvisor(e) {
     e.preventDefault();
+
+    if (!studentId) {
+      setMessage("");
+      setError("Choose a student first.");
+      return;
+    }
 
     const confirmed = await confirm({
       title: "Assign this advisor?",
@@ -330,7 +338,7 @@ export default function Advising() {
               </thead>
 
               <tbody>
-                {students.map((student) => (
+                {paged.rows.map((student) => (
                   <tr key={student._id}>
                     <td>{student.fullName}</td>
                     <td>{student.studentId}</td>
@@ -350,6 +358,8 @@ export default function Advising() {
             </table>
           </div>
         )}
+
+        <Pager paged={paged} noun="students" />
       </section>
       </div>
     </div>

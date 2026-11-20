@@ -1,4 +1,3 @@
-import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useConfirm } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
@@ -12,7 +11,6 @@ import {
 } from "../services/studentManagementService.js";
 
 function StudentDetails() {
-  const [historyOpen, setHistoryOpen] = useState(false);
   const confirm = useConfirm();
   const { user } = useAuth();
   const { studentId } = useParams();
@@ -93,13 +91,6 @@ function StudentDetails() {
   if (error && !student) {
     return (
       <div className="student-details-page">
-        <button
-          type="button"
-          onClick={() => navigate("/students")}
-        >
-          ← Back to Students
-        </button>
-
         <div className="student-directory-error">
           {error}
         </div>
@@ -111,36 +102,33 @@ function StudentDetails() {
     return null;
   }
 
+  const isAdvising = student.studentType === "advising";
+  const hasValue = (value) => value !== null && value !== undefined && String(value).trim() !== "";
+  // "Study group: 4th semester" only repeats the semester, and "Enrollment: active" repeats the account status
+  const studyGroup = /semester/i.test(student.studyGroup || "") ? null : student.studyGroup;
+  const enrollment =
+    String(student.enrollmentStatus || "").toLowerCase() === String(student.accountStatus || "").toLowerCase()
+      ? null
+      : student.enrollmentStatus;
+  const facts = [
+    ["Faculty", student.faculty],
+    ["Major", student.major],
+    ["GPA", student.gpa],
+    ["Standing", isAdvising ? student.academicStanding : null],
+    ["Study group", studyGroup],
+    ["Enrollment", enrollment],
+  ].filter(([, value]) => hasValue(value));
+  const identityLine = [
+    student.studentId,
+    student.studentType ? student.studentType.charAt(0).toUpperCase() + student.studentType.slice(1) : null,
+    student.currentSemester ? `Semester ${student.currentSemester}` : null,
+  ]
+    .filter(Boolean)
+    .join("  ·  ");
+  const previousAdvisors = (student.advisorHistory || []).filter((entry) => entry.unassignedAt);
+
   return (
     <div className="student-details-page">
-      <div className="student-details-top">
-        <button
-          type="button"
-          onClick={() => navigate("/students")}
-          className="secondary-button"
-        >
-          ← Back to Students
-        </button>
-
-        <div className="student-details-actions">
-          {user?.role === "administrator" && (
-            <button
-              type="button"
-              onClick={handleAccountStatusChange}
-              className={
-                student.accountStatus === "active"
-                  ? "danger-button"
-                  : "success-button"
-              }
-            >
-              {student.accountStatus === "active"
-                ? "Deactivate Account"
-                : "Activate Account"}
-            </button>
-          )}
-        </div>
-      </div>
-
       {error && (
         <div className="student-directory-error">
           {error}
@@ -193,224 +181,111 @@ function StudentDetails() {
         </nav>
       )}
 
-      <div className="student-details-header">
-        <div>
-          <h1>{student.fullName}</h1>
-          <p>{student.email}</p>
-        </div>
+      <section className="sd-card">
+        <header className="sd-head">
+          <span className="sd-avatar" aria-hidden="true">
+            {(student.fullName || "?").slice(0, 1)}
+          </span>
 
-        <span
-          className={`status-badge ${
-            student.accountStatus
-          }`}
-        >
-          {student.accountStatus}
-        </span>
-      </div>
-
-      {/* Req 59: Coordinators and Administrators see the advising summary here, as a dropdown to keep the page light.
-          Advisors see it on the academic page instead. */}
-      {["coordinator", "administrator"].includes(user?.role) && student.studentType === "advising" && (
-        <AdvisingSummary studentId={student.id} collapsible defaultOpen={false} />
-      )}
-
-      {/* Req 123: this student's own history of processing and reopening, loaded when it is opened */}
-      {["coordinator", "administrator"].includes(user?.role) && student.studentType === "advising" && (
-        <details className="acad-card sd-history" onToggle={(event) => setHistoryOpen(event.currentTarget.open)}>
-          <summary className="advising-summary-toggle">
-            <span>
-              <h2>Schedule history</h2>
-              <small>Each time this student's schedule was processed or reopened</small>
-            </span>
-
-            <ChevronDown size={20} aria-hidden="true" />
-          </summary>
-
-          {historyOpen && <ScheduleHistoryTable studentUserId={student.id} embedded />}
-        </details>
-      )}
-
-      <div className="student-details-grid">
-        <section className="student-details-card">
-          <h2>Identity</h2>
-
-          <div className="details-row">
-            <span>Full Name</span>
-            <strong>{student.fullName}</strong>
+          <div className="sd-id">
+            <h1>{student.fullName}</h1>
+            <p>{student.email}</p>
+            <p className="sd-line">{identityLine}</p>
           </div>
 
-          <div className="details-row">
-            <span>Student ID</span>
-            <strong>{student.studentId}</strong>
+          <div className="sd-head-side">
+            <span className={`status-badge ${student.accountStatus}`}>{student.accountStatus}</span>
+
+            {user?.role === "administrator" && (
+              <button
+                type="button"
+                onClick={handleAccountStatusChange}
+                className={student.accountStatus === "active" ? "danger-button" : "success-button"}
+              >
+                {student.accountStatus === "active" ? "Deactivate Account" : "Activate Account"}
+              </button>
+            )}
           </div>
+        </header>
 
-          <div className="details-row">
-            <span>Email</span>
-            <strong>{student.email}</strong>
-          </div>
+        <div className="sd-body">
+          <div className="sd-section">
+            <h2>Details</h2>
 
-          <div className="details-row">
-            <span>Student Type</span>
-            <strong>{student.studentType}</strong>
-          </div>
+            <div className="sd-facts">
+              {facts.map(([label, value]) => (
+                <div key={label}>
+                  <small>{label}</small>
+                  <strong>{value}</strong>
+                </div>
+              ))}
 
-          <div className="details-row">
-            <span>Faculty</span>
-            <strong>{student.faculty || "—"}</strong>
-          </div>
-
-          <div className="details-row">
-            <span>Major</span>
-            <strong>{student.major || "—"}</strong>
-          </div>
-        </section>
-
-        <section className="student-details-card">
-          <h2>Academic Information</h2>
-
-          <div className="details-row">
-            <span>Current Semester</span>
-            <strong>
-              {student.currentSemester
-                ? `Semester ${student.currentSemester}`
-                : "—"}
-            </strong>
-          </div>
-
-          <div className="details-row">
-            <span>Study Group</span>
-            <strong>{student.studyGroup || "—"}</strong>
-          </div>
-
-          <div className="details-row">
-            <span>GPA</span>
-            <strong>
-              {student.gpa !== null &&
-              student.gpa !== undefined
-                ? student.gpa
-                : "—"}
-            </strong>
-          </div>
-
-          {student.studentType === "advising" && (
-  <div className="details-row">
-    <span>Academic Standing</span>
-    <strong>
-      {student.academicStanding || "—"}
-    </strong>
-  </div>
-)}
-
-          <div className="details-row">
-            <span>Enrollment Status</span>
-            <strong>
-              {student.enrollmentStatus || "—"}
-            </strong>
-          </div>
-        </section>
-
-        <section className="student-details-card">
-          <h2>Advising & Workflow</h2>
-
-          <div className="details-row">
-            <span>Assigned Advisor</span>
-
-            <strong>
-              {student.assignedAdvisor
-                ? student.assignedAdvisor.fullName
-                : "Unassigned"}
-            </strong>
-          </div>
-
-          {student.assignedAdvisor && (
-            <div className="details-row">
-              <span>Advisor Email</span>
-
-              <strong>
-                {student.assignedAdvisor.email}
-              </strong>
+              <div>
+                <small>Advisor</small>
+                <strong>{student.assignedAdvisor ? student.assignedAdvisor.fullName : "Unassigned"}</strong>
+                {student.assignedAdvisor?.email && <em>{student.assignedAdvisor.email}</em>}
+              </div>
             </div>
+          </div>
+
+          {/* Req 59: Coordinators and Administrators see the advising summary here, always open.
+              Advisors see it on the academic page instead. */}
+          {["coordinator", "administrator"].includes(user?.role) && isAdvising && (
+            <AdvisingSummary studentId={student.id} flat />
           )}
 
-          <div className="details-row">
-            <span>Workflow Status</span>
-
-            <strong>
-              {student.workflowStatus || "—"}
-            </strong>
-          </div>
-
-          <div className="details-row">
-            <span>Blocking Step</span>
-
-            <strong>
-              {student.blockingStep || "—"}
-            </strong>
-          </div>
-
-          <div className="details-row">
-            <span>Last Update</span>
-
-            <strong>
-              {student.lastUpdateTime
-                ? new Date(
-                    student.lastUpdateTime
-                  ).toLocaleString()
-                : "—"}
-            </strong>
-          </div>
-        </section>
-
-        <section className="student-details-card">
-          <h2>Advisor History</h2>
-
-          {!student.advisorHistory ||
-          student.advisorHistory.length === 0 ? (
-            <p>No advisor history available.</p>
-          ) : (
-            <div className="advisor-history">
-              {student.advisorHistory.map(
-                (entry, index) => (
-                  <div
-                    key={`${index}-${entry.assignedAt}`}
-                    className="advisor-history-item"
-                  >
-                    <strong>
-                      {entry.advisor
-                        ? entry.advisor.fullName
-                        : "No advisor"}
-                    </strong>
-
-                    {entry.advisor && (
-                      <span>
-                        {entry.advisor.email}
-                      </span>
-                    )}
-
-                    <small>
-                      Assigned:{" "}
-                      {entry.assignedAt
-                        ? new Date(
-                            entry.assignedAt
-                          ).toLocaleString()
-                        : "—"}
-                    </small>
-
-                    {entry.unassignedAt && (
-                      <small>
-                        Unassigned:{" "}
-                        {new Date(
-                          entry.unassignedAt
-                        ).toLocaleString()}
-                      </small>
-                    )}
+          {/* A normal student has no advising summary; the workflow state is shown here instead */}
+          {!isAdvising && (
+            <div className="sd-section">
+              <h2>Workflow</h2>
+              <div className="sd-facts">
+                <div>
+                  <small>Status</small>
+                  <strong>{student.workflowStatus || "—"}</strong>
+                </div>
+                {student.blockingStep && (
+                  <div>
+                    <small>Next step</small>
+                    <strong>{student.blockingStep}</strong>
                   </div>
-                )
-              )}
+                )}
+              </div>
             </div>
           )}
-        </section>
-      </div>
+
+          {/* Req 123: this student's own history of processing and reopening */}
+          {["coordinator", "administrator"].includes(user?.role) && isAdvising && (
+            <div className="sd-section">
+              <h2>Schedule history</h2>
+              <p className="sd-sub">Each time this student's schedule was processed or reopened</p>
+
+              <ScheduleHistoryTable studentUserId={student.id} embedded />
+            </div>
+          )}
+
+          {/* The current advisor is in the banner; only earlier advisors are listed here */}
+          {previousAdvisors.length > 0 && (
+            <div className="sd-section">
+              <h2>Previous advisors</h2>
+              <ul className="sd-previous">
+                {previousAdvisors.map((entry, index) => (
+                  <li key={`${index}-${entry.assignedAt}`}>
+                    <strong>{entry.advisor ? entry.advisor.fullName : "No advisor"}</strong>
+                    <span>
+                      {entry.assignedAt ? new Date(entry.assignedAt).toLocaleDateString() : "—"} to{" "}
+                      {new Date(entry.unassignedAt).toLocaleDateString()}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {student.lastUpdateTime && (
+            <p className="sd-updated">Last updated {new Date(student.lastUpdateTime).toLocaleString()}</p>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

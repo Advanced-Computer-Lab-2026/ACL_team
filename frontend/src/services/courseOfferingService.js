@@ -138,10 +138,11 @@ export async function deleteCourseOffering(offeringId) {
 }
 
 /** Req 24: copy an earlier term's offerings into a target term as unpublished drafts. */
-export async function duplicateCourseOfferings(sourceTerm, targetTerm, { dryRun = false } = {}) {
+// onConflict "skip" leaves out any course that would clash with the target term; "flag" copies it and reports the clash
+export async function duplicateCourseOfferings(sourceTerm, targetTerm, { dryRun = false, onConflict = "flag" } = {}) {
   requireValue(sourceTerm, "Choose the term to copy from.");
   requireValue(targetTerm, "Choose the term to copy into.");
 
-  const response = await api.post("/course-offerings/duplicate", { sourceTerm, targetTerm, dryRun });
+  const response = await api.post("/course-offerings/duplicate", { sourceTerm, targetTerm, dryRun, onConflict });
   return response.data;
 }

@@ -37,6 +37,12 @@ function formatDate(isoString) {
   return isoString ? new Date(isoString).toLocaleDateString(undefined, { timeZone: CAIRO }) : "—";
 }
 
+function formatShortDate(isoString) {
+  return isoString
+    ? new Date(isoString).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: CAIRO })
+    : "—";
+}
+
 export default function Terms() {
   const confirm = useConfirm();
   const formRef = useRef(null);
@@ -280,42 +286,45 @@ export default function Terms() {
             <p className="courses-message">No terms found.</p>
           ) : (
             <div className="term-cards">
-              {terms.map((term) => {
-                const now = Date.now();
-                const phase =
-                  now < new Date(term.termStart) ? "Upcoming" : now > new Date(term.termEnd) ? "Ended" : "In progress";
+              {/* earliest first, so the calendar reads from the first term to the last */}
+              {[...terms]
+                .sort((x, y) => new Date(x.termStart) - new Date(y.termStart))
+                .map((term) => {
+                  const now = Date.now();
+                  const phase =
+                    now < new Date(term.termStart) ? "Upcoming" : now > new Date(term.termEnd) ? "Ended" : "In progress";
 
-                return (
-                  <article key={term._id} className={`term-card phase-${phase.toLowerCase().replace(" ", "-")}`}>
-                    <header>
-                      <h3>{term.season} {term.academicYear}</h3>
-                      <span className="term-phase">{phase}</span>
-                      <button type="button" className="button secondary" onClick={() => startEdit(term)}>
-                        Edit
-                      </button>
-                    </header>
+                  return (
+                    <article key={term._id} className={`term-card phase-${phase.toLowerCase().replace(" ", "-")}`}>
+                      <header>
+                        <h3>{term.season} {term.academicYear}</h3>
+                        <span className="term-phase">{phase}</span>
+                        <button type="button" className="button secondary" onClick={() => startEdit(term)}>
+                          Edit
+                        </button>
+                      </header>
 
-                    <dl>
-                      <div>
-                        <dt>Term period</dt>
-                        <dd>{formatDate(term.termStart)} – {formatDate(term.termEnd)}</dd>
-                      </div>
-                      <div>
-                        <dt>Teaching period</dt>
-                        <dd>{formatDate(term.teachingStart)} – {formatDate(term.teachingEnd)}</dd>
-                      </div>
-                      <div>
-                        <dt>Advising deadline</dt>
-                        <dd>{formatDate(term.advisingDeadline)}</dd>
-                      </div>
-                      <div>
-                        <dt>Swap deadline</dt>
-                        <dd>{formatDate(term.swapDeadline)}</dd>
-                      </div>
-                    </dl>
-                  </article>
-                );
-              })}
+                      <dl>
+                        <div>
+                          <dt>Term period</dt>
+                          <dd>{formatShortDate(term.termStart)} – {formatShortDate(term.termEnd)}</dd>
+                        </div>
+                        <div>
+                          <dt>Teaching period</dt>
+                          <dd>{formatShortDate(term.teachingStart)} – {formatShortDate(term.teachingEnd)}</dd>
+                        </div>
+                        <div>
+                          <dt>Advising deadline</dt>
+                          <dd>{formatShortDate(term.advisingDeadline)}</dd>
+                        </div>
+                        <div>
+                          <dt>Swap deadline</dt>
+                          <dd>{formatShortDate(term.swapDeadline)}</dd>
+                        </div>
+                      </dl>
+                    </article>
+                  );
+                })}
             </div>
           )}
         </section>

@@ -1,6 +1,7 @@
 // Req 5 - full page to view notifications and mark them as read
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 // If your service file has a different name, change only this path:
 import {
   getNotifications,
@@ -137,11 +138,20 @@ export default function Notifications() {
         )}
 
         {meta.totalPages > 1 && (
-          <div className="notif-pager">
-            <button type="button" className="button secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-            <span>Page {page} of {meta.totalPages}</span>
-            <button type="button" className="button secondary" disabled={page >= meta.totalPages} onClick={() => setPage(page + 1)}>Next</button>
-          </div>
+          <nav className="pager" aria-label="Pages of notifications">
+            <span>
+              Page {page} of {meta.totalPages}
+            </span>
+
+            <div>
+              <button type="button" className="button secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                <ChevronLeft size={16} aria-hidden="true" /> Previous
+              </button>
+              <button type="button" className="button primary" disabled={page >= meta.totalPages} onClick={() => setPage(page + 1)}>
+                Next <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            </div>
+          </nav>
         )}
       </section>
     </div>

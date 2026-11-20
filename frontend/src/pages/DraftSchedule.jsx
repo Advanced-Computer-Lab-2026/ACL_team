@@ -193,9 +193,6 @@ function DraftSchedule() {
     <div className="page-container build-schedule">
       <div className="page-heading">
         <div>
-          <button className="button secondary" onClick={() => navigate(backTarget)}>
-            ← Back to student
-          </button>
           <p className="eyebrow">ADVISING · STEP 1 OF 2</p>
           <h1>Choose courses</h1>
           {student && (

@@ -42,6 +42,7 @@ import {
 import { getTerms } from "../services/termsService.js";
 
 import "../styles/course-offerings.css";
+import Pager, { usePaged } from "../components/Pager.jsx";
 
 
 
@@ -898,6 +899,9 @@ function CourseOfferings() {
       .sort((a, b) => getCourseCode(a.course).localeCompare(getCourseCode(b.course)));
   }, [offerings, search, statusFilter]);
 
+  // A page at a time; a new search or status filter starts again at page 1
+  const paged = usePaged(visibleOfferings, 10, visibleOfferings);
+
   const publishedCount = offerings.filter((o) => o.published).length;
 
   /* ---------------------------- LOADING ---------------------------- */
@@ -1459,7 +1463,7 @@ function CourseOfferings() {
         </div>
       ) : (
         <div className="co-list">
-          {visibleOfferings.map((offering) => (
+          {paged.rows.map((offering) => (
             <div
               key={offering._id}
               className={`co-row${offering.published ? " published" : ""}`}
@@ -1513,6 +1517,8 @@ function CourseOfferings() {
           ))}
         </div>
       )}
+
+      <Pager paged={paged} noun="offerings" />
 
       {/* ------------------------------------------------------------ *
        * CREATE WIZARD

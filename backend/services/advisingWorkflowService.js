@@ -155,9 +155,9 @@ const activityView = (a) => ({
 });
 
 // What the schedule page needs to show the steps: issues, what each step allows, and the history
-export async function getWorkflow(user, studentId, now = new Date()) {
+export async function getWorkflow(user, studentId, now = new Date(), termId) {
   const student = await loadStudent(user, studentId);
-  const { term, schedule } = await loadSchedule(student, now);
+  const { term, schedule } = await loadSchedule(student, now, termId);
   const b = await blockers(schedule, term);
 
   const history = await ScheduleActivity.find({ schedule: schedule._id })
@@ -183,9 +183,9 @@ export async function getWorkflow(user, studentId, now = new Date()) {
 
 /* ------------------------------------------------------------------ Requirement 80 */
 
-export async function markReady(user, studentId, now = new Date()) {
+export async function markReady(user, studentId, now = new Date(), termId) {
   const student = await loadStudent(user, studentId);
-  const { term, schedule } = await loadSchedule(student, now);
+  const { term, schedule } = await loadSchedule(student, now, termId);
   const b = await blockers(schedule, term);
 
   if (b.markReady) {
@@ -215,9 +215,9 @@ export async function markReady(user, studentId, now = new Date()) {
 
 /* ------------------------------------------------------------------ Requirement 81 */
 
-export async function processSchedule(user, studentId, now = new Date()) {
+export async function processSchedule(user, studentId, now = new Date(), termId) {
   const student = await loadStudent(user, studentId);
-  const { term, schedule } = await loadSchedule(student, now);
+  const { term, schedule } = await loadSchedule(student, now, termId);
   const b = await blockers(schedule, term);
 
   if (b.process) {
@@ -280,7 +280,7 @@ export async function processSchedule(user, studentId, now = new Date()) {
 
 /* ------------------------------------------------------------------ Requirement 82 */
 
-export async function reopenSchedule(user, studentId, { reason } = {}, now = new Date()) {
+export async function reopenSchedule(user, studentId, { reason } = {}, now = new Date(), termId) {
   const cleanReason = typeof reason === "string" ? reason.trim() : "";
 
   if (!cleanReason) {
@@ -292,7 +292,7 @@ export async function reopenSchedule(user, studentId, { reason } = {}, now = new
   }
 
   const student = await loadStudent(user, studentId);
-  const { term, schedule } = await loadSchedule(student, now);
+  const { term, schedule } = await loadSchedule(student, now, termId);
 
   if (schedule.status !== "Processed") {
     throw new AdvisingSlotError(409, "NOT_PROCESSED", "Only a processed schedule can be reopened.");

@@ -6,6 +6,7 @@ import { errorText } from "../components/GraduationPlanParts.jsx";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { decideExitExamRequest, getExitExamRequests } from "../services/exitExamService.js";
 import "../styles/graduation-plans.css";
+import Pager, { usePaged } from "../components/Pager.jsx";
 
 /*
 | Member 7 - Requirement 109
@@ -88,6 +89,9 @@ function ExitExamRequests() {
       );
     });
   }, [requests, statusFilter, search]);
+
+  // A page at a time; a new filter or search starts again at page 1
+  const paged = usePaged(shown, 10, shown);
 
   async function decide(request, decision, note) {
     if (!note.trim()) {
@@ -176,11 +180,13 @@ function ExitExamRequests() {
         </div>
       </section>
 
-      {shown.map((request) => (
+      {paged.rows.map((request) => (
         <ExitExamCard key={request.id} request={request} showStudent>
           {request.status === "Pending" && <DecisionForm request={request} busy={busy} onDecide={decide} />}
         </ExitExamCard>
       ))}
+
+      <Pager paged={paged} noun="requests" />
 
       {!loading && shown.length === 0 && (
         <p className="gp-empty">

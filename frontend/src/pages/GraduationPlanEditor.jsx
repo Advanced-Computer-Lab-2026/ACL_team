@@ -208,9 +208,6 @@ function GraduationPlanEditor() {
 
   return (
     <div className="gp-page">
-      <Link to="/graduation-plans" className="gp-back">
-        <ArrowLeft size={16} /> Back to graduation plans
-      </Link>
 
       <div className="page-heading">
         <div>
@@ -488,11 +485,6 @@ function GraduationPlanEditor() {
 
       {plan && <PlanHistory history={plan.history} />}
 
-      {data && !editable && !plan && (
-        <button type="button" className="button secondary" onClick={() => navigate("/graduation-plans")}>
-          Back
-        </button>
-      )}
     </div>
   );
 }

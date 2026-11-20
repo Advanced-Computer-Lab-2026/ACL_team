@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
 import { useConfirm } from "../components/feedbackContext.js";
 
 import {
@@ -14,6 +15,7 @@ import {
   createOverflowGroup,
 } from "../services/courseOfferingService.js";
 import { getTemplateReadiness } from "../services/scheduleTemplateService.js";
+import Pager, { usePaged } from "../components/Pager.jsx";
 
 // Helper to identify special courses in the frontend
 function isSpecialCourse(course) {
@@ -304,6 +306,8 @@ export default function ScheduleTemplate() {
   const [terms, setTerms] = useState([]);
   const [offerings, setOfferings] = useState([]);
   const [templates, setTemplates] = useState([]);
+  // A page at a time. The page is kept when a template is edited or the list is refreshed.
+  const paged = usePaged(templates, 10, "");
 
   const [loading, setLoading] = useState(false);
   const [loadingOfferings, setLoadingOfferings] = useState(false);
@@ -1480,7 +1484,7 @@ export default function ScheduleTemplate() {
 
               <tbody>
 
-                {templates.map((template) => {
+                {paged.rows.map((template) => {
 
                   const term =
                     template.term || {};
@@ -1560,33 +1564,39 @@ export default function ScheduleTemplate() {
                       </td>
 
                       <td>
-                        <button
-                          type="button"
-                          className="edit-button"
-                          onClick={() =>
-                            startEditing(template)
-                          }
-                        >
-                          Edit
-                        </button>{" "}
-                        <button
-                          type="button"
-                          className="edit-button"
-                          onClick={() =>
-                            setViewingTemplateId((cur) => (cur === template._id ? "" : template._id))
-                          }
-                        >
-                          {viewingTemplateId === template._id ? "Hide" : "View"}
-                        </button>
-                        {" "}
-                        <button
-                          type="button"
-                          className="delete-button"
-                          disabled={deletingId === template._id}
-                          onClick={() => handleDelete(template)}
-                        >
-                          {deletingId === template._id ? "Deleting..." : "Delete"}
-                        </button>
+                        <div className="icon-actions">
+                          <button
+                            type="button"
+                            className="icon-action"
+                            title="Edit"
+                            aria-label={`Edit template ${template.major} semester ${template.semester} group ${template.groupNumber}`}
+                            onClick={() => startEditing(template)}
+                          >
+                            <Pencil size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-action"
+                            title={viewingTemplateId === template._id ? "Hide" : "View"}
+                            aria-label={`${viewingTemplateId === template._id ? "Hide" : "View"} template ${template.major} semester ${template.semester} group ${template.groupNumber}`}
+                            aria-pressed={viewingTemplateId === template._id}
+                            onClick={() =>
+                              setViewingTemplateId((cur) => (cur === template._id ? "" : template._id))
+                            }
+                          >
+                            {viewingTemplateId === template._id ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-action danger"
+                            title={deletingId === template._id ? "Deleting..." : "Delete"}
+                            aria-label={`Delete template ${template.major} semester ${template.semester} group ${template.groupNumber}`}
+                            disabled={deletingId === template._id}
+                            onClick={() => handleDelete(template)}
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </div>
                       </td>
 
                     </tr>
@@ -1596,6 +1606,8 @@ export default function ScheduleTemplate() {
               </tbody>
 
             </table>
+
+            <Pager paged={paged} noun="templates" />
 
             {templates
               .filter((t) => t._id === viewingTemplateId)

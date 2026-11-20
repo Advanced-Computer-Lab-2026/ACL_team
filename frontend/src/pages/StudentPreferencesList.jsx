@@ -1,9 +1,12 @@
 // Advisor / Coordinator: students and whether they submitted scheduling preferences (Req 58)
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Search } from "lucide-react";
+import StudentCell from "../components/StudentCell.jsx";
 import { getCurrentTermId, getPreferencesOverview } from "../services/preferencesApi.js";
 import { formatDateTime } from "../utils/preferenceUtils.js";
 import "../styles/preferences.css";
+import Pager, { usePaged } from "../components/Pager.jsx";
 
 const FILTERS = [["all", "All"], ["submitted", "Submitted"], ["pending", "Not submitted"]];
 
@@ -38,6 +41,7 @@ export default function StudentPreferencesList() {
   }, [students, filter, query]);
 
   const submittedCount = students.filter((s) => s.submitted).length;
+  const paged = usePaged(visible, 10, visible);
 
   return (
     <div>
@@ -61,8 +65,11 @@ export default function StudentPreferencesList() {
               </button>
             ))}
           </div>
-          <input type="search" aria-label="Search students" placeholder="Search name or student ID"
-            value={query} onChange={(e) => setQuery(e.target.value)} />
+          <div className="search-field">
+            <Search size={18} />
+            <input type="text" aria-label="Search students" placeholder="Search by student ID or name..."
+              value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
         </div>
 
         {status === "loading" && <p className="courses-message">Loading students…</p>}
@@ -78,13 +85,12 @@ export default function StudentPreferencesList() {
           <div className="courses-table-wrap">
             <table className="courses-table">
               <thead>
-                <tr><th>Student</th><th>Student ID</th><th>Status</th><th>Last updated</th><th><span className="sr-only">Action</span></th></tr>
+                <tr><th>Student</th><th>Status</th><th>Last updated</th><th><span className="sr-only">Action</span></th></tr>
               </thead>
               <tbody>
-                {visible.map((s) => (
+                {paged.rows.map((s) => (
                   <tr key={s.id}>
-                    <td>{s.fullName}</td>
-                    <td>{s.studentId || "—"}</td>
+                    <td><StudentCell student={s} /></td>
                     <td><span className={`sp-badge ${s.submitted ? "done" : "pending"}`}>{s.submitted ? "Submitted" : "Not submitted"}</span></td>
                     <td>{s.updatedAt ? formatDateTime(s.updatedAt) : "—"}</td>
                     <td>
@@ -99,6 +105,8 @@ export default function StudentPreferencesList() {
             </table>
           </div>
         )}
+
+        {status === "ready" && <Pager paged={paged} noun="students" />}
       </section>
     </div>
   );

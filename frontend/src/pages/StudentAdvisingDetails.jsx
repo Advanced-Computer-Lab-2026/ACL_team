@@ -398,9 +398,6 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   if (pageError) {
     return (
       <div className="page-container">
-        <button className="button secondary" onClick={() => navigate(backTarget)}>
-          {backLabel}
-        </button>
         <p className="error-message">{pageError}</p>
       </div>
     );
@@ -418,10 +415,6 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
   return (
     <div className="page-container">
       <div className="page-header acad-hero">
-        <button className="button secondary" onClick={() => navigate(backTarget)}>
-          {backLabel}
-        </button>
-
         <div className="acad-hero-main">
           <span className="profile-avatar acad-avatar">
             {(student.fullName || "?").slice(0, 1)}
@@ -547,7 +540,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
             {mandatory.length === 0 ? (
               <p className="acad-empty">No mandatory courses found.</p>
             ) : (
-              <div className="acad-table" style={{ overflowX: "auto" }}><table>
+              <div className="acad-table"><table>
                 <thead>
                   <tr>
                     <th>Code</th>

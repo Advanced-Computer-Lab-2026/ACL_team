@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 
+import Pager, { usePaged } from "../components/Pager.jsx";
+
 import { getStudents } from "../services/studentManagementService.js";
 
 function StudentDirectory() {
@@ -104,6 +106,9 @@ function StudentDirectory() {
       .replace(/\s+/g, "-")
       .replace(/_/g, "-");
   }
+
+  // A page at a time, so the page stays short. A new search or filter starts again at page 1.
+  const paged = usePaged(students, 10, students);
 
   return (
     <div className="student-directory-page">
@@ -354,6 +359,7 @@ function StudentDirectory() {
           <p>Try a different search, or clear the filters to see everyone.</p>
         </div>
       ) : (
+        <>
         <div className="student-table-container">
           <table className="student-table">
             <thead>
@@ -369,7 +375,7 @@ function StudentDirectory() {
             </thead>
 
             <tbody>
-              {students.map((student) => (
+              {paged.rows.map((student) => (
                 <tr key={student.id}>
                   <td>
                     <div className="student-cell">
@@ -436,6 +442,9 @@ function StudentDirectory() {
             </tbody>
           </table>
         </div>
+
+        <Pager paged={paged} noun="students" />
+        </>
       )}
     </div>
   );

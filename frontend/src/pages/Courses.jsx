@@ -8,6 +8,7 @@ import {
   deleteCourse,
   importCourses,
 } from "../services/courseService";
+import Pager, { usePaged } from "../components/Pager.jsx";
 
 const SEASONS = ["Winter", "Spring", "Summer"];
 const COURSE_TYPES = ["core", "elective", "huma"];
@@ -245,6 +246,9 @@ const feedbackRef = useRef(null);
           .includes(needle)
       )
     : courses;
+
+  // A page at a time; a new search starts again at page 1
+  const paged = usePaged(visibleCourses, 10, needle);
 
   return (
     <div>
@@ -516,7 +520,7 @@ const feedbackRef = useRef(null);
                 </tr>
               </thead>
               <tbody>
-                {visibleCourses.map((course) => (
+                {paged.rows.map((course) => (
                   <tr key={course._id}>
                     <td>{course.code}</td>
                     <td>{course.name}</td>
@@ -548,6 +552,8 @@ const feedbackRef = useRef(null);
             </table>
           </div>
         )}
+
+        <Pager paged={paged} noun="courses" />
       </section>
       )}
     </div>

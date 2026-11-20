@@ -1,8 +1,10 @@
+import mongoose from "mongoose";
 import CourseOffering from "../models/CourseOffering.js";
 import Slot from "../models/Slot.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
 import "../models/Course.js";
+import AcademicTerm from "../models/AcademicTerm.js";
 import { findWorkingTerm } from "./dashboardService.js";
 
 /*
@@ -74,9 +76,16 @@ export async function loadStudent(user, studentId) {
   return student;
 }
 
-// The student's schedule for the working term, with its slots and chosen courses
-export async function loadSchedule(student, now = new Date()) {
-  const working = await findWorkingTerm(now);
+// The student's schedule for the working term (or for the term the page asks for, e.g. a Spring draft),
+// with its slots and chosen courses
+export async function loadSchedule(student, now = new Date(), termId) {
+  const asked = termId && mongoose.isValidObjectId(termId) ? await AcademicTerm.findById(termId).lean() : null;
+
+  if (termId && !asked) {
+    throw new AdvisingSlotError(404, "TERM_NOT_FOUND", "That academic term does not exist.");
+  }
+
+  const working = asked ? { term: asked } : await findWorkingTerm(now);
 
   if (!working.term) {
     throw new AdvisingSlotError(404, "NO_TERM", "There is no academic term yet.");
@@ -173,9 +182,9 @@ function findClashes(candidateMeetings, schedule, ignore = []) {
 /* ------------------------------------------------------------------ Requirement 75 */
 
 // The student's chosen courses and which of their lecture, tutorial and lab groups are assigned
-export async function getDraftOverview(user, studentId, now = new Date()) {
+export async function getDraftOverview(user, studentId, now = new Date(), termId) {
   const student = await loadStudent(user, studentId);
-  const { term, schedule } = await loadSchedule(student, now);
+  const { term, schedule } = await loadSchedule(student, now, termId);
 
   const courses = [];
 
@@ -215,9 +224,9 @@ export async function getDraftOverview(user, studentId, now = new Date()) {
 }
 
 // Requirement 75: the available groups of one chosen course, with remaining seats and clashes
-export async function getCourseGroups(user, studentId, courseId, now = new Date()) {
+export async function getCourseGroups(user, studentId, courseId, now = new Date(), termId) {
   const student = await loadStudent(user, studentId);
-  const { term, schedule } = await loadSchedule(student, now);
+  const { term, schedule } = await loadSchedule(student, now, termId);
 
   const course = (schedule.courses ?? []).find((c) => String(c._id) === String(courseId));
 
@@ -322,9 +331,9 @@ function validateRequest(type, groupNumber) {
   }
 }
 
-async function loadEditable(user, studentId, courseId, type, now) {
+async function loadEditable(user, studentId, courseId, type, now, termId) {
   const student = await loadStudent(user, studentId);
-  const { term, schedule } = await loadSchedule(student, now);
+  const { term, schedule } = await loadSchedule(student, now, termId);
 
   requireEditable(schedule);
 
@@ -358,10 +367,10 @@ const ids = (slots) => slots.map((s) => s._id);
 
 /* ------------------------------------------------------------------ Requirement 76 */
 
-export async function assignGroup(user, studentId, courseId, { type, groupNumber, lectureGroup } = {}, now = new Date()) {
+export async function assignGroup(user, studentId, courseId, { type, groupNumber, lectureGroup } = {}, now = new Date(), termId) {
   validateRequest(type, groupNumber);
 
-  const { term, schedule, course } = await loadEditable(user, studentId, courseId, type, now);
+  const { term, schedule, course } = await loadEditable(user, studentId, courseId, type, now, termId);
 
   if (assignedGroup(schedule, course._id, type)) {
     throw new AdvisingSlotError(409, "ALREADY_ASSIGNED", `${course.code} already has a ${type.toLowerCase()} group. Change it instead.`);
@@ -390,10 +399,10 @@ export async function assignGroup(user, studentId, courseId, { type, groupNumber
 
 /* ------------------------------------------------------------------ Requirement 77 */
 
-export async function changeGroup(user, studentId, courseId, type, { groupNumber, lectureGroup } = {}, now = new Date()) {
+export async function changeGroup(user, studentId, courseId, type, { groupNumber, lectureGroup } = {}, now = new Date(), termId) {
   validateRequest(type, groupNumber);
 
-  const { term, schedule, course } = await loadEditable(user, studentId, courseId, type, now);
+  const { term, schedule, course } = await loadEditable(user, studentId, courseId, type, now, termId);
   const current = assignedGroup(schedule, course._id, type);
 
   if (!current) {
@@ -433,12 +442,12 @@ export async function changeGroup(user, studentId, courseId, type, { groupNumber
 
 /* ------------------------------------------------------------------ Requirement 78 */
 
-export async function removeGroup(user, studentId, courseId, type, now = new Date()) {
+export async function removeGroup(user, studentId, courseId, type, now = new Date(), termId) {
   if (!TYPES.includes(type)) {
     throw new AdvisingSlotError(400, "INVALID_TYPE", "The component must be Lecture, Tutorial or Lab.");
   }
 
-  const { schedule, course } = await loadEditable(user, studentId, courseId, type, now);
+  const { schedule, course } = await loadEditable(user, studentId, courseId, type, now, termId);
   const current = assignedGroup(schedule, course._id, type);
 
   if (!current) {

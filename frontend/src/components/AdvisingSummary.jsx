@@ -12,7 +12,7 @@ function statusClass(status) {
  * Advising reason, system-calculated credit-hour allowance, calculated
  * schedule status and bachelor-project eligibility of one advising student.
  */
-function AdvisingSummary({ studentId, collapsible = false, defaultOpen = true }) {
+function AdvisingSummary({ studentId, collapsible = false, defaultOpen = true, flat = false }) {
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState("");
   // A collapsible summary is a dropdown: closed it shows one line, open it shows the four details
@@ -52,7 +52,7 @@ function AdvisingSummary({ studentId, collapsible = false, defaultOpen = true })
   ].join("  ·  ");
 
   return (
-    <section className="acad-card advising-summary">
+    <section className={flat ? "sd-section advising-summary flat" : "acad-card advising-summary"}>
       {collapsible ? (
         <button
           type="button"

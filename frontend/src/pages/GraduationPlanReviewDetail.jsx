@@ -89,9 +89,6 @@ function GraduationPlanReviewDetail() {
 
   return (
     <div className="gp-page">
-      <Link to="/graduation-plans/review" className="gp-back">
-        <ArrowLeft size={16} /> Back to submitted plans
-      </Link>
 
       {error && (
         <div className="error-card" role="alert">
