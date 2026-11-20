@@ -893,6 +893,61 @@ async function usedByActiveSchedule(offeringId) {
  * is saved, so this finds conflicts that were saved before those rules, or by
  * another route.
  */
+const cohortsOf = (offering) => (offering?.eligibleGroups || []).map((g) => `${g.major}|${g.semester}`);
+const sameCohort = (a, b) => cohortsOf(a).some((key) => cohortsOf(b).includes(key));
+const instructorsOf = (o) => (o?.instructors || []).map((i) => String(i).trim().toLowerCase()).filter(Boolean);
+
+function describeSlot(slot, byId) {
+  const offering = byId.get(String(slot.offering));
+
+  return {
+    offeringId: String(slot.offering),
+    slotId: String(slot._id),
+    course: offering?.course?.code ?? "?",
+    type: slot.type,
+    groupNumber: slot.groupNumber,
+    day: slot.day,
+    startTime: slot.startTime,
+    endTime: slot.endTime,
+    room: slot.room,
+  };
+}
+
+// The room, instructor and student clashes between two slots (none if they do not overlap in time).
+// Used for a whole term and, before a copy, for one offering that is about to be added to a term.
+function conflictsBetween(a, b, byId) {
+  if (!slotsOverlap(a, b)) return [];
+
+  const offeringA = byId.get(String(a.offering));
+  const offeringB = byId.get(String(b.offering));
+  const sameOffering = String(a.offering) === String(b.offering);
+  // The same section (lecture group, type and number) meeting twice is not a clash with itself
+  const sameSectionHere = sameOffering && sameSection(a, b);
+  const found = [];
+
+  if (ENFORCE_ROOM_CLASH && roomKey(a.room) === roomKey(b.room)) {
+    found.push({ kind: "room", detail: `both use room ${a.room}`, a: describeSlot(a, byId), b: describeSlot(b, byId) });
+  }
+
+  if (!sameOffering && offeringA && offeringB) {
+    const shared = instructorsOf(offeringA).find((name) => instructorsOf(offeringB).includes(name));
+
+    if (shared) {
+      found.push({ kind: "instructor", detail: `${shared} teaches both`, a: describeSlot(a, byId), b: describeSlot(b, byId) });
+    }
+  }
+
+  if (!sameSectionHere && offeringA && offeringB && (sameOffering || sameCohort(offeringA, offeringB))) {
+    const reason = sharedStudentsReason(a, b);
+
+    if (reason) {
+      found.push({ kind: "students", detail: `the same students attend both (${reason})`, a: describeSlot(a, byId), b: describeSlot(b, byId) });
+    }
+  }
+
+  return found;
+}
+
 export async function findTermConflicts(termId) {
   const offerings = await CourseOffering.find({ term: termId })
     .populate("course", "code")
@@ -900,56 +955,11 @@ export async function findTermConflicts(termId) {
     .lean();
   const byId = new Map(offerings.map((o) => [String(o._id), o]));
   const slots = await Slot.find({ offering: { $in: offerings.map((o) => o._id) } }).lean();
-
-  const cohorts = (offering) => (offering.eligibleGroups || []).map((g) => `${g.major}|${g.semester}`);
-  const sameCohort = (a, b) => cohorts(a).some((key) => cohorts(b).includes(key));
-  const instructorsOf = (o) => (o.instructors || []).map((i) => String(i).trim().toLowerCase()).filter(Boolean);
-  const describe = (slot) => {
-    const offering = byId.get(String(slot.offering));
-    return {
-      offeringId: String(slot.offering),
-      slotId: String(slot._id),
-      course: offering?.course?.code ?? "?",
-      type: slot.type,
-      groupNumber: slot.groupNumber,
-      day: slot.day,
-      startTime: slot.startTime,
-      endTime: slot.endTime,
-      room: slot.room,
-    };
-  };
-
   const conflicts = [];
 
   for (let i = 0; i < slots.length; i++) {
     for (let j = i + 1; j < slots.length; j++) {
-      const a = slots[i];
-      const b = slots[j];
-
-      if (!slotsOverlap(a, b)) continue;
-
-      const offeringA = byId.get(String(a.offering));
-      const offeringB = byId.get(String(b.offering));
-      const sameOffering = String(a.offering) === String(b.offering);
-      const sameSectionHere = sameSection(a, b) && sameOffering;
-
-      if (ENFORCE_ROOM_CLASH && roomKey(a.room) === roomKey(b.room)) {
-        conflicts.push({ kind: "room", detail: `both use room ${a.room}`, a: describe(a), b: describe(b) });
-      }
-
-      if (!sameOffering && offeringA && offeringB) {
-        const shared = instructorsOf(offeringA).find((name) => instructorsOf(offeringB).includes(name));
-        if (shared) {
-          conflicts.push({ kind: "instructor", detail: `${shared} teaches both`, a: describe(a), b: describe(b) });
-        }
-      }
-
-      if (!sameSectionHere && offeringA && offeringB && (sameOffering || sameCohort(offeringA, offeringB))) {
-        const reason = sharedStudentsReason(a, b);
-        if (reason) {
-          conflicts.push({ kind: "students", detail: `the same students attend both (${reason})`, a: describe(a), b: describe(b) });
-        }
-      }
+      conflicts.push(...conflictsBetween(slots[i], slots[j], byId));
     }
   }
 
@@ -2201,6 +2211,8 @@ export async function duplicateCourseOfferings(req, res) {
   try {
     const { sourceTerm, targetTerm } = req.body || {};
     const dryRun = req.body?.dryRun === true;
+    // "flag" (the default) copies everything and reports the clashes; "skip" leaves out any course that would clash
+    const onConflict = req.body?.onConflict === "skip" ? "skip" : "flag";
 
     if (!HEX24.test(String(sourceTerm || "")) || !HEX24.test(String(targetTerm || ""))) {
       return res.status(400).json({ message: "Choose both the source term and the target term." });
@@ -2217,6 +2229,15 @@ export async function duplicateCourseOfferings(req, res) {
 
     if (!source || !target) {
       return res.status(404).json({ message: "The source or target term does not exist." });
+    }
+
+    // A Winter term is taught different semesters and courses from a Spring or Summer term, so copying across
+    // seasons would only produce a long list of skipped courses. It is refused as a whole instead.
+    if (source.season !== target.season) {
+      return res.status(400).json({
+        code: "DIFFERENT_SEASONS",
+        message: "Offerings cannot be copied between different seasons.",
+      });
     }
 
     if (new Date(source.termStart) >= new Date(target.termStart)) {
@@ -2244,6 +2265,15 @@ export async function duplicateCourseOfferings(req, res) {
     const created = [];
     const skipped = [];
 
+    // What the target term holds now, plus every offering accepted during this copy, to compare the next one against
+    const targetOfferings = await CourseOffering.find({ term: target._id })
+      .populate("course", "code")
+      .select("course instructors eligibleGroups")
+      .lean();
+    const knownById = new Map(targetOfferings.map((o) => [String(o._id), o]));
+    const knownSlots = await Slot.find({ offering: { $in: targetOfferings.map((o) => o._id) } }).lean();
+    const previewConflicts = [];
+
     for (const offering of sourceOfferings) {
       const label = courseLabel(offering.course);
 
@@ -2260,12 +2290,39 @@ export async function duplicateCourseOfferings(req, res) {
         continue;
       }
 
+      // The slots this copy would add, compared with the target as it will be at that moment
+      const sourceSlots = await Slot.find({ offering: offering._id }).lean();
+      const virtualId = `copy-of-${offering._id}`;
+      const virtualOffering = { _id: virtualId, course: offering.course, instructors: offering.instructors, eligibleGroups: offering.eligibleGroups };
+      const virtualSlots = sourceSlots.map((slot) => ({ ...slot, _id: `copy-of-${slot._id}`, offering: virtualId }));
+      const trial = new Map(knownById).set(virtualId, virtualOffering);
+      const clashes = [];
+
+      for (const slot of virtualSlots) {
+        for (const other of knownSlots) clashes.push(...conflictsBetween(slot, other, trial));
+      }
+
+      if (onConflict === "skip" && clashes.length > 0) {
+        const first = clashes[0];
+
+        skipped.push({
+          course: label,
+          reason: `Would clash with ${first.b.course} ${first.b.type} ${first.b.groupNumber}: ${first.detail}, on ${first.b.day} ${first.b.startTime} to ${first.b.endTime}${clashes.length > 1 ? `, and ${clashes.length - 1} more` : ""}.`,
+        });
+        continue;
+      }
+
+      knownById.set(virtualId, virtualOffering);
+      knownSlots.push(...virtualSlots);
+      previewConflicts.push(...clashes);
+
       if (dryRun) {
         created.push({
           offeringId: String(offering._id),
           course: label,
           instructors: offering.instructors,
-          slots: await Slot.countDocuments({ offering: offering._id }),
+          slots: sourceSlots.length,
+          clashes: clashes.length,
         });
         continue;
       }
@@ -2280,8 +2337,6 @@ export async function duplicateCourseOfferings(req, res) {
           eligibleGroups: offering.eligibleGroups,
           published: false,
         });
-
-        const sourceSlots = await Slot.find({ offering: offering._id }).lean();
 
         await Slot.insertMany(
           sourceSlots.map((slot) => ({
@@ -2327,8 +2382,9 @@ export async function duplicateCourseOfferings(req, res) {
         target: { id: String(target._id), label: termLabelOf(target) },
         created,
         skipped,
-        conflictCount: 0,
-        conflicts: [],
+        onConflict,
+        conflictCount: previewConflicts.length,
+        conflicts: previewConflicts.slice(0, 50),
       });
     }
 
@@ -2345,6 +2401,7 @@ export async function duplicateCourseOfferings(req, res) {
       target: { id: String(target._id), label: termLabelOf(target) },
       created,
       skipped,
+      onConflict,
       conflictCount: conflicts.length,
       conflicts: conflicts.slice(0, 50),
     });

@@ -12,6 +12,7 @@ import Schedule from "./pages/Schedule";
 import Dashboard from "./pages/Dashboard.jsx";
 import CommandPalette from "./components/CommandPalette.jsx";
 import AccessDeniedNotice from "./components/AccessDeniedNotice.jsx";
+import TopBar from "./components/TopBar.jsx";
 import { FeedbackProvider } from "./components/Feedback.jsx";
 import RegisteredCourses from "./pages/RegisteredCourses";
 import Wallet from "./pages/Wallet";
@@ -175,6 +176,8 @@ function App() {
                   <AccessDeniedNotice />
 
                   <main className="main-content">
+
+                    <TopBar />
 
                     <Routes>
 

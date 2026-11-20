@@ -30,7 +30,6 @@ export default function StudentPreferences({ studentId: idProp, termId: termProp
     <div>
       {!embedded && (
         <>
-          <Link className="back-link" to="/student-preferences">← Back to student preferences</Link>
           <div className="page-heading">
             <div>
               <p className="eyebrow">ADVISING</p>

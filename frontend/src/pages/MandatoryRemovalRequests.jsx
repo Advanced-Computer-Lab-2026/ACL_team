@@ -7,6 +7,7 @@ import {
 } from "../services/advisingService";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
+import Pager, { usePaged } from "../components/Pager.jsx";
 
 /*
  * Requirements 65, 66, 67, 68, 69
@@ -63,6 +64,8 @@ function MandatoryRemovalRequests() {
   const [deciding, setDeciding] = useState(false);
   const [decisionError, setDecisionError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  // A page at a time; a new search or filter starts again at page 1
+  const paged = usePaged(requests, 10, requests);
 
   function updateParams(changes) {
     setSearchParams(
@@ -272,7 +275,7 @@ function MandatoryRemovalRequests() {
                   </td>
                 </tr>
               ) : (
-                requests.map((r) => (
+                paged.rows.map((r) => (
                   <Fragment key={r._id}>
                     <tr>
                       <td>
@@ -384,6 +387,8 @@ function MandatoryRemovalRequests() {
           </table>
         </div>
       )}
+
+      <Pager paged={paged} noun="requests" />
     </div>
   );
 }

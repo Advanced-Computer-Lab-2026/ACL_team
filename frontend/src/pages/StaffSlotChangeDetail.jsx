@@ -66,16 +66,11 @@ function StaffSlotChangeDetail() {
     }
   };
 
-  const back = (
-    <Link to="/slot-change-requests" className="button secondary">
-      <ArrowLeft size={16} /> Back to requests
-    </Link>
-  );
+
 
   if (error) {
     return (
       <div className="ss-detail">
-        <div>{back}</div>
 
         <div className="error-card" role="alert">
           <CircleAlert size={20} />
@@ -95,7 +90,6 @@ function StaffSlotChangeDetail() {
 
   return (
     <div className="ss-detail">
-      <div>{back}</div>
 
       <section className="student-details-header">
         <div>

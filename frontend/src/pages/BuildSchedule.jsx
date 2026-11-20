@@ -268,12 +268,6 @@ function BuildSchedule() {
   if (error) {
     return (
       <div className="bs-page">
-        <div>
-          <Link to={backTo} className="button secondary">
-            <ArrowLeft size={16} /> Back to students
-          </Link>
-        </div>
-
         <div className="error-card" role="alert">
           <CircleAlert size={20} />
           <div>
@@ -291,11 +285,6 @@ function BuildSchedule() {
 
   return (
     <div className="bs-page">
-      <div>
-        <Link to={backTo} className="button secondary">
-          <ArrowLeft size={16} /> Back to students
-        </Link>
-      </div>
 
       <div className="page-heading">
         <div>

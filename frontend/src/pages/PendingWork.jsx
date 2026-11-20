@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { CircleAlert, CircleCheck, Clock3, Hourglass, RefreshCw, Search, Users, X } from "lucide-react";
 
 import { getPendingWork } from "../services/pendingWorkService.js";
+import Pager, { usePaged } from "../components/Pager.jsx";
 
 const GROUPS = [
   { id: "type", label: "Student type" },
@@ -110,6 +111,9 @@ function PendingWork() {
             .includes(needle))
     );
   }, [data, filter, onlyWaiting, search]);
+
+  // A page at a time; a new filter or search starts again at page 1
+  const paged = usePaged(rows, 10, rows);
 
   // The longest anyone has been waiting
   const longestWait = useMemo(() => {
@@ -345,16 +349,13 @@ function PendingWork() {
                 <thead>
                   <tr>
                     <th>Student</th>
-                    <th>Type</th>
                     <th>Advisor</th>
                     <th>Status</th>
-                    <th>Blocking step</th>
                     <th>Waiting on</th>
-                    <th>Updated</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => (
+                  {paged.rows.map((row) => (
                     <tr
                       key={row.id}
                       onClick={() => navigate(`/students/${row.studentId}`)}
@@ -366,26 +367,27 @@ function PendingWork() {
                           <span className="student-avatar">{(row.fullName || "?").slice(0, 1)}</span>
                           <div>
                             <div className="student-name">{row.fullName}</div>
-                            <div className="student-email">{row.studentId}</div>
+                            <div className="student-email">
+                              {row.studentId} · {row.studentType}
+                            </div>
                           </div>
                         </div>
-                      </td>
-                      <td>
-                        <span className="pw-chip neutral">{row.studentType}</span>
                       </td>
                       <td>{row.advisor?.fullName ?? "—"}</td>
                       <td>
                         <span className={`pw-chip ${row.awaitingAction ? "waiting" : "done"}`}>{row.workflowStatus}</span>
+                        {row.blockingStep && <small className="pw-step">{row.blockingStep}</small>}
                       </td>
-                      <td className="pw-step">{row.blockingStep ?? "—"}</td>
-                      <td>{row.waitingOn ? <span className="pw-chip neutral">{row.waitingOn}</span> : "—"}</td>
-                      <td>{formatDate(row.lastUpdateTime)}</td>
+                      <td>
+                        {row.waitingOn ? <span className="pw-chip neutral">{row.waitingOn}</span> : "—"}
+                        <small className="pw-step">Updated {formatDate(row.lastUpdateTime)}</small>
+                      </td>
                     </tr>
                   ))}
 
                   {rows.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="pw-empty">
+                      <td colSpan={4} className="pw-empty">
                         No students match.
                       </td>
                     </tr>
@@ -393,6 +395,8 @@ function PendingWork() {
                 </tbody>
               </table>
             </div>
+
+            <Pager paged={paged} noun="students" />
           </section>
         </>
       )}

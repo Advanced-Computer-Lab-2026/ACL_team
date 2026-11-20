@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getAdvisorStudents, getAdvisorOptions } from "../services/advisingService";
 import { useAuth } from "../context/useAuth.js";
-import ExplainedButton from "../components/ExplainedButton.jsx";
-import "../styles/advisor-students.css";
+import { ChevronDown, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import StudentCell from "../components/StudentCell.jsx";
+import Pager, { usePaged } from "../components/Pager.jsx";
 
 /*
  * Requirements 50, 51, 52, 53
@@ -47,6 +48,10 @@ function reasonLabel(value) {
   return ADVISING_REASONS.find((r) => r.value === value)?.label || value || "—";
 }
 
+function statusClass(status) {
+  return String(status || "").toLowerCase().replace(/\s+/g, "-").replace(/_/g, "-");
+}
+
 function errorMessage(err, fallback) {
   return (
     err?.response?.data?.error?.message ||
@@ -72,6 +77,9 @@ function AdvisorStudents() {
   const [advisors, setAdvisors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showMore, setShowMore] = useState(false);
+  // A page at a time; a new search or filter starts again at page 1
+  const paged = usePaged(students, 10, students);
 
   function updateParams(changes) {
     setSearchParams(
@@ -165,20 +173,51 @@ function AdvisorStudents() {
   const hasActiveFilters = Boolean(query) || FILTER_KEYS.some((key) => filters[key]);
 
   return (
-    <div className="page-container advisor-students-page">
-      <div className="page-header">
-        <h1>Advising Students</h1>
-        <p>All advising students, including students assigned to other advisors.</p>
+    <div className="student-directory-page">
+      <div className="student-directory-header">
+        <div>
+          <h1>Advising Students</h1>
+          <p>All advising students, including students assigned to other advisors.</p>
+        </div>
+
+        {!loading && !error && (
+          <div className="student-directory-count">
+            {students.length} student{students.length === 1 ? "" : "s"}
+          </div>
+        )}
       </div>
 
-      <div className="filters-section">
-        <div className="search-box">
-          <input
-            type="text"
-            placeholder="Search by student ID (e.g. 64-12345), full name or GUC email..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
+      <form
+        className="student-directory-filters"
+        onSubmit={(event) => {
+          event.preventDefault();
+          updateParams({ query: searchInput.trim() });
+        }}
+      >
+        <div className="search-row">
+          <div className="search-field">
+            <Search size={18} />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search by student ID, name, or GUC email..."
+            />
+          </div>
+
+          <button type="submit">Search</button>
+
+          <button type="button" onClick={() => setShowMore((value) => !value)} className="secondary-button" aria-expanded={showMore}>
+            <SlidersHorizontal size={16} />
+            {showMore ? "Fewer filters" : "More filters"}
+            <ChevronDown size={16} className={showMore ? "flip" : ""} />
+          </button>
+
+          {hasActiveFilters && (
+            <button type="button" onClick={clearFilters} className="secondary-button">
+              <X size={16} /> Clear
+            </button>
+          )}
         </div>
 
         <div className="filter-grid">
@@ -194,134 +233,119 @@ function AdvisorStudents() {
 
           <select name="major" value={filters.major} onChange={handleFilterChange}>
             <option value="">All Majors</option>
-            <option value="CS">CS</option>
+            <option value="CS">Computer Science</option>
             <option value="DMET">DMET</option>
           </select>
 
-          <select name="advisingReason" value={filters.advisingReason} onChange={handleFilterChange}>
-            <option value="">All Advising Reasons</option>
-            {ADVISING_REASONS.map((r) => (
-              <option key={r.value} value={r.value}>
-                {r.label}
-              </option>
-            ))}
-          </select>
+          {showMore && (
+            <>
+              <select name="advisingReason" value={filters.advisingReason} onChange={handleFilterChange}>
+                <option value="">All Advising Reasons</option>
+                {ADVISING_REASONS.map((r) => (
+                  <option key={r.value} value={r.value}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
 
-          <select name="scheduleStatus" value={filters.scheduleStatus} onChange={handleFilterChange}>
-            <option value="">All Schedule Statuses</option>
-            {SCHEDULE_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+              <select name="scheduleStatus" value={filters.scheduleStatus} onChange={handleFilterChange}>
+                <option value="">All Schedule Statuses</option>
+                {SCHEDULE_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
 
-          <select
-            name="pendingRequestType"
-            value={filters.pendingRequestType}
-            onChange={handleFilterChange}
-          >
-            <option value="">All Pending Requests</option>
-            {PENDING_REQUEST_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-
-          <ExplainedButton
-            className="secondary-button"
-            onClick={clearFilters}
-            disabledReason={hasActiveFilters ? null : "No search or filter is applied, so there is nothing to clear."}
-            warningTitle="Nothing to clear"
-          >
-            Clear filters
-          </ExplainedButton>
-        </div>
-      </div>
-
-      {error ? (
-        <p className="error-message">{error}</p>
-      ) : (
-        <div className="student-list-table">
-          {!loading && (
-            <p>
-              Showing {students.length} advising student{students.length === 1 ? "" : "s"}
-            </p>
+              <select name="pendingRequestType" value={filters.pendingRequestType} onChange={handleFilterChange}>
+                <option value="">All Pending Requests</option>
+                {PENDING_REQUEST_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </>
           )}
-          <table>
-            <thead>
-              <tr>
-                <th>Student ID</th>
-                <th>Full Name</th>
-                <th>GUC Email</th>
-                <th>Major</th>
-                <th>Semester</th>
-                <th>Advising Reason</th>
-                <th>Assigned Advisor</th>
-                <th>Workflow Status</th>
-                <th>Blocking Step</th>
-                <th>Last Update</th>
-                <th className="actions-cell">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
+        </div>
+      </form>
+
+      {error && <div className="student-directory-error">{error}</div>}
+
+      {loading ? (
+        <div className="student-directory-loading">Loading students...</div>
+      ) : !error && students.length === 0 ? (
+        <div className="student-directory-empty" role="status">
+          <SearchX size={30} aria-hidden="true" />
+          <strong>{hasActiveFilters ? "No advising students match these filters" : "No advising students found"}</strong>
+          {hasActiveFilters && <p>Try a different search, or clear the filters to see everyone.</p>}
+        </div>
+      ) : (
+        !error && (
+          <div className="student-table-container">
+            <table className="student-table">
+              <thead>
                 <tr>
-                  <td colSpan="11" style={{ textAlign: "center" }}>
-                    Loading students...
-                  </td>
+                  <th>Student</th>
+                  <th>Advising reason</th>
+                  <th>Advisor</th>
+                  <th>Workflow</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              ) : students.length === 0 ? (
-                <tr>
-                  <td colSpan="11" style={{ textAlign: "center" }}>
-                    {hasActiveFilters
-                      ? "No advising students match your search or filters."
-                      : "No advising students found."}
-                  </td>
-                </tr>
-              ) : (
-                students.map((student) => (
+              </thead>
+
+              <tbody>
+                {paged.rows.map((student) => (
                   <tr key={student._id}>
-                    <td>{student.studentId}</td>
-                    <td>{student.fullName}</td>
-                    <td>{student.email}</td>
-                    <td>{student.major || "—"}</td>
-                    <td>{student.currentSemester ?? "—"}</td>
-                    <td>{reasonLabel(student.advisingReason)}</td>
-                    <td>{student.assignedAdvisor?.fullName || "Unassigned"}</td>
-                    <td>{student.workflowStatus || "—"}</td>
-                    <td>{student.blockingStep || "—"}</td>
                     <td>
-                      {student.lastUpdateTime
-                        ? new Date(student.lastUpdateTime).toLocaleString()
-                        : "—"}
+                      <StudentCell student={student} showEmail />
                     </td>
-                    <td className="actions-cell">
+
+                    <td>{reasonLabel(student.advisingReason)}</td>
+
+                    <td>
+                      {student.assignedAdvisor ? (
+                        <div>
+                          <div>{student.assignedAdvisor.fullName}</div>
+                          {student.assignedAdvisor.email && <small>{student.assignedAdvisor.email}</small>}
+                        </div>
+                      ) : (
+                        <span className="student-muted">Unassigned</span>
+                      )}
+                    </td>
+
+                    <td>
+                      <span className={`status-badge ${statusClass(student.workflowStatus)}`}>{student.workflowStatus || "—"}</span>
+                      {student.blockingStep && <small className="student-step">Next: {student.blockingStep}</small>}
+                      {student.lastUpdateTime && (
+                        <small className="student-date">
+                          Updated{" "}
+                          {new Date(student.lastUpdateTime).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                        </small>
+                      )}
+                    </td>
+
+                    <td>
                       <div className="row-actions">
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          onClick={() => openStudent(student)}
-                        >
-                          View Details
+                        <button type="button" onClick={() => openStudent(student)}>
+                          View
                         </button>
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          onClick={() => navigate(`/advising-schedules/${student.studentId}`)}
-                        >
+                        <button type="button" className="secondary-button" onClick={() => navigate(`/advising-schedules/${student.studentId}`)}>
                           Build schedule
                         </button>
                       </div>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
       )}
+
+      {!loading && !error && <Pager paged={paged} noun="students" />}
     </div>
   );
 }

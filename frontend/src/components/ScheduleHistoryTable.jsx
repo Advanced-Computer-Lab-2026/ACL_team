@@ -6,6 +6,7 @@ import {
   exportScheduleHistory,
   fetchScheduleHistory,
 } from '../services/scheduleHistory.js'
+import Pager, { usePaged } from './Pager.jsx'
 
 function formatDate(value) {
   return new Date(value).toLocaleString('en-GB', {
@@ -33,6 +34,8 @@ export default function ScheduleHistoryTable({ studentUserId, embedded = false }
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
   const [error, setError] = useState('')
+  // A page at a time; a new filter or search starts again at page 1
+  const paged = usePaged(entries, 10, entries)
 
   const dateRangeInvalid = Boolean(from && to && from > to)
 
@@ -208,7 +211,7 @@ export default function ScheduleHistoryTable({ studentUserId, embedded = false }
                 </tr>
               </thead>
               <tbody>
-                {entries.map((entry) => (
+                {paged.rows.map((entry) => (
                   <tr key={entry._id}>
                     {!embedded && (
                       <td>
@@ -239,6 +242,8 @@ export default function ScheduleHistoryTable({ studentUserId, embedded = false }
           </div>
         )
       )}
+
+      <Pager paged={paged} noun="entries" />
     </section>
   )
 }

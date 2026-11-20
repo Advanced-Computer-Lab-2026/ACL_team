@@ -757,10 +757,6 @@ function MyExtraHours() {
 
   return (
     <div className="page-container">
-      <Link className="back-link" to="/dashboard">
-        ← Back to dashboard
-      </Link>
-
       <div className="page-header">
         <h1>My Extra Hours</h1>
         <p>Your approved extra credit-hour requests with their price and settlement, and the status and decision history of every request.</p>
@@ -1061,9 +1057,6 @@ export function ExtraHoursPaymentReturn() {
 
   return (
     <div className="page-container">
-      <Link className="back-link" to="/my/extra-hours">
-        ← Back to My Extra Hours
-      </Link>
       <div className="page-header">
         <h1>Card payment</h1>
       </div>

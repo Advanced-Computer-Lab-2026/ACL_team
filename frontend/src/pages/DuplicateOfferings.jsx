@@ -5,9 +5,11 @@ import {
   ArrowRight,
   Ban,
   Check,
+  ChevronDown,
   CircleAlert,
   Copy,
   Loader2,
+  Search,
   Users,
   X,
 } from "lucide-react";
@@ -74,6 +76,137 @@ function Stepper({ step }) {
   );
 }
 
+// "CSEN 901" -> "CSEN": offerings are grouped by their subject so a long list is a few short rows
+const subjectOf = (course) => String(course || "").trim().split(/\s+/)[0] || "Other";
+
+// The copied (or to be copied) offerings, one collapsed row per subject, with a search for a long list
+function OfferingGroups({ items }) {
+  const [query, setQuery] = useState("");
+  const text = query.trim().toLowerCase();
+
+  const groups = useMemo(() => {
+    const shown = text
+      ? items.filter((item) => `${item.course} ${(item.instructors || []).join(" ")}`.toLowerCase().includes(text))
+      : items;
+    const bySubject = new Map();
+
+    for (const item of shown) {
+      const key = subjectOf(item.course);
+      bySubject.set(key, [...(bySubject.get(key) || []), item]);
+    }
+
+    return [...bySubject.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [items, text]);
+
+  if (items.length === 0) return <p className="dupx-empty">Nothing to copy.</p>;
+
+  return (
+    <div className="dupx-listing">
+      {items.length > 8 && (
+        <label className="dupx-search">
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search a course or instructor"
+            aria-label="Search the offerings"
+          />
+        </label>
+      )}
+
+      <div className="dupx-groups">
+        {groups.map(([subject, rows]) => {
+          const groupCount = rows.reduce((sum, row) => sum + (row.slots || 0), 0);
+          const clashes = rows.reduce((sum, row) => sum + (row.clashes || 0), 0);
+
+          return (
+            <details key={subject} className="dupx-group" open={Boolean(text)}>
+              <summary>
+                <strong>{subject}</strong>
+                <span>
+                  {rows.length} course{rows.length === 1 ? "" : "s"} · {groupCount} group{groupCount === 1 ? "" : "s"}
+                </span>
+                {clashes > 0 && <em className="dupx-chip skip">{clashes} clash{clashes === 1 ? "" : "es"}</em>}
+                <ChevronDown size={18} aria-hidden="true" />
+              </summary>
+
+              <ul>
+                {rows.map((item) => (
+                  <li key={item.offeringId}>
+                    <strong>{item.course}</strong>
+                    <span>{item.instructors?.length ? item.instructors.join(", ") : "No instructor yet"}</span>
+                    <small>
+                      {item.slots} group{item.slots === 1 ? "" : "s"}
+                      {item.clashes > 0 && <em className="dupx-clash">{item.clashes} clash{item.clashes === 1 ? "" : "es"}</em>}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          );
+        })}
+
+        {groups.length === 0 && <p className="dupx-empty">No offering matches "{query}".</p>}
+      </div>
+    </div>
+  );
+}
+
+const SKIP_TITLES = {
+  already: "Already in the target term",
+  clash: "Would clash with the target term",
+  season: "Not taught in this season",
+};
+
+const skipKind = (reason) =>
+  /already has an offering/i.test(reason) ? "already" : /would clash/i.test(reason) ? "clash" : "season";
+
+// The skipped courses, grouped by why they were left out instead of one line each
+function SkippedGroups({ items }) {
+  const byKind = {};
+
+  for (const item of items) {
+    const kind = skipKind(item.reason);
+    byKind[kind] = [...(byKind[kind] || []), item];
+  }
+
+  return (
+    <div className="dupx-groups">
+      {Object.entries(byKind).map(([kind, rows]) => (
+        <details key={kind} className="dupx-group">
+          <summary>
+            <strong>{SKIP_TITLES[kind]}</strong>
+            <span>
+              {rows.length} course{rows.length === 1 ? "" : "s"}
+            </span>
+            <ChevronDown size={18} aria-hidden="true" />
+          </summary>
+
+          {kind === "clash" ? (
+            <ul>
+              {rows.map((item) => (
+                <li key={item.course} className="dupx-reason">
+                  <strong>{item.course}</strong>
+                  <span>{item.reason}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="dupx-pills">
+              {rows.map((item) => (
+                <span key={item.course} className="dupx-pill">
+                  {item.course}
+                </span>
+              ))}
+            </div>
+          )}
+        </details>
+      ))}
+    </div>
+  );
+}
+
 // Req 24: copy an earlier term's offerings into a term that has not started yet.
 // A preview shows what will be copied or skipped before anything is written.
 function DuplicateOfferings() {
@@ -86,6 +219,8 @@ function DuplicateOfferings() {
   const [targetId, setTargetId] = useState(location.state?.termId ?? "");
   const [sourceId, setSourceId] = useState("");
   const [preview, setPreview] = useState(null);
+  // On by default: a course that would clash with the target term is left out, with the reason
+  const [avoidClashes, setAvoidClashes] = useState(true);
   const [previewing, setPreviewing] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
@@ -133,7 +268,7 @@ function DuplicateOfferings() {
     let cancelled = false;
     setPreviewing(true);
 
-    duplicateCourseOfferings(sourceId, targetId, { dryRun: true })
+    duplicateCourseOfferings(sourceId, targetId, { dryRun: true, onConflict: avoidClashes ? "skip" : "flag" })
       .then((data) => !cancelled && setPreview(data))
       .catch((err) => !cancelled && setError(err.response?.data?.message || "The preview could not be loaded."))
       .finally(() => !cancelled && setPreviewing(false));
@@ -141,14 +276,14 @@ function DuplicateOfferings() {
     return () => {
       cancelled = true;
     };
-  }, [sourceId, targetId]);
+  }, [sourceId, targetId, avoidClashes]);
 
   async function runCopy() {
     setRunning(true);
     setError("");
 
     try {
-      const data = await duplicateCourseOfferings(sourceId, targetId);
+      const data = await duplicateCourseOfferings(sourceId, targetId, { onConflict: avoidClashes ? "skip" : "flag" });
       setResult(data);
       toast.success(data.message, "Offerings copied");
     } catch (err) {
@@ -161,6 +296,9 @@ function DuplicateOfferings() {
   }
 
   const step = result ? 2 : preview ? 1 : 0;
+  // Everything the earlier term had is already in the target (or cannot be copied): there is nothing to confirm
+  const nothingToCopy = Boolean(preview) && preview.created.length === 0 && preview.skipped.length > 0;
+  const allAlready = nothingToCopy && preview.skipped.every((item) => skipKind(item.reason) === "already");
 
   return (
     <div className="dupx-page">
@@ -173,9 +311,6 @@ function DuplicateOfferings() {
           </p>
         </div>
 
-        <Link to="/offerings" className="button secondary">
-          <ArrowLeft size={16} /> Back to offerings
-        </Link>
       </div>
 
       <Stepper step={step} />
@@ -257,67 +392,73 @@ function DuplicateOfferings() {
 
           {preview && (
             <section className="dupx-review">
-              <header>
-                <h2>Review</h2>
+              {nothingToCopy ? (
+                <>
+                  <header>
+                    <h2>Review</h2>
+                  </header>
 
-                <div className="dupx-tiles">
-                  <div className="tone-green">
-                    <strong>{preview.created.length}</strong>
-                    <span>will be copied</span>
-                  </div>
-                  {preview.skipped.length > 0 && (
-                    <div className="tone-orange">
-                      <strong>{preview.skipped.length}</strong>
-                      <span>will be skipped</span>
+                  <div className="dupx-nothing">
+                    <div>
+                      <h3>Nothing to copy</h3>
+                      <p>
+                        {allAlready
+                          ? `All ${preview.skipped.length} offerings of ${preview.source?.label ?? "the earlier term"} are already in ${preview.target.label}.`
+                          : `None of the offerings of ${preview.source?.label ?? "the earlier term"} can be copied into ${preview.target.label}.`}
+                      </p>
                     </div>
+                  </div>
+
+                  <h3 className="dupx-subhead">{allAlready ? "The courses" : "Why they were left out"}</h3>
+                  <SkippedGroups items={preview.skipped} />
+                </>
+              ) : (
+                <>
+                  <header>
+                    <h2>Review</h2>
+
+                    <div className="dupx-tiles">
+                      <div className="tone-green">
+                        <strong>{preview.created.length}</strong>
+                        <span>will be copied</span>
+                      </div>
+                      {preview.skipped.length > 0 && (
+                        <div className="tone-orange">
+                          <strong>{preview.skipped.length}</strong>
+                          <span>will be skipped</span>
+                        </div>
+                      )}
+                      {preview.conflictCount > 0 && (
+                        <div className="tone-orange">
+                          <strong>{preview.conflictCount}</strong>
+                          <span>clashes to review</span>
+                        </div>
+                      )}
+                    </div>
+                  </header>
+
+                  <label className="dupx-option">
+                    <input type="checkbox" checked={avoidClashes} onChange={(event) => setAvoidClashes(event.target.checked)} disabled={running} />
+                    <span>
+                      <strong>Skip courses that would clash</strong>
+                      <small>
+                        A course whose room, instructor or students overlap an offering already in {preview.target.label} is left out, and the reason
+                        is shown. Untick it to copy everything and review the clashes afterwards.
+                      </small>
+                    </span>
+                  </label>
+
+                  <h3 className="dupx-subhead">Will be copied ({preview.created.length})</h3>
+                  <OfferingGroups items={preview.created} />
+
+                  {preview.skipped.length > 0 && (
+                    <>
+                      <h3 className="dupx-subhead">Will be skipped ({preview.skipped.length})</h3>
+                      <SkippedGroups items={preview.skipped} />
+                    </>
                   )}
-                </div>
-              </header>
-
-              <div className="dupx-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Course</th>
-                      <th>Instructors</th>
-                      <th>Groups</th>
-                      <th>Result</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {preview.created.map((item) => (
-                      <tr key={item.offeringId}>
-                        <td>
-                          <strong>{item.course}</strong>
-                        </td>
-                        <td>{item.instructors?.join(", ") || "—"}</td>
-                        <td>{item.slots}</td>
-                        <td>
-                          <span className="dupx-chip ok">
-                            <Check size={13} /> Will be copied
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-
-                    {preview.skipped.map((item) => (
-                      <tr key={item.course} className="is-skipped">
-                        <td>
-                          <strong>{item.course}</strong>
-                        </td>
-                        <td>—</td>
-                        <td>—</td>
-                        <td>
-                          <span className="dupx-chip skip">
-                            <Ban size={13} /> Skipped
-                          </span>
-                          <small>{item.reason}</small>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                </>
+              )}
             </section>
           )}
 
@@ -325,9 +466,10 @@ function DuplicateOfferings() {
           {preview && (
           <div className="dupx-actions">
             <button type="button" className="button secondary" onClick={() => navigate("/offerings")} disabled={running}>
-              Cancel
+              {nothingToCopy ? "Back to course offerings" : "Cancel"}
             </button>
 
+            {!nothingToCopy && (
             <button
               type="button"
               className="button primary"
@@ -341,6 +483,7 @@ function DuplicateOfferings() {
                   ? `Copy ${preview.created.length} offering${preview.created.length === 1 ? "" : "s"} into ${preview.target.label}`
                   : "Nothing to copy"}
             </button>
+            )}
           </div>
           )}
           </div>
@@ -383,31 +526,14 @@ function DuplicateOfferings() {
           <div className="dupx-columns">
             <section className="dupx-panel">
               <h2>Copied ({result.created.length})</h2>
-              <ul>
-                {result.created.map((item) => (
-                  <li key={item.offeringId}>
-                    <strong>{item.course}</strong>
-                    <span>
-                      <Users size={13} /> {item.slots} groups
-                    </span>
-                  </li>
-                ))}
-                {result.created.length === 0 && <li className="dupx-empty">Nothing was copied.</li>}
-              </ul>
+              <OfferingGroups items={result.created} />
             </section>
 
             {/* Problems only get a panel when there is one */}
             {result.skipped.length > 0 && (
               <section className="dupx-panel">
                 <h2>Skipped ({result.skipped.length})</h2>
-                <ul>
-                  {result.skipped.map((item) => (
-                    <li key={item.course}>
-                      <strong>{item.course}</strong>
-                      <span>{item.reason}</span>
-                    </li>
-                  ))}
-                </ul>
+                <SkippedGroups items={result.skipped} />
               </section>
             )}
 

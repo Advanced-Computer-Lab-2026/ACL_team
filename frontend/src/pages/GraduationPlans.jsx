@@ -3,9 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { CircleAlert, RefreshCw, Search } from "lucide-react";
 
 import { PlanStatus, errorText, formatDate } from "../components/GraduationPlanParts.jsx";
+import StudentCell from "../components/StudentCell.jsx";
 import { getAdvisorStudents } from "../services/advisingService.js";
 import { getMyGraduationPlans } from "../services/graduationPlanService.js";
 import "../styles/graduation-plans.css";
+import Pager, { usePaged } from "../components/Pager.jsx";
 
 /*
 | Member 7 - Advisor's graduation plans
@@ -66,6 +68,10 @@ function GraduationPlans() {
       [s.fullName, s.studentId, s.email].some((value) => String(value ?? "").toLowerCase().includes(q))
     );
   }, [students, search]);
+
+  // A page at a time; changing the status tab or the search starts again at page 1
+  const pagedPlans = usePaged(shownPlans, 10, statusFilter);
+  const pagedStudents = usePaged(shownStudents, 10, search);
 
   const openEditor = (studentId) => navigate(`/graduation-plans/students/${studentId}`);
 
@@ -137,7 +143,7 @@ function GraduationPlans() {
                 </tr>
               </thead>
               <tbody>
-                {shownPlans.map((plan) => (
+                {pagedPlans.rows.map((plan) => (
                   <tr
                     key={plan.id}
                     tabIndex={0}
@@ -145,8 +151,7 @@ function GraduationPlans() {
                     onKeyDown={(e) => e.key === "Enter" && openEditor(plan.student?.id)}
                   >
                     <td>
-                      <strong>{plan.student?.fullName}</strong>
-                      <div className="gp-muted">{plan.student?.studentId}</div>
+                      <StudentCell student={plan.student} />
                     </td>
                     <td>
                       <PlanStatus status={plan.status} />
@@ -172,6 +177,8 @@ function GraduationPlans() {
               </tbody>
             </table>
           </div>
+
+          <Pager paged={pagedPlans} noun="plans" />
         </section>
       )}
 
@@ -192,24 +199,19 @@ function GraduationPlans() {
               <thead>
                 <tr>
                   <th>Student</th>
-                  <th>Major · Semester</th>
                   <th>Standing</th>
                   <th>Plan</th>
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {shownStudents.map((student) => {
+                {pagedStudents.rows.map((student) => {
                   const plan = planByStudent.get(String(student._id));
 
                   return (
                     <tr key={student._id}>
                       <td>
-                        <strong>{student.fullName}</strong>
-                        <div className="gp-muted">{student.studentId}</div>
-                      </td>
-                      <td>
-                        {student.major} · {student.currentSemester ?? "—"}
+                        <StudentCell student={student} />
                       </td>
                       <td>{student.academicStanding ?? "—"}</td>
                       <td>{plan ? <PlanStatus status={plan.status} /> : <span className="gp-muted">No plan yet</span>}</td>
@@ -224,7 +226,7 @@ function GraduationPlans() {
 
                 {shownStudents.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="gp-empty">
+                    <td colSpan={4} className="gp-empty">
                       {students.length === 0 ? "You have no assigned advising students." : "No student matches your search."}
                     </td>
                   </tr>
@@ -232,6 +234,8 @@ function GraduationPlans() {
               </tbody>
             </table>
           </div>
+
+          <Pager paged={pagedStudents} noun="students" />
         </section>
       )}
     </div>

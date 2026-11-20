@@ -19,7 +19,10 @@ import { NAV_GROUPS, NAV_LINKS, canSee } from "./navLinks.js";
 | them used to be; every other link is shown exactly as before.
 */
 function withGroups(links, user) {
-  const groups = NAV_GROUPS.filter((group) => group.roles.includes(user?.role));
+  // A dropdown is only worth having when it holds at least two of the pages this person can open
+  const groups = NAV_GROUPS.filter((group) => group.roles.includes(user?.role)).filter(
+    (group) => group.paths.filter((path) => links.some((l) => l.to === path)).length >= 2
+  );
   const items = [];
   const placed = new Set();
 
@@ -105,7 +108,7 @@ function initials(fullName = "") {
 // Shown instead of the sidebar while it is closed: the GUC logo reopens it
 export function SidebarRail({ onOpen }) {
   const { user } = useAuth();
-  const links = NAV_LINKS.filter((link) => canSee(link, user));
+  const links = NAV_LINKS.filter((link) => canSee(link, user) && !link.topBar);
 
   return (
     <aside className="sidebar-rail">
@@ -160,7 +163,7 @@ function Sidebar({ theme, toggleTheme, onClose }) {
     toast.info("You have been logged out safely.");
   }
 
-  const links = NAV_LINKS.filter((link) => canSee(link, user));
+  const links = NAV_LINKS.filter((link) => canSee(link, user) && !link.topBar);
 
   return (
     <aside className="sidebar">

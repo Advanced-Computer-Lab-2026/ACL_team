@@ -2,11 +2,13 @@ import { execFileSync } from "node:child_process";
 import mongoose from "mongoose";
 
 import AcademicTerm from "./models/AcademicTerm.js";
+import CourseOffering from "./models/CourseOffering.js";
 import Course from "./models/Course.js";
 import ExitExamRequest from "./models/ExitExamRequest.js";
 import GraduationPlan from "./models/GraduationPlan.js";
 import Notification from "./models/Notification.js";
 import ScheduleActivity from "./models/ScheduleActivity.js";
+import ScheduleHistory from "./models/ScheduleHistory.js";
 import ScheduleTemplate from "./models/ScheduleTemplate.js";
 import Slot from "./models/Slot.js";
 import SlotChangeRequest from "./models/SlotChangeRequest.js";
@@ -82,6 +84,101 @@ export async function addFutureTerms() {
 
     term.validateDateLogic();
   }
+}
+
+
+/* ------------------------------------------------------------------ copy offerings between terms (Req 24) */
+
+const DAYS = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"];
+// The five official 90-minute periods
+const PERIODS = [["08:15", "09:45"], ["10:00", "11:30"], ["11:45", "13:15"], ["13:45", "15:15"], ["15:45", "17:15"]];
+const CAPACITY = { Lecture: 60, Tutorial: 25, Lab: 20 };
+const SEASON_PARITY = { Winter: 1, Spring: 0 };
+
+// Earlier terms (finished) with published offerings and slots to copy FROM, and empty future terms to copy INTO.
+// Spring 2025/2026 -> Spring 2026/2027 and Winter 2025/2026 -> Winter 2027/2028 copy most courses;
+// Spring -> Winter shows the courses that are skipped because they do not fit the season.
+export async function seedCopySources() {
+  const terms = [
+    { academicYear: "2025/2026", season: "Winter", from: -520, teach: -505, teachEnd: -400, end: -390, advising: -515, swap: -510 },
+    { academicYear: "2025/2026", season: "Spring", from: -330, teach: -315, teachEnd: -220, end: -210, advising: -325, swap: -320 },
+  ];
+
+  for (const t of terms) {
+    const term = await AcademicTerm.findOneAndUpdate(
+      { academicYear: t.academicYear, season: t.season },
+      {
+        $set: {
+          termStart: parseCairoDate(dayOffset(t.from)),
+          teachingStart: parseCairoDate(dayOffset(t.teach)),
+          teachingEnd: parseCairoDate(dayOffset(t.teachEnd), { endOfDay: true }),
+          termEnd: parseCairoDate(dayOffset(t.end), { endOfDay: true }),
+          advisingDeadline: parseCairoDate(dayOffset(t.advising), { endOfDay: true }),
+          swapDeadline: parseCairoDate(dayOffset(t.swap), { endOfDay: true }),
+        },
+      },
+      { upsert: true, returnDocument: "after" }
+    );
+
+    term.validateDateLogic();
+
+    const parity = SEASON_PARITY[t.season];
+    const courses = (await Course.find({ active: { $ne: false }, offeringSeason: t.season, totalHours: { $gt: 0 } }).sort({ code: 1 }).lean())
+      .filter((c) => (c.curriculum ?? []).some((e) => e.semester % 2 === parity))
+      .slice(0, 8);
+
+    await Slot.deleteMany({ term: term._id });
+    await CourseOffering.deleteMany({ term: term._id });
+
+    let room = 0;
+
+    for (const [index, course] of courses.entries()) {
+      const offering = await CourseOffering.create({
+        course: course._id,
+        term: term._id,
+        instructors: (course.possibleInstructors ?? []).slice(0, 1),
+        eligibleGroups: (course.curriculum ?? []).filter((e) => e.semester % 2 === parity).map((e) => ({ major: e.major, semester: e.semester })),
+        published: true,
+      });
+
+      const types = [
+        ["Lecture", course.lectureHours],
+        ["Tutorial", course.tutorialHours],
+        ["Lab", course.labHours],
+      ].filter(([, hours]) => hours > 0);
+
+      for (const [typeIndex, [type]] of types.entries()) {
+        for (const groupNumber of [1, 2]) {
+          const [startTime, endTime] = PERIODS[(index + typeIndex + groupNumber) % PERIODS.length];
+
+          room += 1;
+          await Slot.create({
+            offering: offering._id,
+            course: course._id,
+            term: term._id,
+            type,
+            groupNumber,
+            day: DAYS[(index * 2 + typeIndex + groupNumber) % DAYS.length],
+            startTime,
+            endTime,
+            room: `${type === "Lecture" ? "H" : type === "Tutorial" ? "C3." : "C7."}${100 + room}`,
+            maxCapacity: CAPACITY[type],
+            assignedCount: 0,
+          });
+        }
+      }
+    }
+
+    log(`${t.season} ${t.academicYear}: ${courses.length} published offerings with slots`);
+  }
+
+  // The targets start empty every run, so the copy can be repeated
+  const targets = await AcademicTerm.find({
+    $or: [{ academicYear: "2026/2027", season: "Spring" }, { academicYear: "2027/2028", season: "Winter" }, { academicYear: "2026/2027", season: "Summer" }],
+  }).select("_id");
+
+  await Slot.deleteMany({ term: { $in: targets.map((x) => x._id) } });
+  await CourseOffering.deleteMany({ term: { $in: targets.map((x) => x._id) } });
 }
 
 /* ------------------------------------------------------------------ wallet (Req 89) */
@@ -201,10 +298,15 @@ async function fillPlan(advisor, studentId, planId, { stopAfter = Infinity } = {
   const context = await getPlanEditorContext(advisor, studentId);
   const placed = [];
   const order = [...context.remaining].sort((a, b) => (a.recommendedSemester ?? 99) - (b.recommendedSemester ?? 99));
+  // Elective slots are part of "every remaining course": try the offered electives until the slots are full
+  const electiveCodes = new Set((context.electives?.options ?? []).map((c) => c.code));
+  const electivesNeeded = context.electives?.remainingCount ?? 0;
+  let electivesPlaced = 0;
 
-  for (const course of order) {
+  for (const course of [...order, ...(context.electives?.options ?? [])]) {
     if (placed.length >= stopAfter) break;
     if (course.code === context.exitExamCourseCode) continue;
+    if (electiveCodes.has(course.code) && electivesPlaced >= electivesNeeded) continue;
 
     for (const term of context.planTerms) {
       if (course.offeringSeason?.length && !course.offeringSeason.includes(term.season)) continue;
@@ -218,6 +320,7 @@ async function fillPlan(advisor, studentId, planId, { stopAfter = Infinity } = {
 
       if (issues.length === 0) {
         placed.push(candidate.at(-1));
+        if (electiveCodes.has(course.code)) electivesPlaced += 1;
         break;
       }
 
@@ -233,8 +336,8 @@ async function seedPlans(coordinator) {
 
   const cases = [
     { id: "64-12351", status: "draft", partial: 3 }, // a private draft the advisor can still edit or delete
-    { id: "64-12347", status: "submitted" }, // waiting for the Coordinator to accept or reject
-    { id: "64-12349", status: "accepted" }, // the student can open the accepted plan
+    { id: "64-12354", status: "submitted" }, // 7th semester: waiting for the Coordinator to accept or reject
+    { id: "64-12352", status: "accepted" }, // 6th semester: the student can open the accepted plan
   ];
 
   for (const c of cases) {
@@ -337,7 +440,20 @@ async function seedHistory(winter, coordinator) {
       version: action === "Reopened" ? 2 : 1,
     });
 
-    await ScheduleActivity.collection.updateOne({ _id: entry._id }, { $set: { createdAt: new Date(Date.now() - ago * 86400000) } });
+    const when = new Date(Date.now() - ago * 86400000);
+
+    await ScheduleActivity.collection.updateOne({ _id: entry._id }, { $set: { createdAt: when } });
+
+    // The History Schedules page reads this model
+    const history = await ScheduleHistory.create({
+      student: student._id,
+      action,
+      scheduleVersion: action === "Reopened" ? 2 : 1,
+      performedBy: actor._id,
+      reason: reason || undefined,
+    });
+
+    await ScheduleHistory.collection.updateOne({ _id: history._id }, { $set: { createdAt: when } });
   }
 }
 
@@ -374,6 +490,7 @@ async function seedNotifications() {
 
 export async function seedMore(winter, coordinator) {
   await attempt("future terms (Summer, next Winter)", addFutureTerms);
+  await attempt("offerings to copy (Req 24)", seedCopySources);
   await attempt("wallets", seedWallets);
   await attempt("swap requests and normal-student groups", () => seedSwaps(winter, coordinator));
   await attempt("exit-exam requests", () => seedExitExams(coordinator));

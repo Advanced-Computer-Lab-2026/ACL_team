@@ -8,6 +8,7 @@ import Course from "./models/Course.js";
 import CourseOffering from "./models/CourseOffering.js";
 import Notification from "./models/Notification.js";
 import ScheduleActivity from "./models/ScheduleActivity.js";
+import ScheduleHistory from "./models/ScheduleHistory.js";
 import SchedulingPreference from "./models/SchedulingPreference.js";
 import Slot from "./models/Slot.js";
 import SlotChangeRequest from "./models/SlotChangeRequest.js";
@@ -216,6 +217,7 @@ async function buildScenarios(term, coordinator) {
 
     await SlotChangeRequest.deleteMany({ student: student._id, term: term._id });
     await ScheduleActivity.deleteMany({ student: student._id, term: term._id });
+    await ScheduleHistory.deleteMany({ student: student._id });
     await StudentSchedule.deleteOne({ student: student._id, term: term._id });
 
     if (scenario.state === "none") continue;
@@ -370,8 +372,11 @@ Normal students (Winter, CS semester 5), email = firstname.lastname@student.guc.
   Yassin Ali and Mariam Nour: a COMPLETED swap, for the history list. Kareem Zaki: no schedule yet.
 Exit exams (Req 108-109, 115): Salma Adel is eligible with no request (her advisor makes it); Kareem Mostafa is PENDING
   (the Coordinator decides); Nour Ibrahim is Approved; Laila Amr is Rejected.
-Graduation plans (Req 103-114): Kareem Mostafa has a private DRAFT, Omar Mohamed's is SUBMITTED (the Coordinator accepts or
-  rejects it), Youssef Samir's is ACCEPTED (he can open it). Students with no plan, such as Salma, can get one created.
+Graduation plans (Req 103-114): Kareem Mostafa has a private DRAFT. Submitted and accepted plans are NOT seeded: the plan rules
+  now also require the elective slots to be filled, so create and submit one in the app (try Laila Amr, 7th semester).
+Copy offerings (Req 24), as Administrator on /offerings/copy: Spring 2025/2026 -> Spring 2026/2027 copies 8 courses;
+  Winter 2025/2026 -> Winter 2027/2028 copies 8; Spring 2025/2026 -> Winter 2027/2028 copies 0 and lists why each was skipped.
+  The targets are empty every time you run the seed.
 Wallets (Req 89): Mariam Hassan 2600, Omar Mohamed 1500, Laila Amr 400.
 Slot-change history (Req 41, 46): Laila Amr has Approved, Rejected and Withdrawn requests.
 Schedule history (Req 123-126): nine entries by different staff over the last 30 days (Coordinator or Administrator).

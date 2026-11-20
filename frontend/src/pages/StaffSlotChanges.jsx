@@ -4,6 +4,7 @@ import { CircleAlert, RefreshCw, Search, X } from "lucide-react";
 
 import { useAuth } from "../context/useAuth.js";
 import { getStaffSlotChangeFilters, getStaffSlotChangeRequests } from "../services/staffSlotChangeService.js";
+import Pager, { usePaged } from "../components/Pager.jsx";
 
 const STATUSES = ["All", "Pending", "Approved", "Rejected", "Withdrawn"];
 
@@ -24,6 +25,8 @@ function StaffSlotChanges() {
   const [search, setSearch] = useState("");
   const [options, setOptions] = useState({ courses: [], advisors: [], withoutAdvisor: false });
   const [data, setData] = useState(null);
+  // A page at a time; a new filter starts again at page 1
+  const paged = usePaged(data?.requests ?? [], 10, data?.requests);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -188,7 +191,7 @@ function StaffSlotChanges() {
             </thead>
 
             <tbody>
-              {(data?.requests ?? []).map((request) => (
+              {paged.rows.map((request) => (
                 <tr
                   key={request.id}
                   tabIndex={0}
@@ -245,6 +248,8 @@ function StaffSlotChanges() {
             </tbody>
           </table>
         </div>
+
+        <Pager paged={paged} noun="requests" />
       </section>
 
       {!data && loading && <p className="pw-empty">Loading requests...</p>}

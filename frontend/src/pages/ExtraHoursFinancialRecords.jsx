@@ -37,6 +37,7 @@ import {
   submitSearch,
   summaryCaption,
 } from "../utils/financialRecordFilters.js";
+import Pager, { usePaged } from "../components/Pager.jsx";
 
 const SETTLEMENT_LABELS = {
   wallet: "Wallet",
@@ -126,6 +127,8 @@ function ExtraHoursFinancialRecords() {
   const [rangeError, setRangeError] = useState("");
   const [phase, setPhase] = useState("loading");
   const [records, setRecords] = useState([]);
+  // A page at a time; a new search or filter starts again at page 1
+  const paged = usePaged(records, 10, records);
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
@@ -593,15 +596,12 @@ function ExtraHoursFinancialRecords() {
                   <th scope="col">Student</th>
                   <th scope="col">Request</th>
                   <th scope="col">Amount</th>
-                  <th scope="col">Settlement option</th>
-                  <th scope="col">Reference</th>
-                  <th scope="col">Date</th>
                   <th scope="col">Status</th>
                   <th scope="col">Details</th>
                 </tr>
               </thead>
               <tbody>
-                {records.map((record) => (
+                {paged.rows.map((record) => (
                   <tr key={record.id}>
                     <td>
                       <div className="student-cell">
@@ -616,29 +616,22 @@ function ExtraHoursFinancialRecords() {
                     </td>
                     <td>
                       {record.requestReference}
-                      {record.origin === "demo" && (
-                        <div>
-                          <span className="wallet-type demo">Demo</span>
-                        </div>
-                      )}
-                    </td>
-                    <td className="fin-amount">{formatEgp(record.amount)}</td>
-                    <td>
-                      {SETTLEMENT_LABELS[record.settlementOption] ||
-                        record.settlementOption}
-                    </td>
-                    <td>
-                      {record.reference}
+                      {record.origin === "demo" && <span className="wallet-type demo">Demo</span>}
                       <div className="student-email">
-                        {REFERENCE_LABELS[record.referenceKind] ||
-                          record.referenceKind}
+                        {record.reference} · {REFERENCE_LABELS[record.referenceKind] || record.referenceKind}
                       </div>
                     </td>
-                    <td>{formatDate(record.date)}</td>
+                    <td className="fin-amount">
+                      {formatEgp(record.amount)}
+                      <div className="student-email">
+                        {SETTLEMENT_LABELS[record.settlementOption] || record.settlementOption}
+                      </div>
+                    </td>
                     <td>
                       <span className={`wallet-type ${record.status}`}>
                         {STATUS_LABELS[record.status] || record.status}
                       </span>
+                      <div className="student-email">{formatDate(record.date)}</div>
                     </td>
                     <td>
                       <Link
@@ -655,6 +648,8 @@ function ExtraHoursFinancialRecords() {
             </table>
           </div>
         )}
+
+        {showRecords && <Pager paged={paged} noun="records" />}
       </section>
     </div>
   );

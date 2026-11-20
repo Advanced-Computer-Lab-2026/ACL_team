@@ -199,7 +199,6 @@ export const NAV_LINKS = [
     roles: ["student"],
     studentTypes: ["advising"],
   },
-  { to: "/my/extra-hours", label: "Extra Hours", icon: ClipboardList, roles: ["student"], studentTypes: ["advising"] },
 
   // Member 7 - Graduation plans (Reqs 103-107, 110-114)
   {
@@ -237,6 +236,7 @@ export const NAV_LINKS = [
     label: "Profile",
     icon: UserRound,
     roles: ["student", "advisor", "coordinator", "administrator"],
+    topBar: true, // shown as an icon at the top right of every page, not in the sidebar
   },
 
   {
@@ -267,6 +267,7 @@ export const NAV_LINKS = [
     label: "Notifications",
     icon: Bell,
     roles: ["student", "advisor", "coordinator", "administrator"],
+    topBar: true, // shown as an icon at the top right of every page, not in the sidebar
   },
 
   {
@@ -285,14 +286,54 @@ export const NAV_LINKS = [
 | advisor seeing Slot-change requests) still get the normal single link.
 */
 export const NAV_GROUPS = [
+  /* ---------------------------------------------------------------- staff */
   {
+    id: "schedules",
+    label: "Schedules",
+    icon: CalendarDays,
+    roles: ["coordinator", "administrator"],
+    paths: ["/", "/schedule-templates", "/schedule-history"],
+  },
+  {
+    id: "students",
+    label: "Students",
+    icon: Users,
+    roles: ["coordinator"],
+    paths: ["/students", "/pending-work", "/assign-group", "/student-preferences"],
+  },
+  {
+    // The same heading for an advisor, with the pages an advisor has
+    id: "advisor-students",
+    label: "Students",
+    icon: Users,
+    roles: ["advisor"],
+    paths: ["/advisor/students", "/", "/student-preferences"],
+  },
+  {
+    // Slot-change requests (Reqs 43-48), mandatory-course removal requests (Reqs 65-69),
+    // extra-hours requests and exit-exam requests (Req 109), in this order
     id: "requests",
     label: "Requests",
     icon: Inbox,
     roles: ["coordinator"],
-    // Slot-change requests (Reqs 43-48), mandatory-course removal requests
-    // (Reqs 65-69) and exit-exam requests (Req 109), in this order
-    paths: ["/slot-change-requests", "/coordinator/mandatory-removals", "/exit-exams"],
+    paths: ["/slot-change-requests", "/coordinator/mandatory-removals", "/extra-hours-requests", "/exit-exams"],
+  },
+  {
+    id: "academics",
+    label: "Academics",
+    icon: BookOpen,
+    roles: ["administrator"],
+    paths: ["/offerings", "/course-catalogue", "/terms"],
+  },
+
+  /* ------------------------------------------------------------- students */
+  {
+    id: "my-schedule",
+    label: "My schedule",
+    icon: CalendarDays,
+    roles: ["student"],
+    paths: ["/", "/courses", "/slot-changes"],
+    labels: { "/": "Weekly schedule" },
   },
   {
     // A normal student's whole-schedule swap pages (Reqs 34-39) under one "Swapping" item.
@@ -304,6 +345,21 @@ export const NAV_GROUPS = [
     paths: ["/swap-groups", "/swap-requests"],
     // Inside the dropdown the entries are named for what they are here; the links keep their own labels elsewhere
     labels: { "/swap-groups": "Eligible groups", "/swap-requests": "Requests" },
+  },
+  {
+    id: "payments",
+    label: "Payments",
+    icon: WalletCards,
+    roles: ["student"],
+    paths: ["/wallet", "/my/financial-history", "/my/extra-hours"],
+    labels: { "/my/financial-history": "Financial history" },
+  },
+  {
+    id: "academic-record",
+    label: "Academic record",
+    icon: GraduationCap,
+    roles: ["student"],
+    paths: ["/my/academic-history", "/my/transcript", "/my/graduation-plan"],
   },
 ];
 

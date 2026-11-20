@@ -4264,3 +4264,904 @@ body::after {
   color: var(--muted);
   line-height: 1.5;
 }
+
+/* ------------------------------------------------------------ one Back button at the top of every page */
+
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.page-back:hover {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+
+/* ------------------------------------------------------------ no scrolling inside boxes
+   A card or table never gets its own scroll bar: the page scrolls instead, and wide tables
+   wrap their text to fit. Dropdown lists, pop-ups, the notification panel and the sidebar keep theirs. */
+
+.main-content .pw-table,
+.main-content .pw-table-card,
+.main-content .ss-table,
+.main-content .dupx-table,
+.main-content .dupx-panel ul,
+.main-content .acad-table,
+.main-content .courses-table-wrap,
+.main-content .wallet-table-wrap,
+.main-content .gp-table,
+.main-content .template-table-wrapper,
+.main-content .schedule-history-table-wrap,
+.main-content .student-list-table,
+.main-content .student-table-container,
+.main-content .transcript-season,
+.main-content .sw-group-body,
+.main-content .student-cards,
+.main-content .advisor-history,
+.main-content .advising-summary-reasons span,
+.main-content .timetable-wrapper {
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.main-content table,
+.main-content .schedule-history-table,
+.main-content .student-list-table table,
+.main-content .timetable {
+  width: 100%;
+  min-width: 0 !important;
+}
+
+.main-content th,
+.main-content td {
+  white-space: normal !important;
+  overflow-wrap: break-word;
+}
+
+/* short values such as a term, a semester or a major never break in the middle of a word */
+.main-content .template-table th,
+.main-content .template-table td {
+  word-break: normal;
+}
+
+.main-content .timetable {
+  grid-template-columns: 56px repeat(var(--timetable-days), minmax(0, 1fr));
+}
+
+.main-content .sd-tabs {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+/* pending work: the step and the date sit under the status instead of in their own columns */
+.main-content .pw-table td.pw-step,
+.main-content .pw-table small.pw-step {
+  display: block;
+  min-width: 0;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+/* ------------------------------------------------------------ icon buttons for row actions */
+
+.icon-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.icon-action:hover:not(:disabled) {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: var(--blue-soft);
+}
+
+/* delete: a faded red all the time, stronger on hover */
+.icon-action.danger {
+  color: #c0584d;
+  border-color: #f0cfcb;
+  background: #fbeeec;
+}
+
+.icon-action.danger:hover:not(:disabled) {
+  color: #b42318;
+  border-color: #e3a29b;
+  background: #f8dcd8;
+}
+
+.icon-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------ top bar: back button, notifications, profile */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  margin: 0 0 12px;
+}
+
+.topbar .page-back {
+  margin: 0;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.topbar-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.topbar-icon:hover,
+.topbar-icon.active {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: var(--blue-soft);
+}
+
+.topbar-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #b42318;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------ headers lead, the info under them follows
+   Everywhere a small heading has its value underneath (term periods and their dates, the tiles with
+   counts, profile fields, details rows), the heading is the larger, bolder, darker line and the value is
+   smaller and softer. */
+
+.main-content dt,
+.main-content .dash-stat-label,
+.main-content .dash-bar-top > span,
+.main-content .pw-tile small,
+.main-content .terms-tile small,
+.main-content .fin-tile small,
+.main-content .details-row > span,
+.main-content .courses-total span,
+.main-content .wallet-balance span {
+  font-size: 0.95rem !important;
+  font-weight: 700 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  color: var(--text) !important;
+  opacity: 1 !important;
+}
+
+.main-content dd,
+.main-content .dash-stat-value,
+.main-content .dash-bar-top > strong,
+.main-content .pw-tile strong,
+.main-content .terms-tile strong,
+.main-content .fin-tile strong,
+.main-content .details-row > strong,
+.main-content .courses-total strong,
+.main-content .wallet-balance strong {
+  font-family: inherit !important;
+  font-size: 0.875rem !important;
+  font-weight: 500 !important;
+  line-height: 1.4 !important;
+  color: var(--muted) !important;
+}
+
+/* the profile header is dark: light heading, softer light value */
+.main-content .profile-term span {
+  font-size: 0.95rem !important;
+  font-weight: 700 !important;
+  opacity: 1 !important;
+}
+
+.main-content .profile-term strong {
+  font-size: 0.875rem !important;
+  font-weight: 500 !important;
+  opacity: 0.82;
+}
+
+/* ------------------------------------------------------------ student details: one card for one student */
+
+.sd-card {
+  border-radius: var(--radius-card);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  overflow: hidden;
+}
+
+/* the header is the same surface as the rest: who the student is, and nothing else */
+.sd-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 26px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sd-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--blue-soft);
+  color: var(--primary-ink, var(--blue));
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.sd-id {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sd-id h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  color: var(--text);
+}
+
+.sd-id p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.sd-id .sd-line {
+  font-size: 0.875rem;
+}
+
+.sd-head-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.sd-body {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 26px 20px;
+}
+
+/* every block inside the card is a section divided by a line, not a card of its own */
+.sd-body .sd-section {
+  padding: 18px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.sd-body .sd-section:last-of-type {
+  border-bottom: 0;
+}
+
+.sd-section h2 {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: var(--text);
+}
+
+.sd-body .sd-history h2 {
+  margin: 0;
+}
+
+/* the advising summary: four facts side by side, no boxes */
+.sd-body .advising-summary.flat .advising-summary-grid {
+  gap: 0;
+  margin-top: 4px;
+}
+
+.sd-body .advising-summary.flat .advising-summary-grid > div {
+  padding: 4px 20px;
+  border: 0;
+  border-radius: 0;
+  border-left: 1px solid var(--border);
+}
+
+.sd-body .advising-summary.flat .advising-summary-grid > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.sd-body .advising-summary.flat .advising-summary-grid small {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sd-body .advising-summary.flat .advising-summary-grid strong {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* labelled facts: a bold heading with its value under it, in the same columns as the summary */
+.sd-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px 24px;
+}
+
+.sd-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sd-facts small {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sd-facts strong {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.sd-facts em {
+  font-style: normal;
+  font-size: 0.82rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.sd-previous {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sd-previous li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sd-previous span {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.sd-updated {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+@media (max-width: 800px) {
+  .sd-head {
+    flex-wrap: wrap;
+  }
+
+  .sd-head-side {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .sd-body .advising-summary.flat .advising-summary-grid > div {
+    padding: 8px 0;
+    border-left: 0;
+  }
+}
+
+.sd-section .sd-sub {
+  margin: -6px 0 14px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* ------------------------------------------------------------ academic terms: small cards, earliest first */
+
+.main-content .terms-layout-one .term-cards {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.main-content .term-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border-left-width: 4px;
+  box-shadow: none;
+}
+
+.main-content .term-card header {
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.main-content .term-card h3 {
+  font-size: 1rem;
+}
+
+.main-content .term-card .term-phase {
+  padding: 2px 9px;
+  font-size: 0.68rem;
+}
+
+.main-content .term-card .button {
+  padding: 3px 10px;
+  font-size: 0.78rem;
+}
+
+.main-content .term-card dl {
+  gap: 8px 12px;
+}
+
+.main-content .term-card dt {
+  font-size: 0.82rem !important;
+}
+
+.main-content .term-card dd {
+  margin-top: 1px;
+  font-size: 0.78rem !important;
+  line-height: 1.35 !important;
+}
+
+.main-content .term-card header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.main-content .term-card header h3 {
+  grid-column: 1;
+  grid-row: 1;
+  white-space: nowrap;
+}
+
+.main-content .term-card header .button {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.main-content .term-card header .term-phase {
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: start;
+}
+
+/* ------------------------------------------------------------ dropdowns: one arrow, never a pattern
+   Some form styles reset the background, which left the dark theme's arrow image repeating across the
+   whole field. The arrow is set again here with its size and position, in both themes. */
+
+.main-content select,
+.lookup-row select,
+.filter-grid select {
+  background-repeat: no-repeat !important;
+  background-position: right 14px center !important;
+  background-size: 16px 16px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b5550' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+}
+
+[data-theme="dark"] .main-content select,
+[data-theme="dark"] .lookup-row select,
+[data-theme="dark"] .filter-grid select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b9a598' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+}
+
+/* a locked dropdown (such as the season of an existing term) stays readable */
+.main-content select:disabled {
+  opacity: 0.8;
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------ copy offerings: grouped lists instead of one long table */
+
+.dupx-subhead {
+  margin: 18px 0 8px;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+}
+
+.dupx-listing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dupx-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.dupx-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.dupx-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dupx-group {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.dupx-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.dupx-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.dupx-group > summary strong {
+  font-size: 0.95rem;
+}
+
+.dupx-group > summary span {
+  flex: 1;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.dupx-group > summary svg {
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.dupx-group[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+/* the courses of a subject: small cards in a grid, not table rows */
+.dupx-group ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 2px 14px 14px;
+  list-style: none;
+  max-height: none;
+  overflow: visible;
+}
+
+.dupx-group li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  font-size: 0.875rem;
+}
+
+.dupx-group li > strong {
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.dupx-group li > span {
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.dupx-group li > small {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.dupx-group li .dupx-clash {
+  font-style: normal;
+  color: #b45309;
+}
+
+/* a skipped course that would clash: the course, then the reason, one card per course */
+.dupx-group ul:has(.dupx-reason) {
+  grid-template-columns: 1fr;
+}
+
+/* the courses left out for one reason: small tags */
+.dupx-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 14px 14px;
+}
+
+.dupx-pill {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* nothing to copy: one calm message instead of an empty list */
+.dupx-nothing {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-soft);
+}
+
+.dupx-nothing-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #dff3e7;
+  color: #1f6b41;
+}
+
+.dupx-nothing h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+}
+
+.dupx-nothing p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------ student search: nothing listed until you type */
+
+.student-search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.student-search-hint {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.picker-list li.picker-more {
+  display: block;
+  padding: 8px 12px 4px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  text-align: center;
+  cursor: default;
+}
+
+/* the student that was chosen, with a way to pick someone else */
+.chosen-student {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.chosen-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chosen-change:hover {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+
+/* ------------------------------------------------------------ student search: the Show students button and its list */
+
+.picker-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.picker-bar .search-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.picker-show {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.picker-browse {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+/* the shown list is part of the page, not a floating dropdown */
+.picker-list.picker-static {
+  position: static;
+  max-height: none;
+  overflow: visible;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.picker-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.picker-pager > div {
+  display: flex;
+  gap: 8px;
+}
+
+.picker-pager .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+}
+
+/* ------------------------------------------------------------ long lists: one pager everywhere */
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 4px 4px 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.pager > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pager .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 16px;
+}
+
+.pager-page {
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .pager {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .pager > div {
+    justify-content: center;
+  }
+}

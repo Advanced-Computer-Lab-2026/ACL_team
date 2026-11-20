@@ -266,6 +266,41 @@ describe("duplicate offerings from an earlier term (Req 24)", { concurrency: fal
     assert.ok(body.conflicts.some((c) => c.kind === "instructor"));
   });
 
+  test("a dry run previews the clashes before anything is copied", async () => {
+    await Slot.deleteMany({ term: f.newWinter._id, course: f.csen._id });
+    await CourseOffering.deleteOne({ term: f.newWinter._id, course: f.csen._id });
+
+    const { status, body } = await duplicate({ sourceTerm: f.oldWinter._id, targetTerm: f.newWinter._id, dryRun: true });
+
+    assert.equal(status, 200);
+    assert.equal(body.created.length, 1);
+    assert.ok(body.conflictCount >= 2, "the preview must show the room and instructor clash the copy would cause");
+    assert.ok(body.created[0].clashes >= 2);
+    assert.equal(await CourseOffering.countDocuments({ term: f.newWinter._id, course: f.csen._id }), 0, "a dry run writes nothing");
+  });
+
+  test("with onConflict skip, a course that would clash is left out and the reason is listed", async () => {
+    const dry = await duplicate({ sourceTerm: f.oldWinter._id, targetTerm: f.newWinter._id, dryRun: true, onConflict: "skip" });
+    const skippedCsen = dry.body.skipped.find((item) => item.course.startsWith("CSEN 501"));
+
+    assert.equal(dry.body.created.length, 0);
+    assert.ok(skippedCsen, "CSEN 501 would clash, so it is skipped");
+    assert.match(skippedCsen.reason, /clash/i);
+    assert.equal(dry.body.conflictCount, 0);
+
+    const real = await duplicate({ sourceTerm: f.oldWinter._id, targetTerm: f.newWinter._id, onConflict: "skip" });
+
+    assert.equal(real.status, 201);
+    assert.equal(real.body.created.length, 0);
+    assert.equal(real.body.conflictCount, 0);
+    assert.equal(await CourseOffering.countDocuments({ term: f.newWinter._id, course: f.csen._id }), 0);
+
+    // Put the copy back the default way, so the tests after this one see the state they expect
+    const back = await duplicate({ sourceTerm: f.oldWinter._id, targetTerm: f.newWinter._id });
+
+    assert.equal(back.body.created.length, 1);
+  });
+
   test("running it twice copies nothing the second time", async () => {
     const { body } = await duplicate({ sourceTerm: f.oldWinter._id, targetTerm: f.newWinter._id });
 
@@ -273,18 +308,18 @@ describe("duplicate offerings from an earlier term (Req 24)", { concurrency: fal
     assert.equal(body.skipped.length, 2);
   });
 
-  test("a course that does not fit the target season is skipped with the reason", async () => {
+  test("copying between two different seasons is refused with one message and no list of skipped courses", async () => {
     const { status, body } = await duplicate({ sourceTerm: f.oldWinter._id, targetTerm: f.newSpring._id });
 
-    assert.equal(status, 201);
+    assert.equal(status, 400);
+    assert.equal(body.code, "DIFFERENT_SEASONS");
+    assert.match(body.message, /cannot be copied between different seasons/);
+    assert.equal(body.skipped, undefined);
+    assert.equal(body.created, undefined);
 
-    const math = body.skipped.find((s) => s.course.startsWith("MATH 501"));
-    assert.ok(math, "MATH 501 is a Winter-only course");
-    assert.match(math.reason, /only taught in Winter/);
-
-    // CSEN 501 is taught in Spring too, but semester 5 is an odd semester (Winter)
-    const csen = body.skipped.find((s) => s.course.startsWith("CSEN 501"));
-    assert.ok(csen);
-    assert.match(csen.reason, /even semesters/);
+    // nothing was copied, not even as a preview
+    assert.equal(await CourseOffering.countDocuments({ term: f.newSpring._id }), 0);
+    const preview = await duplicate({ sourceTerm: f.oldWinter._id, targetTerm: f.newSpring._id, dryRun: true });
+    assert.equal(preview.status, 400);
   });
 });
