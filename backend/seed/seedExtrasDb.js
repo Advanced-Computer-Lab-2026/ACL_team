@@ -319,7 +319,7 @@ try {
     };
     const approve = (days) => Object.assign(doc, { decision: "approved", decidedBy: coordinator._id, decidedAt: ago(days), createdAt: ago(days + 1), decisionNote: "Eligibility and cost confirmed.", settlementStatus: "awaitingPaymentChoice" });
     const activate = (days) => {
-      doc.activation = { schedule: sch?._id, extraHoursApplied: item.hours, appliedAt: ago(days), addedCourses: [{ course: course._id, courseCode: course.code, creditHours: item.hours }] };
+      doc.activation = { schedule: sch?._id, extraHoursApplied: item.hours, appliedAt: ago(days), addedCourses: [{ course: course._id, courseCode: course.code, creditHours: item.hours }], alreadyPresent: [] };
       if (sch && !sch.courses.some((c) => sid(c) === sid(course))) patch(sch, { courses: [...(schedPatch.get(sid(sch))?.courses ?? sch.courses), course._id] });
     };
     const fin = (fields) => finDocs.push({ student: stu._id, requestReference: String(reqId), amount: total, origin: "payment", ...fields, createdAt: fields.occurredAt, updatedAt: fields.occurredAt });
