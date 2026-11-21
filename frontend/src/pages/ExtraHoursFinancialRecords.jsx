@@ -310,7 +310,7 @@ function ExtraHoursFinancialRecords() {
       downloadCsvBlob(response.data);
       const recordsLabel = exportedCount === 1 ? "record" : "records";
       toast.success(
-        `Downloaded ${exportedCount} extra-hours financial ${recordsLabel}. Demo rows are marked as sample data.`
+        `Downloaded ${exportedCount} extra-hours financial ${recordsLabel}.`
       );
     } catch (requestError) {
       const canceled = requestError.code === "ERR_CANCELED" || controller.signal.aborted;
@@ -373,8 +373,7 @@ function ExtraHoursFinancialRecords() {
           <p className="eyebrow">COORDINATOR / ADMINISTRATOR</p>
           <h1>Extra-hours financial records</h1>
           <p className="page-description">
-            Payments and deferred charges for extra hours. Rows marked Demo
-            are sample records and are not real payments.
+            View and manage extra-hours payments, deferred charges, and transaction records.
           </p>
         </div>
         <div className="fin-export">
@@ -616,7 +615,6 @@ function ExtraHoursFinancialRecords() {
                     </td>
                     <td>
                       {record.requestReference}
-                      {record.origin === "demo" && <span className="wallet-type demo">Demo</span>}
                       <div className="student-email">
                         {record.reference} · {REFERENCE_LABELS[record.referenceKind] || record.referenceKind}
                       </div>

@@ -1349,8 +1349,7 @@ input {
   color: var(--red);
 }
 
-.wallet-type.refunded,
-.wallet-type.demo {
+.wallet-type.refunded {
   background: var(--purple-soft);
   color: var(--purple);
 }

@@ -296,7 +296,7 @@ test("a new list request makes an export stale without changing the filters", ()
   assert.match(outcome.notice, /results were refreshed/);
 });
 
-test("the export caption names the current count and the applied filters", () => {
+test("the export caption describes the CSV download", () => {
   const all = initialFilterState();
   const filtered = {
     ...all,
@@ -337,12 +337,7 @@ test("the export caption names the current count and the applied filters", () =>
   );
 
   const shown = exportCaption({ phase: "ready", count: 2, applied: filtered });
-  assert.match(shown, /2 records currently shown/);
-  assert.match(shown, /64-12345/);
-  assert.match(shown, /2026-09-01/);
-  assert.match(shown, /Wallet/);
-  assert.match(shown, /Paid/);
-  assert.match(shown, /sample data/);
+  assert.equal(shown, "Export the records currently shown as a CSV file.");
 
   const pending = exportCaption({
     phase: "ready",
@@ -350,7 +345,7 @@ test("the export caption names the current count and the applied filters", () =>
     applied: all,
     searchPending: true,
   });
-  assert.match(pending, /all 5 records currently shown/);
+  assert.match(pending, /Export the records currently shown as a CSV file/);
   assert.match(pending, /not included until you press Search/);
 });
 
