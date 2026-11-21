@@ -104,3 +104,84 @@ button.is-disabled:hover {
   background-position: right 14px center;
   background-size: 16px;
 }
+
+/* ------------------------------------------------------------ dropdown menus (final word)
+| One look for every <select>: the same surface, border, radius and focus ring as
+| the text inputs, a muted chevron that turns burgundy on hover/focus, and an open
+| list that uses the theme's cream / burgundy palette instead of browser defaults.
+*/
+.main-content select,
+.lookup-row select,
+.filter-grid select,
+.fin-panel .filter-grid select {
+  appearance: none;
+  -webkit-appearance: none;
+  min-height: 44px;
+  padding: 0 40px 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background-color: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  box-shadow: none;
+  color-scheme: light;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+[data-theme="dark"] .main-content select,
+[data-theme="dark"] .lookup-row select,
+[data-theme="dark"] .filter-grid select {
+  color-scheme: dark;
+}
+
+.main-content select:hover:not(:disabled),
+.lookup-row select:hover:not(:disabled),
+.filter-grid select:hover:not(:disabled) {
+  background-color: var(--surface-soft);
+  border-color: var(--accent);
+}
+
+.main-content select:focus,
+.main-content select:focus-visible,
+.lookup-row select:focus,
+.filter-grid select:focus {
+  outline: none;
+  background-color: var(--surface);
+  border-color: var(--blue);
+  box-shadow: 0 0 0 4px var(--blue-soft);
+}
+
+.main-content select:disabled {
+  background-color: var(--surface-soft);
+  color: var(--muted);
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+.main-content select[aria-invalid="true"] {
+  border-color: var(--red);
+}
+
+/* the open list (honoured by Chrome, Edge and Firefox; Safari keeps its native list) */
+.main-content select option,
+.main-content select optgroup,
+.filter-grid option {
+  background-color: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.main-content select option:checked,
+.main-content select option:hover {
+  background-color: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.main-content select option:disabled {
+  color: var(--muted);
+}
