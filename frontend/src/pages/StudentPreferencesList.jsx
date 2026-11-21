@@ -1,7 +1,7 @@
 // Advisor / Coordinator: students and whether they submitted scheduling preferences (Req 58)
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search } from "lucide-react";
+import { Eye, Search } from "lucide-react";
 import StudentCell from "../components/StudentCell.jsx";
 import { getCurrentTermId, getPreferencesOverview } from "../services/preferencesApi.js";
 import { formatDateTime } from "../utils/preferenceUtils.js";
@@ -94,9 +94,11 @@ export default function StudentPreferencesList() {
                     <td><span className={`sp-badge ${s.submitted ? "done" : "pending"}`}>{s.submitted ? "Submitted" : "Not submitted"}</span></td>
                     <td>{s.updatedAt ? formatDateTime(s.updatedAt) : "—"}</td>
                     <td>
-                      <button type="button" className="button secondary" disabled={!s.submitted}
+                      <button type="button" className="icon-action" disabled={!s.submitted}
+                        title={s.submitted ? "View preferences" : "No preferences submitted yet"}
+                        aria-label={`View preferences of ${s.fullName}`}
                         onClick={() => navigate(`/students/${s.id}/preferences`)}>
-                        View preferences
+                        <Eye size={16} aria-hidden="true" />
                       </button>
                     </td>
                   </tr>

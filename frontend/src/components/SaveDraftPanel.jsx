@@ -7,8 +7,10 @@ function formatDateTime(value) {
 /*
  * Requirement 74: save the draft as it is (even when incomplete) with optional
  * notes, and continue editing it later. Saving never validates the draft.
+ * A card: a heading, a roomy notes box, and a footer with who saved last and the buttons
+ * (`children` are extra buttons, such as the next step, placed next to Save draft).
  */
-function SaveDraftPanel({ draft, onSave }) {
+function SaveDraftPanel({ draft, onSave, children }) {
   const [notes, setNotes] = useState(draft.notes);
   const [saving, setSaving] = useState(false);
 
@@ -22,28 +24,36 @@ function SaveDraftPanel({ draft, onSave }) {
   }
 
   return (
-    <div className="save-draft">
-      <h3>Save draft</h3>
-      <label htmlFor="draft-notes">Notes for whoever continues this draft</label>
+    <div className="save-draft card">
+      <label className="save-draft-title" htmlFor="draft-notes">
+        Notes
+        <small>For whoever continues this draft. Optional.</small>
+      </label>
+
       <textarea
         id="draft-notes"
-        rows={3}
+        rows={2}
         maxLength={2000}
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
         disabled={!draft.editable}
+        placeholder="Write anything the next person should know about this draft"
       />
-      {draft.editable && (
-        <button className="button primary" onClick={save} disabled={saving}>
-          {saving ? "Saving..." : "Save draft"}
-        </button>
-      )}
-      <p className="acad-empty">
-        {draft.savedAt
-          ? `Saved by ${draft.savedBy?.fullName || "—"} on ${formatDateTime(draft.savedAt)}. `
-          : ""}
-        The draft does not need to be complete; you can come back and continue editing.
-      </p>
+
+      <div className="save-draft-foot">
+        <small>
+          {draft.savedAt ? `Saved by ${draft.savedBy?.fullName || "—"} on ${formatDateTime(draft.savedAt)}` : "Not saved yet"}
+        </small>
+
+        <div className="save-draft-actions">
+          {draft.editable && (
+            <button className="button secondary" onClick={save} disabled={saving}>
+              {saving ? "Saving..." : "Save draft"}
+            </button>
+          )}
+          {children}
+        </div>
+      </div>
     </div>
   );
 }

@@ -48,10 +48,13 @@ export function RequestDetailDialog({ title, subtitle, badge, onClose, children 
   );
 }
 
-export function DetailSection({ title, children, wide = false }) {
+export function DetailSection({ title, badge = null, children, wide = false }) {
   return (
     <section className={`rq-section${wide ? " wide" : ""}`}>
-      <h3>{title}</h3>
+      <div className="rq-section-head">
+        <h3>{title}</h3>
+        {badge}
+      </div>
       {children}
     </section>
   );

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getAdvisorStudents, getAdvisorOptions } from "../services/advisingService";
 import { useAuth } from "../context/useAuth.js";
-import { ChevronDown, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, Eye, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import StudentCell from "../components/StudentCell.jsx";
 import Pager, { usePaged } from "../components/Pager.jsx";
 
@@ -329,8 +329,14 @@ function AdvisorStudents() {
 
                     <td>
                       <div className="row-actions">
-                        <button type="button" onClick={() => openStudent(student)}>
-                          View
+                        <button
+                          type="button"
+                          className="icon-action"
+                          title="View details"
+                          aria-label={`View details of ${student.fullName}`}
+                          onClick={() => openStudent(student)}
+                        >
+                          <Eye size={16} aria-hidden="true" />
                         </button>
                         <button type="button" className="secondary-button" onClick={() => navigate(`/advising-schedules/${student.studentId}`)}>
                           Build schedule

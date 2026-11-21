@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CircleAlert, Check, X, AlertTriangle } from "lucide-react";
 
 import { getStaffSlotChangeRequest, resolveStaffSlotChangeRequest } from "../services/staffSlotChangeService.js";
+import PersonCard, { FactsGrid } from "../components/PersonCard.jsx";
 
 const formatDate = (value) =>
   value
@@ -10,15 +11,6 @@ const formatDate = (value) =>
     : "—";
 
 const slotText = (slot) => `${slot.type} group ${slot.groupNumber} · ${slot.day} ${slot.startTime}–${slot.endTime} · ${slot.room}`;
-
-function Row({ label, children }) {
-  return (
-    <div className="details-row">
-      <span>{label}</span>
-      <strong>{children ?? "—"}</strong>
-    </div>
-  );
-}
 
 // Requirement 46: one slot-change request in full
 function StaffSlotChangeDetail() {
@@ -91,66 +83,48 @@ function StaffSlotChangeDetail() {
   return (
     <div className="ss-detail">
 
-      <section className="student-details-header">
-        <div>
-          <h1>{request.student.fullName}</h1>
-          <p>
-            {request.student.studentId} · {request.course?.code} {request.slotType.toLowerCase()}
-          </p>
+      <PersonCard
+        name={request.student.fullName}
+        email={request.student.email}
+        line={`${request.student.studentId} · ${request.student.major} · Semester ${request.student.semester}`}
+        side={<span className={`sc-status ${request.status.toLowerCase()}`}>{request.status}</span>}
+        factsTitle="The request"
+        facts={[
+          ["Course", `${request.course?.code} · ${request.course?.name}`],
+          ["Current slot", slotText(request.currentSlot)],
+          ["Seats in that slot", seatsLeft == null ? null : `${request.currentSlot.assignedCount} of ${request.currentSlot.maxCapacity} taken`],
+          ["Submitted", formatDate(request.submittedAt)],
+          ["Advisor", request.advisor?.fullName ?? "Not assigned"],
+        ]}
+      >
+        <div className="sd-section">
+          <h2>Student's preference</h2>
+          <p className="sd-note">{request.note || "No preference was given."}</p>
         </div>
 
-        <span className={`sc-status ${request.status.toLowerCase()}`}>{request.status}</span>
-      </section>
-
-      <div className="student-details-grid">
-        <section className="student-details-card">
-          <h2>The request</h2>
-
-          <Row label="Course">
-            {request.course?.code} · {request.course?.name}
-          </Row>
-          <Row label="Component">{request.slotType}</Row>
-          <Row label="Current slot">{slotText(request.currentSlot)}</Row>
-          <Row label="Seats in that slot">
-            {seatsLeft == null ? "—" : `${request.currentSlot.assignedCount} of ${request.currentSlot.maxCapacity} taken`}
-          </Row>
-          <Row label="Submitted">{formatDate(request.submittedAt)}</Row>
-
-          <div className="ss-note">
-            <small>Student's preference</small>
-            <p>{request.note || "No preference was given."}</p>
-          </div>
-        </section>
-
-        <section className="student-details-card">
-          <h2>The student</h2>
-
-          <Row label="Name">{request.student.fullName}</Row>
-          <Row label="Student ID">{request.student.studentId}</Row>
-          <Row label="Email">{request.student.email}</Row>
-          <Row label="Program">
-            {request.student.major} · semester {request.student.semester}
-          </Row>
-          <Row label="Advisor">{request.advisor?.fullName ?? "Not assigned"}</Row>
-        </section>
-
-        <section className="student-details-card">
+        <div className="sd-section">
           <h2>The schedule</h2>
+          <FactsGrid
+            items={[
+              ["Term", request.term?.label],
+              ["Schedule status", request.schedule?.status],
+              ["Waiting for", request.schedule?.blockingStep],
+              ["Advising deadline", formatDate(request.term?.advisingDeadline)],
+            ]}
+          />
+        </div>
 
-          <Row label="Term">{request.term?.label}</Row>
-          <Row label="Schedule status">{request.schedule?.status}</Row>
-          <Row label="Waiting for">{request.schedule?.blockingStep}</Row>
-          <Row label="Advising deadline">{formatDate(request.term?.advisingDeadline)}</Row>
-        </section>
-
-        <section className="student-details-card">
+        <div className="sd-section">
           <h2>Response</h2>
 
           {request.response ? (
             <>
-              <Row label="Decision">{request.status}</Row>
-              <Row label="Answered by">{request.response.answeredBy?.fullName}</Row>
-              <Row label="Answered on">{formatDate(request.response.answeredAt)}</Row>
+              <FactsGrid
+                items={[
+                  ["Answered by", request.response.answeredBy?.fullName],
+                  ["Answered on", formatDate(request.response.answeredAt)],
+                ]}
+              />
 
               {request.response.replacementSlot && (
                 <p className="sc-replacement">
@@ -168,86 +142,88 @@ function StaffSlotChangeDetail() {
           ) : request.status === "Withdrawn" ? (
             <p>The student withdrew this request on {formatDate(request.withdrawnAt)}.</p>
           ) : (
-            <div className="ss-resolve-form">
-              <p>Nobody has answered this request yet.</p>
+            <form onSubmit={handleResolve} className="resp-form">
+              <p className="resp-lead">Nobody has answered this request yet.</p>
 
-              <form onSubmit={handleResolve} className="ss-form">
-                <div className="form-group">
-                  <label>Decision</label>
-                  <div className="radio-group">
-                    <label className="radio-label">
-                      <input
-                        type="radio"
-                        name="status"
-                        value="Approved"
-                        checked={resolution.status === "Approved"}
-                        onChange={e => setResolution({ ...resolution, status: e.target.value })}
-                      />
-                      <span>Approve</span>
-                    </label>
-                    <label className="radio-label">
-                      <input
-                        type="radio"
-                        name="status"
-                        value="Rejected"
-                        checked={resolution.status === "Rejected"}
-                        onChange={e => setResolution({ ...resolution, status: e.target.value })}
-                      />
-                      <span>Reject</span>
-                    </label>
-                  </div>
-                </div>
-
-                {resolution.status === "Approved" && (
-                  <div className="form-group">
-                    <label>Replacement Slot</label>
-                    <div className="alternatives-list">
-                      {request.alternatives?.length === 0 && <p className="empty-msg">No alternative slots available.</p>}
-                      {request.alternatives?.map(slot => (
-                        <label key={slot.slotId} className={`alt-slot ${resolution.replacementSlotId === slot.slotId ? "selected" : ""} ${!slot.available ? "full" : ""}`}>
-                          <input
-                            type="radio"
-                            name="replacementSlotId"
-                            value={slot.slotId}
-                            checked={resolution.replacementSlotId === slot.slotId}
-                            onChange={e => setResolution({ ...resolution, replacementSlotId: e.target.value })}
-                          />
-                          <div className="alt-slot-info">
-                            <span className="alt-slot-text">{slotText(slot)}</span>
-                            <div className="alt-slot-meta">
-                              <span className="meta-item">
-                                {slot.remainingCapacity} seats left
-                              </span>
-                              {slot.clashes && (
-                                <span className="meta-item clash">
-                                  <AlertTriangle size={12} /> Clashes with schedule
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="form-group">
-                  <label>Response Note</label>
-                  <textarea
-                    value={resolution.responseNote}
-                    onChange={e => setResolution({ ...resolution, responseNote: e.target.value })}
-                    placeholder="Optional explanation for the student..."
-                  />
-                </div>
-
-                <button type="submit" className="button primary" disabled={resolving}>
-                  {resolving ? "Resolving..." : "Submit Decision"}
+              <div className="resp-choice" role="radiogroup" aria-label="Decision">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={resolution.status === "Approved"}
+                  className={`resp-decision approve${resolution.status === "Approved" ? " on" : ""}`}
+                  onClick={() => setResolution({ ...resolution, status: "Approved" })}
+                >
+                  <Check size={18} aria-hidden="true" /> Approve
                 </button>
-              </form>
-            </div>
+
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={resolution.status === "Rejected"}
+                  className={`resp-decision reject${resolution.status === "Rejected" ? " on" : ""}`}
+                  onClick={() => setResolution({ ...resolution, status: "Rejected", replacementSlotId: "" })}
+                >
+                  <X size={18} aria-hidden="true" /> Reject
+                </button>
+              </div>
+
+              {resolution.status === "Approved" && (
+                <div className="resp-block">
+                  <h3>Choose the new slot</h3>
+
+                  {request.alternatives?.length === 0 && <p className="sd-note">No alternative slots are available.</p>}
+
+                  <div className="resp-slots">
+                    {request.alternatives?.map((slot) => {
+                      const selected = resolution.replacementSlotId === slot.slotId;
+
+                      return (
+                        <button
+                          key={slot.slotId}
+                          type="button"
+                          aria-pressed={selected}
+                          disabled={!slot.available}
+                          className={`resp-slot${selected ? " selected" : ""}`}
+                          onClick={() => setResolution({ ...resolution, replacementSlotId: selected ? "" : slot.slotId })}
+                        >
+                          <strong>
+                            {slot.day} {slot.startTime}–{slot.endTime}
+                          </strong>
+                          <span>
+                            Group {slot.groupNumber} · {slot.room}
+                          </span>
+                          <small>{slot.available ? `${slot.remainingCapacity} seats left` : "Full"}</small>
+                          {slot.clashes && (
+                            <small className="clash">
+                              <AlertTriangle size={12} aria-hidden="true" /> Clashes with the schedule
+                            </small>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="resp-block">
+                <h3>Note to the student</h3>
+                <textarea
+                  rows={3}
+                  value={resolution.responseNote}
+                  onChange={(e) => setResolution({ ...resolution, responseNote: e.target.value })}
+                  placeholder="Optional. Explain the decision to the student"
+                />
+              </div>
+
+              <div className="resp-submit">
+                <button type="submit" className="button" disabled={resolving}>
+                  {resolving ? "Sending..." : "Submit response"}
+                </button>
+              </div>
+            </form>
           )}
-        </section>
-      </div>
+        </div>
+      </PersonCard>
     </div>
   );
 }

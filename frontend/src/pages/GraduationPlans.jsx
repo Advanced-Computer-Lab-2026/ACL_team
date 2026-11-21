@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CircleAlert, RefreshCw, Search } from "lucide-react";
+import { CircleAlert, Eye, RefreshCw, Search } from "lucide-react";
 
 import { PlanStatus, errorText, formatDate } from "../components/GraduationPlanParts.jsx";
 import StudentCell from "../components/StudentCell.jsx";
@@ -216,9 +216,21 @@ function GraduationPlans() {
                       <td>{student.academicStanding ?? "—"}</td>
                       <td>{plan ? <PlanStatus status={plan.status} /> : <span className="gp-muted">No plan yet</span>}</td>
                       <td className="gp-row-action">
-                        <button type="button" className="button secondary" onClick={() => openEditor(student._id)}>
-                          {plan ? "Open plan" : "Create plan"}
-                        </button>
+                        {plan ? (
+                          <button
+                            type="button"
+                            className="icon-action"
+                            title="Open the graduation plan"
+                            aria-label={`Open the graduation plan of ${student.fullName}`}
+                            onClick={() => openEditor(student._id)}
+                          >
+                            <Eye size={16} aria-hidden="true" />
+                          </button>
+                        ) : (
+                          <button type="button" className="button secondary" onClick={() => openEditor(student._id)}>
+                            Create plan
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );

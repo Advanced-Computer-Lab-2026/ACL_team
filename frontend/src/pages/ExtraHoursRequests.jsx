@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, SearchX, X } from "lucide-react";
+import { Eye, Search, SearchX, X } from "lucide-react";
 import { Badge, DetailSection, Facts, RequestDetailDialog, longDate, shortDate } from "../components/RequestDetailDialog.jsx";
+import GuideLink from "../components/GuideLink.jsx";
 import ExtraHoursHistory from "../components/ExtraHoursHistory.jsx";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -180,7 +181,7 @@ function ExtraHoursRequests() {
         ? `${request.requestedHours} extra hour(s) (EGP ${request.totalCost}) for ${studentName} will be approved and offered to the student to settle. The hours are not active until the student settles.`
         : `The extra-hours request for ${studentName} will be rejected.`,
       confirmLabel: approving ? "Approve request" : "Reject request",
-      tone: approving ? undefined : "danger",
+      tone: approving ? "approve" : "danger",
     });
     if (!confirmed) return;
 
@@ -356,12 +357,15 @@ function ExtraHoursRequests() {
                       <td>
                         <button
                           type="button"
+                          className="icon-action"
+                          title="View details"
+                          aria-label="View details"
                           onClick={() => {
                             setDecisionError("");
                             setSelectedId(r._id);
                           }}
                         >
-                          Details
+                          <Eye size={16} aria-hidden="true" />
                         </button>
                       </td>
                     </tr>
@@ -442,32 +446,38 @@ function ExtraHoursRequests() {
             </div>
           </DetailSection>
 
-          <DetailSection title="Eligibility checks" wide>
-            <div className="rq-stats">
-              <div>
-                <small>Probation</small>
-                <Badge tone={selected.eligibility?.probation ? "bad" : "good"}>
-                  {selected.eligibility?.probation ? "Yes" : "No"}
-                </Badge>
-              </div>
-              <div>
-                <small>Graduating within a year</small>
-                <Badge tone="muted">{selected.eligibility?.graduatingWithinOneYear ? "Yes" : "No"}</Badge>
-              </div>
-              <div>
-                <small>Standard allowance</small>
-                <strong>{selected.eligibility?.standardAllowance ?? "—"}</strong>
-              </div>
-              <div>
-                <small>Max extra hours</small>
-                <strong>{selected.eligibility?.maxExtraHours ?? "—"}</strong>
-              </div>
-              <div>
-                <small>Total hours after approval</small>
-                <strong>{selected.eligibility?.totalHoursAfter ?? "—"}</strong>
-              </div>
-            </div>
-          </DetailSection>
+          {/* The checks are one link: the guide it opens shows each result and what it means */}
+          <DetailSection
+            title="Eligibility checks"
+            badge={
+              <GuideLink label="View the checks" title="Eligibility checks">
+                <ul>
+                  <li>
+                    <strong>Probation: {selected.eligibility?.probation ? "Yes" : "No"}.</strong> A student on probation has a
+                    reduced allowance and cannot be given extra hours.
+                  </li>
+                  <li>
+                    <strong>Graduating within a year: {selected.eligibility?.graduatingWithinOneYear ? "Yes" : "No"}.</strong>{" "}
+                    Yes when the coordinator accepted the student's graduation plan. Those students may take more extra hours.
+                  </li>
+                  <li>
+                    <strong>Standard allowance: {selected.eligibility?.standardAllowance ?? "—"}.</strong> The credit hours the
+                    student may take without extra hours this semester.
+                  </li>
+                  <li>
+                    <strong>Max extra hours: {selected.eligibility?.maxExtraHours ?? "—"}.</strong> The most extra hours this
+                    student may be given.
+                  </li>
+                  <li>
+                    <strong>Total hours after approval: {selected.eligibility?.totalHoursAfter ?? "—"}.</strong> The hours already
+                    in the schedule plus the hours requested. It has to stay within the standard allowance plus the maximum extra
+                    hours.
+                  </li>
+                </ul>
+              </GuideLink>
+            }
+            wide
+          />
 
           <DetailSection title="Status and decision history" wide>
             <ExtraHoursHistory request={selected} />
@@ -490,10 +500,10 @@ function ExtraHoursRequests() {
                 {decisionError && <div className="assign-feedback error">{decisionError}</div>}
 
                 <div className="rq-actions">
-                  <button type="button" className="button primary" disabled={deciding} onClick={() => handleDecision(selected, "approved")}>
+                  <button type="button" className="button approve" disabled={deciding} onClick={() => handleDecision(selected, "approved")}>
                     Approve
                   </button>
-                  <button type="button" className="button secondary" disabled={deciding} onClick={() => handleDecision(selected, "rejected")}>
+                  <button type="button" className="button reject" disabled={deciding} onClick={() => handleDecision(selected, "rejected")}>
                     Reject
                   </button>
                 </div>

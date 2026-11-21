@@ -13,6 +13,7 @@ import ExplainedButton from "../components/ExplainedButton.jsx";
 import RemovalRequestModal from "../components/RemovalRequestModal";
 import ExtraHoursPanel from "../components/ExtraHoursPanel";
 import AdvisingSummary from "../components/AdvisingSummary";
+import PersonCard from "../components/PersonCard.jsx";
 import ElectiveProgress from "../components/ElectiveProgress.jsx";
 import { useAuth } from "../context/useAuth.js";
 import jsPDF from "jspdf";
@@ -414,44 +415,16 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
 
   return (
     <div className="page-container">
-      <div className="page-header acad-hero">
-        <div className="acad-hero-main">
-          <span className="profile-avatar acad-avatar">
-            {(student.fullName || "?").slice(0, 1)}
-          </span>
-
-          <div className="header-content">
-            <h1>{isSelf ? "My Academic Record" : student.fullName}</h1>
-            <p>
-              {student.studentId}
-              {isSelf ? ` · ${student.fullName}` : ""}
-            </p>
-          </div>
-        </div>
-
-        <div className="acad-facts">
-          <div>
-            <small>Advisor</small>
-            <strong>{student.assignedAdvisor?.fullName || "Not assigned"}</strong>
-          </div>
-          <div>
-            <small>Major</small>
-            <strong>{student.major || "—"}</strong>
-          </div>
-          <div>
-            <small>GPA</small>
-            <strong>{formatGpa(student.gpa)}</strong>
-          </div>
-          <div>
-            <small>Completed hours</small>
-            <strong>{history?.completedHours ?? 0}</strong>
-          </div>
-          <div>
-            <small>Semester</small>
-            <strong>{student.currentSemester ?? "—"}</strong>
-          </div>
-        </div>
-      </div>
+      <PersonCard
+        name={isSelf ? "My Academic Record" : student.fullName}
+        email={isSelf ? student.fullName : student.email}
+        line={[student.studentId, student.major, student.currentSemester ? `Semester ${student.currentSemester}` : null].filter(Boolean).join("  ·  ")}
+        facts={[
+          ["Advisor", student.assignedAdvisor?.fullName || "Not assigned"],
+          ["GPA", formatGpa(student.gpa)],
+          ["Completed hours", history?.completedHours ?? 0],
+        ]}
+      />
 
       {!isSelf && <AdvisingSummary studentId={studentId} />}
 
@@ -545,13 +518,13 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                   <tr>
                     <th>Code</th>
                     <th>Course</th>
-                    {mode === "advisor" && <th>Action</th>}
                     <th>Hours</th>
                     <th>Reason</th>
                     <th>Last Result</th>
                     <th>Recommended Semester</th>
                     <th>Offering Season</th>
                     <th>Prerequisites</th>
+                    {mode === "advisor" && <th className="actions-col">Action</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -559,11 +532,17 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                     <tr key={c.code}>
                       <td>{c.code}</td>
                       <td>{c.name}</td>
+                      <td>{c.creditHours}</td>
+                      <td>{c.reason}</td>
+                      <td>{c.lastGrade ? `${c.lastGrade} (${c.lastSession})` : "Never attended"}</td>
+                      <td>{c.recommendedSemester ?? "—"}</td>
+                      <td>{joinList(c.offeringSeason)}</td>
+                      <td>{joinList(c.prerequisites, "None")}</td>
                       {mode === "advisor" && (
-                        <td>
+                        <td className="actions-col">
                           {isAssignedAdvisor ? (
                             <ExplainedButton
-                              className="button secondary"
+                              className="button reject sm"
                               disabledReason={
                                 c.removalPending
                                   ? `A removal request for ${c.code} is already waiting for the coordinator's decision.`
@@ -579,12 +558,6 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
                           )}
                         </td>
                       )}
-                      <td>{c.creditHours}</td>
-                      <td>{c.reason}</td>
-                      <td>{c.lastGrade ? `${c.lastGrade} (${c.lastSession})` : "Never attended"}</td>
-                      <td>{c.recommendedSemester ?? "—"}</td>
-                      <td>{joinList(c.offeringSeason)}</td>
-                      <td>{joinList(c.prerequisites, "None")}</td>
                     </tr>
                   ))}
                 </tbody>
