@@ -206,13 +206,6 @@ function ExtraHoursFinancialRecordDetails() {
 
       {phase === "ready" && record && (
         <section className="wallet-panel fin-panel fin-detail" aria-busy={busy}>
-          {record.origin === "demo" && (
-            <p className="fin-demo-note">
-              <span className="wallet-type demo">Demo</span>
-              This is a sample record. It is not a real payment.
-            </p>
-          )}
-
           <dl className="fin-detail-list">
             <div>
               <dt>Student</dt>

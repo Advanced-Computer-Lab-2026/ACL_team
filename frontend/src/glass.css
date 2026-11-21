@@ -1957,8 +1957,7 @@ body::after {
   color: var(--red);
 }
 
-.wallet-type.refunded,
-.wallet-type.demo {
+.wallet-type.refunded {
   background: var(--purple-soft);
   color: var(--purple);
 }
@@ -2040,19 +2039,6 @@ body::after {
 .fin-detail-link:hover {
   background: var(--blue);
   color: var(--on-primary);
-}
-
-.fin-demo-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--purple-soft);
-  color: var(--purple);
-  font-weight: 700;
 }
 
 .fin-detail-list {

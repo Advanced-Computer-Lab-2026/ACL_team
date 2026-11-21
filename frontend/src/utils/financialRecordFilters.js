@@ -220,20 +220,6 @@ export function hiddenFilterCount(state) {
   return [state.from, state.to, state.settlementOption].filter(Boolean).length;
 }
 
-const EXPORT_SETTLEMENT_LABELS = {
-  wallet: "Wallet",
-  gateway: "Payment gateway",
-  deferred: "Next installment",
-};
-
-const EXPORT_STATUS_LABELS = {
-  paid: "Paid",
-  deferred: "Deferred",
-  failed: "Failed",
-  cancelled: "Cancelled",
-  refunded: "Refunded",
-};
-
 // Export uses the search that was submitted and the filters in the URL.
 export function exportParamsFromFilters(state) {
   return paramsFromFilters(state);
@@ -252,39 +238,6 @@ export function exportIsDisabled({ phase, count, rangeError, exporting }) {
     Boolean(rangeError) ||
     count === 0
   );
-}
-
-export function describeAppliedFilters(applied) {
-  const parts = [];
-
-  if (applied.submittedQuery) {
-    parts.push(`search “${applied.submittedQuery}”`);
-  }
-
-  if (applied.from) {
-    parts.push(`from ${applied.from}`);
-  }
-
-  if (applied.to) {
-    parts.push(`to ${applied.to}`);
-  }
-
-  if (applied.settlementOption) {
-    parts.push(
-      `settlement ${
-        EXPORT_SETTLEMENT_LABELS[applied.settlementOption] ||
-        applied.settlementOption
-      }`
-    );
-  }
-
-  if (applied.status && applied.status !== "all") {
-    parts.push(
-      `status ${EXPORT_STATUS_LABELS[applied.status] || applied.status}`
-    );
-  }
-
-  return parts;
 }
 
 export function exportCaption({
@@ -326,12 +279,7 @@ export function exportCaption({
       : "There are no extra-hours financial records to export.";
   }
 
-  const records = count === 1 ? "record" : "records";
-  const scope = filtersAreActive(applied)
-    ? `the ${count} ${records} currently shown (${describeAppliedFilters(applied).join(", ")})`
-    : `all ${count} ${records} currently shown`;
-
-  return `Exports ${scope}. Demo rows are marked as sample data.${pendingNote}`;
+  return `Export the records currently shown as a CSV file.${pendingNote}`;
 }
 
 // A finished export may be saved only when it still belongs to the list

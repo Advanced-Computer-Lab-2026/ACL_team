@@ -230,9 +230,8 @@ function MyExtraHoursFinancialHistory() {
           <p className="eyebrow">ADVISING STUDENT</p>
           <h1>My extra-hours history</h1>
           <p className="page-description">
-            Your extra-hours payments and charges deferred to the next
-            installment. Rows marked Demo are examples and are not real
-            payments.
+            View your extra-hours payments, deferred charges, transaction
+            details, and receipts.
           </p>
         </div>
       </div>
@@ -276,14 +275,7 @@ function MyExtraHoursFinancialHistory() {
 
                   return (
                     <tr key={record.id}>
-                      <td>
-                        {record.requestReference}
-                        {record.origin === "demo" && (
-                          <div>
-                            <span className="wallet-type demo">Demo</span>
-                          </div>
-                        )}
-                      </td>
+                      <td>{record.requestReference}</td>
                       <td>{formatEgp(record.amount)}</td>
                       <td>
                         {SETTLEMENT_LABELS[record.settlementOption] ||
