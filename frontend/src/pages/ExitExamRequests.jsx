@@ -35,10 +35,10 @@ function DecisionForm({ request, busy, onDecide }) {
       </label>
       <div className="gp-actions">
         <span />
-        <button type="button" className="button secondary danger" disabled={busy} onClick={() => onDecide(request, "reject", note)}>
+        <button type="button" className="button reject" disabled={busy} onClick={() => onDecide(request, "reject", note)}>
           <X size={15} /> Reject
         </button>
-        <button type="button" className="button primary" disabled={busy} onClick={() => onDecide(request, "approve", note)}>
+        <button type="button" className="button approve" disabled={busy} onClick={() => onDecide(request, "approve", note)}>
           <Check size={15} /> Approve
         </button>
       </div>
@@ -106,7 +106,7 @@ function ExitExamRequests() {
         ? `${request.course.code} can then be represented by an exit exam in ${request.student?.fullName}'s graduation plan.`
         : `The advisor will have to place ${request.course.code} in a valid term before submitting the plan.`,
       confirmLabel: approving ? "Approve" : "Reject",
-      tone: approving ? undefined : "danger",
+      tone: approving ? "approve" : "danger",
     });
 
     if (!confirmed) return;

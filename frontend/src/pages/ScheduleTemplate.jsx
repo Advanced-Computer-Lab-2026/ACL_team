@@ -65,6 +65,54 @@ const lectureGroupOfSlot = (slot) =>
   slot.type === "Lecture" ? Number(slot.groupNumber) : slot.lectureGroup == null ? null : Number(slot.lectureGroup);
 
 /**
+ * A template uses one tutorial number for all of its courses (tutorial 3 of every course), so choosing
+ * a tutorial slot also chooses that same tutorial in every other course: the same tutorial number, in
+ * the same lecture group, with all of its weekly slots. Slots that are full, and courses that already
+ * have a different tutorial chosen, are left alone. Returns the picks with those slots filled in.
+ */
+function withSameTutorialSlots(picks, requirements, chosen) {
+  if (chosen.type !== "Tutorial") return picks;
+
+  const number = Number(chosen.slot.groupNumber);
+  const lectureGroup = lectureGroupOfSlot(chosen.slot);
+  const next = { ...picks };
+
+  for (const requirement of requirements) {
+    const need = requirement.required.Tutorial;
+
+    if (!(need > 0)) continue;
+
+    const key = `${requirement.offering._id}|Tutorial`;
+    const list = [...(next[key] || Array.from({ length: need }, () => ""))];
+    const slotsOf = (id) => requirement.slots.Tutorial.find((slot) => String(slot._id) === String(id));
+
+    // a different tutorial is already chosen here: do not mix two tutorials in one course
+    if (list.some((id) => id && slotsOf(id) && Number(slotsOf(id).groupNumber) !== number)) continue;
+
+    const matching = requirement.slots.Tutorial.filter(
+      (slot) =>
+        Number(slot.groupNumber) === number &&
+        lectureGroupOfSlot(slot) === lectureGroup &&
+        Number(slot.remainingCapacity) > 0
+    );
+
+    for (const slot of matching) {
+      if (list.some((id) => String(id) === String(slot._id))) continue;
+
+      const free = list.findIndex((id) => !id);
+
+      if (free === -1) break;
+
+      list[free] = slot._id;
+    }
+
+    next[key] = list;
+  }
+
+  return next;
+}
+
+/**
  * Why a slot cannot join the template next to the ones already chosen, or "".
  * A template is never a mix of two tutorials (or two labs) of one course, and
  * a course's lecture, tutorial and lab must come from the same lecture group.
@@ -337,8 +385,6 @@ export default function ScheduleTemplate() {
   // "offeringId|Type:index" of the dropdown currently creating an overflow group
   const [creatingKey, setCreatingKey] = useState("");
 
-  // "grid" = weekly timetable with a dropdown per cell, "course" = one dropdown per required slot
-  const [viewMode, setViewMode] = useState("grid");
 
   // Template whose weekly timetable is open under the "Existing Templates" table
   const [viewingTemplateId, setViewingTemplateId] = useState("");
@@ -611,6 +657,7 @@ export default function ScheduleTemplate() {
     };
 
     const next = { ...picks };
+    let placed = null; // the slot that was just chosen
 
     if (currentId) {
       const info = infoOf(currentId);
@@ -647,10 +694,12 @@ export default function ScheduleTemplate() {
 
       list[free] = newId;
       next[info.key] = list;
+      placed = info;
     }
 
     setError("");
-    setPicks(next);
+    // choosing a tutorial slot takes that same tutorial in every course of the template
+    setPicks(placed ? withSameTutorialSlots(next, requirements, placed) : next);
   }
 
   // A real slot was chosen in one of the per-course dropdowns.
@@ -680,6 +729,23 @@ export default function ScheduleTemplate() {
 
       if (mixed) {
         setError(mixed);
+        return;
+      }
+    }
+
+    if (rawValue && type === "Tutorial") {
+      const r = requirements.find((x) => `${x.offering._id}` === String(offering._id));
+      const slot = r?.slots.Tutorial.find((x) => String(x._id) === String(rawValue));
+
+      if (slot) {
+        setPicks((cur) =>
+          withSameTutorialSlots(
+            { ...cur, [key]: cur[key].map((v, i) => (i === index ? rawValue : v)) },
+            requirements,
+            { key, type, slot, offeringId: offering._id }
+          )
+        );
+        setError("");
         return;
       }
     }
@@ -1282,117 +1348,8 @@ export default function ScheduleTemplate() {
             </div>
           ) : (
             <>
-            {readiness && (
-              <div className={`rd-panel${readiness.complete ? " ok" : ""}`}>
-                <div className="rd-title">
-                  {readiness.complete
-                    ? `Every ${selectedMajor} semester ${selectedSemester} course is covered. This template can be published.`
-                    : `Not complete yet: ${readiness.courses.filter((c) => !c.complete).length} of ${readiness.courses.length} course(s) still need something. You can save a draft, but publishing needs all of them.`}
-                </div>
-                <ul className="rd-list">
-                  {readiness.courses.map((c) => (
-                    <li key={c.courseId} className={c.complete ? "done" : ""}>
-                      <b>{c.code}</b> {c.name}
-                      {" — "}
-                      {c.complete
-                        ? "complete"
-                        : c.hasOffering
-                        ? `missing ${c.missing.join(", ")}`
-                        : `${c.missing.join(", ")}. Ask the administrator to fix it in Course Offerings.`}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            <WeeklyGrid requirements={requirements} picks={picks} onPick={handleGridPick} />
 
-            <div className="wk-toggle">
-              <button
-                type="button"
-                className={viewMode === "grid" ? "primary-button" : "secondary-button"}
-                onClick={() => setViewMode("grid")}
-              >
-                Weekly timetable
-              </button>
-              <button
-                type="button"
-                className={viewMode === "course" ? "primary-button" : "secondary-button"}
-                onClick={() => setViewMode("course")}
-              >
-                By course
-              </button>
-            </div>
-
-            {viewMode === "grid" && (
-              <WeeklyGrid requirements={requirements} picks={picks} onPick={handleGridPick} />
-            )}
-
-            {viewMode === "course" && (
-            <div className="template-slot-list">
-  {requirements.map(({ offering, course, required, slots }) => (
-    <div key={offering._id} className="template-course">
-      <div className="template-course-header">
-        <div>
-          <strong>{course.code || "Course"}</strong>
-          <span>{course.name || ""}</span>
-        </div>
-      </div>
-
-      <div className="template-pick-grid">
-        {SLOT_TYPES.map((type) => {
-          const need = required[type];
-          if (!need) return null;
-          const key = `${offering._id}|${type}`;
-          const values = picks[key] || [];
-          const open = slots[type].filter((s) => Number(s.remainingCapacity) > 0).length;
-          const hasOpenSlot = open > 0;
-
-          return values.map((value, i) => {
-            const others = values.filter((_, n) => n !== i);
-            const creatingThis = creatingKey === `${key}:${i}`;
-
-            return (
-              <div key={`${key}-${i}`} className="template-field">
-                <label>{type} {i + 1} of {need}</label>
-                <select
-                  value={value}
-                  disabled={creatingThis}
-                  onChange={(e) => handleSelectChange(key, i, e.target.value, offering, type)}
-                >
-                  <option value="">Choose a {type.toLowerCase()}…</option>
-                  {slots[type]
-                    .filter((s) => !others.includes(s._id))
-                    .map((s) => {
-                      const full = Number(s.remainingCapacity) <= 0;
-                      return (
-                        <option key={s._id} value={s._id} disabled={full && s._id !== value}>
-                          {`${type === "Lecture" ? "Group" : type} ${s.groupNumber} · ${s.day.slice(0, 3)} ${s.startTime}-${s.endTime} · ${s.room} · ${full ? "FULL" : `${s.remainingCapacity}/${s.maxCapacity} seats left`}`}
-                        </option>
-                      );
-                    })}
-                  {!hasOpenSlot && (
-                    <option value="__create__">
-                      {creatingThis
-                        ? "Creating new group..."
-                        : `+ Create new ${type.toLowerCase()} group (all full)`}
-                    </option>
-                  )}
-                </select>
-                {open < need && i === 0 && (
-                  <span className="template-warn">
-                    {slots[type].length === 0
-                      ? `No ${type.toLowerCase()} exists for this course yet. Add one in Course Offerings.`
-                      : `Only ${open} ${type.toLowerCase()} group(s) have free seats; ${need} needed.`}
-                  </span>
-                )}
-              </div>
-            );
-          });
-        })}
-      </div>
-    </div>
-  ))}
-</div>
-            )}
             </>
           )}
 

@@ -27,42 +27,156 @@ const formatWhen = (value) =>
     ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Cairo" })
     : "";
 
-// One group as a single line: when, where, seats, and one button
-function GroupRow({ group, hasCurrent, editable, busy, onChoose }) {
-  const clash = group.clashes.length > 0 && !group.assigned;
-  const blocked = !editable || group.full || clash;
+const DAYS = ["Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"];
+
+// The five official periods, plus any other time a group actually meets
+const OFFICIAL_PERIODS = [
+  ["08:15", "09:45"],
+  ["10:00", "11:30"],
+  ["11:45", "13:15"],
+  ["13:45", "15:15"],
+  ["15:45", "17:15"],
+];
+
+const TYPE_SHORT = { Lecture: "Lec", Tutorial: "Tut", Lab: "Lab" };
+
+/**
+ * The student's week as a timetable, the same layout as the template builder: days across, periods down.
+ * Solid blocks are the groups already assigned (every course). Dashed blocks are the groups of the course
+ * and component that are open in the tabs above: click one to assign that group, or to change to it when the
+ * course already has one. The assigned group of the open component is solid and stays as it is; it is removed
+ * with the Remove button.
+ */
+function ScheduleTimetable({ courses, groups, groupLabel, editable, busy, hasCurrent, onChoose, currentCourseId }) {
+  const entries = [];
+
+  for (const course of courses) {
+    for (const component of course.components) {
+      if (!component.assigned) continue;
+
+      for (const meeting of component.assigned.meetings) {
+        entries.push({
+          kind: "assigned",
+          current: course.courseId === currentCourseId,
+          meeting,
+          label: `${course.code} · ${TYPE_SHORT[component.type] ?? component.type} ${component.assigned.groupNumber}`,
+        });
+      }
+    }
+  }
+
+  const choices = groups.filter((group) => !group.assigned);
+
+  for (const group of choices) {
+    for (const meeting of group.meetings) {
+      entries.push({ kind: "choice", meeting, group, label: `${groupLabel} · group ${group.groupNumber}` });
+    }
+  }
+
+  const periods = new Map(OFFICIAL_PERIODS.map(([a, b]) => [`${a}-${b}`, [a, b]]));
+  for (const { meeting } of entries) periods.set(`${meeting.startTime}-${meeting.endTime}`, [meeting.startTime, meeting.endTime]);
+  const rows = [...periods.values()].sort((x, y) => x[0].localeCompare(y[0]));
 
   return (
-    <div className={`bs-row${group.assigned ? " assigned" : ""}${blocked && !group.assigned ? " blocked" : ""}`}>
-      <strong className="bs-row-group">Group {group.groupNumber}</strong>
+    <div className="bsg" aria-label="Weekly schedule">
+      <p className="bsg-hint">
+        Solid blocks are the groups assigned so far. The course you are choosing is highlighted.
+        {choices.length > 0 && editable && (hasCurrent ? " Click a dashed block to change to that group." : " Click a dashed block to assign that group.")}
+      </p>
 
-      <span className="bs-row-when">
-        {group.meetings.map((m) => `${m.day.slice(0, 3)} ${m.startTime}–${m.endTime} · ${m.room}`).join("   +   ")}
-      </span>
+      <div className="bsg-scroll">
+        <table className="bsg-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              {DAYS.map((day) => (
+                <th key={day}>{day}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([start, end]) => (
+              <tr key={start + end}>
+                <th>
+                  {start}
+                  <br />
+                  {end}
+                </th>
 
-      <span className="bs-row-seats" title={`${group.remaining} of ${group.capacity} seats are free`}>
-        {group.remaining} / {group.capacity} free
-      </span>
+                {DAYS.map((day) => {
+                  const here = entries.filter((e) => e.meeting.day === day && e.meeting.startTime === start && e.meeting.endTime === end);
 
-      <span className="bs-row-action">
-        {group.assigned ? (
-          <span className="bs-badge on">
-            <Check size={13} /> Assigned
-          </span>
-        ) : group.full ? (
-          <span className="bs-badge off">Full</span>
-        ) : (
-          <button type="button" className="button secondary" disabled={blocked || busy} onClick={() => onChoose(group)}>
-            {hasCurrent ? "Change" : "Assign"}
-          </button>
-        )}
-      </span>
+                  return (
+                    <td
+                      key={day}
+                      className={
+                        here.some((e) => e.kind === "assigned" && e.current)
+                          ? "bsg-filled current"
+                          : here.some((e) => e.kind === "assigned")
+                            ? "bsg-filled"
+                            : ""
+                      }
+                    >
+                      {here.length === 0 ? (
+                        <span className="bsg-none">—</span>
+                      ) : (
+                        <div className="bsg-options">
+                          {here.map((entry, index) => {
+                            if (entry.kind === "assigned") {
+                              return (
+                                <div key={`${entry.label}-${index}`} className={`bsg-option static chosen${entry.current ? " current" : ""}`}>
+                                  <b>{entry.label}</b>
+                                  <br />
+                                  {entry.meeting.room}
+                                </div>
+                              );
+                            }
 
-      {clash && (
-        <small className="bs-row-note">
-          <CircleAlert size={14} /> Overlaps {group.clashes[0].with}
-        </small>
-      )}
+                            const { group } = entry;
+                            const clash = group.clashes.length > 0;
+                            const blocked = !editable || group.full || clash;
+
+                            return (
+                              <button
+                                key={`${entry.label}-${index}`}
+                                type="button"
+                                className={`bsg-option preview${group.full ? " full" : ""}`}
+                                disabled={blocked || busy}
+                                title={
+                                  !editable
+                                    ? "This schedule can't be edited"
+                                    : group.full
+                                      ? "This group is full"
+                                      : clash
+                                        ? `Overlaps ${group.clashes[0].with}`
+                                        : hasCurrent
+                                          ? `Click to change to group ${group.groupNumber}`
+                                          : `Click to assign group ${group.groupNumber}`
+                                }
+                                onClick={() => onChoose(group)}
+                              >
+                                <b>{entry.label}</b>
+                                <br />
+                                {entry.meeting.room} · {group.full ? "FULL" : `${group.remaining} of ${group.capacity} free`}
+                                {clash && (
+                                  <>
+                                    <br />
+                                    <span className="bsg-clash">Overlaps {group.clashes[0].with}</span>
+                                  </>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -516,22 +630,20 @@ function BuildSchedule() {
 
                     {component && (
                       <>
-                        <div className="bs-rows">
-                          {component.groups.map((group) => (
-                            <GroupRow
-                              key={group.groupNumber}
-                              group={group}
-                              hasCurrent={Boolean(component.assignedGroup)}
-                              editable={groups.editable}
-                              busy={busy}
-                              onChoose={choose(component)}
-                            />
-                          ))}
+                        <ScheduleTimetable
+                          courses={draft.courses}
+                          groups={component.groups}
+                          groupLabel={`${groups.course.code} ${TYPE_SHORT[component.type] ?? component.type}`}
+                          editable={groups.editable}
+                          busy={busy}
+                          hasCurrent={Boolean(component.assignedGroup)}
+                          onChoose={choose(component)}
+                          currentCourseId={courseId}
+                        />
 
-                          {component.groups.length === 0 && (
-                            <p className="pw-empty">This course has no {component.type.toLowerCase()} groups this term.</p>
-                          )}
-                        </div>
+                        {component.groups.length === 0 && (
+                          <p className="pw-empty">This course has no {component.type.toLowerCase()} groups this term.</p>
+                        )}
 
                         {component.assignedGroup && draft.editable && (
                           <button type="button" className="bs-remove" disabled={busy} onClick={() => remove(component)}>

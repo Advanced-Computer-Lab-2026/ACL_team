@@ -61,7 +61,7 @@
 }
 
 .rq-panel-header > div { flex: 1; min-width: 0; }
-.rq-panel-header h2 { margin: 0; font-size: 1.15rem; }
+.rq-panel-header h2 { margin: 0; font-size: 1.4rem; }
 .rq-panel-header p { margin: 2px 0 0; color: var(--muted); font-size: 0.9rem; }
 
 .rq-close {
@@ -99,13 +99,20 @@
   background: var(--surface);
 }
 
-.rq-section h3 {
+.rq-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 0 0 12px;
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
+}
+
+.rq-section h3 {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
 }
 
 .rq-facts { margin: 0; display: grid; gap: 10px; }
@@ -181,4 +188,22 @@
 
 .rq-actions .button.secondary {
   border: 1px solid var(--border);
+}
+
+/* the submission date lines up with the dropdowns: its caption floats above the field instead of making the row taller */
+.student-directory-filters .rq-date-filter {
+  position: relative;
+  align-self: start;
+}
+
+.student-directory-filters .rq-date-filter > span {
+  position: absolute;
+  top: -17px;
+  left: 4px;
+  line-height: 1;
+}
+
+.student-directory-filters .rq-date-filter input {
+  height: 46px;
+  box-sizing: border-box;
 }

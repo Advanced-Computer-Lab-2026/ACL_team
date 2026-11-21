@@ -125,7 +125,7 @@ function ConfirmDialog({ request, onAnswer }) {
           <button
             type="button"
             ref={confirmRef}
-            className={`button ${tone === "danger" ? "danger" : "primary"}`}
+            className={`button ${tone === "danger" ? "reject" : tone === "approve" ? "approve" : "primary"}`}
             onClick={() => onAnswer(true)}
           >
             {request.confirmLabel ?? "Confirm"}

@@ -65,7 +65,7 @@ function GraduationPlanReviewDetail() {
         ? "You confirm the student can complete the remaining graduation requirements within one year. The student will be able to see the plan."
         : "The plan goes back to its advisor as a private draft so it can be corrected and resubmitted.",
       confirmLabel: accepting ? "Accept plan" : "Reject plan",
-      tone: accepting ? undefined : "danger",
+      tone: accepting ? "approve" : "danger",
     });
 
     if (!confirmed) return;
@@ -147,10 +147,10 @@ function GraduationPlanReviewDetail() {
 
               <div className="gp-actions">
                 <span />
-                <button type="button" className="button secondary danger" disabled={busy} onClick={() => decide("reject")}>
+                <button type="button" className="button reject" disabled={busy} onClick={() => decide("reject")}>
                   <X size={15} /> Reject
                 </button>
-                <button type="button" className="button primary" disabled={busy} onClick={() => decide("accept")}>
+                <button type="button" className="button approve" disabled={busy} onClick={() => decide("accept")}>
                   <Check size={15} /> Accept
                 </button>
               </div>

@@ -6,6 +6,7 @@ import {
   CircleCheck,
   Clock3,
   Download,
+  Eye,
   Search,
   SlidersHorizontal,
   TriangleAlert,
@@ -633,11 +634,12 @@ function ExtraHoursFinancialRecords() {
                     </td>
                     <td>
                       <Link
-                        className="fin-detail-link"
+                        className="icon-action"
                         to={financialRecordDetailsPath(record.id, applied)}
+                        title="View details"
                         aria-label={`View details for request ${record.requestReference}`}
                       >
-                        View details
+                        <Eye size={16} aria-hidden="true" />
                       </Link>
                     </td>
                   </tr>

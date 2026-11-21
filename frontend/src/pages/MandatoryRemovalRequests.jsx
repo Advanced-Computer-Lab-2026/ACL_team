@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, SearchX, X } from "lucide-react";
+import { Eye, Search, SearchX, X } from "lucide-react";
 import { Badge, DetailSection, Facts, RequestDetailDialog, longDate, shortDate } from "../components/RequestDetailDialog.jsx";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -160,7 +160,7 @@ function MandatoryRemovalRequests() {
         ? `${request.courseCode} will be removed from ${studentName}'s mandatory courses and from any unprocessed draft schedule.`
         : `${request.courseCode} will stay a mandatory course for ${studentName}.`,
       confirmLabel: approving ? "Approve removal" : "Reject request",
-      tone: approving ? undefined : "danger",
+      tone: approving ? "approve" : "danger",
     });
     if (!confirmed) return;
 
@@ -321,12 +321,15 @@ function MandatoryRemovalRequests() {
                       <td>
                         <button
                           type="button"
+                          className="icon-action"
+                          title="View details"
+                          aria-label="View details"
                           onClick={() => {
                             setDecisionError("");
                             setSelectedId(r._id);
                           }}
                         >
-                          Details
+                          <Eye size={16} aria-hidden="true" />
                         </button>
                       </td>
                     </tr>
@@ -344,7 +347,6 @@ function MandatoryRemovalRequests() {
       {selected && (
         <RequestDetailDialog
           title="Mandatory-course removal request"
-          subtitle={`${selected.courseCode}${selected.courseName ? ` – ${selected.courseName}` : ""}`}
           badge={<Badge tone={STATUS_TONES[selected.status] || "muted"}>{statusLabel(selected.status)}</Badge>}
           onClose={() => setSelectedId(null)}
         >
@@ -379,10 +381,13 @@ function MandatoryRemovalRequests() {
           </DetailSection>
 
           {selected.status !== "pending" && (
-            <DetailSection title="Decision" wide>
+            <DetailSection
+              title="Decision"
+              badge={<Badge tone={STATUS_TONES[selected.status] || "muted"}>{statusLabel(selected.status)}</Badge>}
+              wide
+            >
               <Facts
                 items={[
-                  ["Decision", <Badge key="d" tone={STATUS_TONES[selected.status] || "muted"}>{statusLabel(selected.status)}</Badge>],
                   ["Decided by", selected.decidedBy?.fullName],
                   ["Decided on", longDate(selected.decidedAt)],
                   ["Response note", selected.decisionNote],
@@ -408,10 +413,10 @@ function MandatoryRemovalRequests() {
                 {decisionError && <div className="assign-feedback error">{decisionError}</div>}
 
                 <div className="rq-actions">
-                  <button type="button" className="button primary" disabled={deciding} onClick={() => handleDecision(selected, "approved")}>
+                  <button type="button" className="button approve" disabled={deciding} onClick={() => handleDecision(selected, "approved")}>
                     Approve
                   </button>
-                  <button type="button" className="button secondary" disabled={deciding} onClick={() => handleDecision(selected, "rejected")}>
+                  <button type="button" className="button reject" disabled={deciding} onClick={() => handleDecision(selected, "rejected")}>
                     Reject
                   </button>
                 </div>

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CircleAlert, RefreshCw, Search, X } from "lucide-react";
+import { CircleAlert, Eye, RefreshCw, Search, X } from "lucide-react";
 
 import { useAuth } from "../context/useAuth.js";
 import { getStaffSlotChangeFilters, getStaffSlotChangeRequests } from "../services/staffSlotChangeService.js";
 import Pager, { usePaged } from "../components/Pager.jsx";
+import StudentCell from "../components/StudentCell.jsx";
 
 const STATUSES = ["All", "Pending", "Approved", "Rejected", "Withdrawn"];
 
@@ -177,16 +178,17 @@ function StaffSlotChanges() {
       </section>
 
       <section className="ss-results">
-        <div className="ss-table">
-          <table>
+        <div className="student-table-container">
+          <table className="student-table">
             <thead>
               <tr>
                 <th>Student</th>
                 <th>Course</th>
-                <th>Component</th>
                 <th>Current slot</th>
                 <th>Status</th>
-                <th>Submitted</th>
+                <th className="actions-col">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
 
@@ -199,24 +201,15 @@ function StaffSlotChanges() {
                   onKeyDown={(e) => e.key === "Enter" && navigate(`/slot-change-requests/${request.id}`)}
                 >
                   <td>
-                    <div className="student-cell">
-                      <span className="student-avatar">{(request.student?.fullName || "?").slice(0, 1)}</span>
-                      <div>
-                        <div className="student-name">{request.student?.fullName}</div>
-                        <div className="student-email">
-                          {request.student?.studentId}
-                          {coordinator && request.advisor ? ` · ${request.advisor.fullName}` : ""}
-                        </div>
-                      </div>
-                    </div>
+                    <StudentCell student={request.student} />
+                    {coordinator && request.advisor && <small className="student-date">Advisor: {request.advisor.fullName}</small>}
                   </td>
+
                   <td>
-                    <strong>{request.course?.code}</strong>
+                    <strong>{request.course?.code}</strong> <span className="pw-chip neutral">{request.slotType}</span>
                     <div className="student-email">{request.course?.name}</div>
                   </td>
-                  <td>
-                    <span className="pw-chip neutral">{request.slotType}</span>
-                  </td>
+
                   <td>
                     {request.currentSlot ? (
                       <>
@@ -229,16 +222,32 @@ function StaffSlotChanges() {
                       "—"
                     )}
                   </td>
+
                   <td>
                     <span className={`sc-status ${request.status.toLowerCase()}`}>{request.status}</span>
+                    <small className="student-date">Submitted {formatDate(request.submittedAt)}</small>
                   </td>
-                  <td>{formatDate(request.submittedAt)}</td>
+
+                  <td className="actions-col">
+                    <button
+                      type="button"
+                      className="icon-action"
+                      title="View request"
+                      aria-label={`View the request of ${request.student?.fullName}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`/slot-change-requests/${request.id}`);
+                      }}
+                    >
+                      <Eye size={16} aria-hidden="true" />
+                    </button>
+                  </td>
                 </tr>
               ))}
 
               {data && data.requests.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="pw-empty">
+                  <td colSpan={5} className="pw-empty">
                     {counts.All === 0 && !active && !filters.status
                       ? "No slot-change requests have been sent yet."
                       : "No requests match your search or filters."}

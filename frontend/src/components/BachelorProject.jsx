@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+
+import GuideLink from "./GuideLink.jsx";
 
 /*
  * Requirement 60: add the bachelor project to an eligible student's draft and
@@ -21,10 +24,45 @@ function BachelorProject({ draft, eligibility, onAdd, onRemove }) {
   }
 
   if (!project && !eligibility.eligible) {
+    // Each reason is a dropdown of the courses behind it, like the skipped courses on the copy-offerings page
+    const groups = [
+      { title: "English courses not complete", items: eligibility.missingEnglish },
+      { title: "Semester 1-6 courses not complete", items: eligibility.otherMissing },
+      { title: "More than two failed semester 1-6 courses", items: (eligibility.failedCourses || []).length > 2 ? eligibility.failedCourses : [] },
+    ].filter((group) => group.items?.length);
+
     return (
       <div className="bachelor-project">
-        <h3>Bachelor project</h3>
-        <p className="acad-empty">Not eligible: {eligibility.reasons.join("; ")}</p>
+        <h3 className="dupx-subhead">Not eligible for the bachelor project</h3>
+
+        <div className="dupx-groups">
+          {groups.map((group) => (
+            <details key={group.title} className="dupx-group">
+              <summary>
+                <strong>{group.title}</strong>
+                <span>
+                  {group.items.length} course{group.items.length === 1 ? "" : "s"}
+                </span>
+                <ChevronDown size={18} aria-hidden="true" />
+              </summary>
+
+              <div className="dupx-pills">
+                {group.items.map((course) => (
+                  <span key={course.code} className="dupx-pill" title={course.name}>
+                    {course.code}
+                  </span>
+                ))}
+              </div>
+            </details>
+          ))}
+
+          {groups.length === 0 &&
+            (eligibility.reasons || []).map((reason) => (
+              <p key={reason} className="acad-empty">
+                {reason}
+              </p>
+            ))}
+        </div>
       </div>
     );
   }
@@ -35,8 +73,11 @@ function BachelorProject({ draft, eligibility, onAdd, onRemove }) {
       {project ? (
         <>
           <p>
-            Included in <strong>{project.season}</strong>. At most two core and two humanities courses
-            may go with it; their hours are extra hours that need approval and payment.
+            Included in <strong>{project.season}</strong>.{" "}
+            <GuideLink label="Rules for the courses that go with it" title="Bachelor project rules">
+              <p>Up to four other courses may go with the bachelor project: at most two core and two humanities courses.</p>
+              <p>Their hours all count as extra hours, so they follow the extra-hours approval and payment flow.</p>
+            </GuideLink>
           </p>
           {draft.editable && (
             <button className="button secondary" onClick={() => run(onRemove)} disabled={busy}>

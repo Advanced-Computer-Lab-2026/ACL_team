@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, Eye, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 
 import Pager, { usePaged } from "../components/Pager.jsx";
 
@@ -433,8 +433,14 @@ function StudentDirectory() {
                   </td>
 
                   <td>
-                    <button type="button" onClick={() => navigate(`/students/${student.studentId}`)}>
-                      View
+                    <button
+                      type="button"
+                      className="icon-action"
+                      title="View details"
+                      aria-label={`View details of ${student.fullName}`}
+                      onClick={() => navigate(`/students/${student.studentId}`)}
+                    >
+                      <Eye size={16} aria-hidden="true" />
                     </button>
                   </td>
                 </tr>

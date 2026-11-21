@@ -42,7 +42,6 @@ import {
 import { getTerms } from "../services/termsService.js";
 
 import "../styles/course-offerings.css";
-import Pager, { usePaged } from "../components/Pager.jsx";
 
 
 
@@ -899,8 +898,33 @@ function CourseOfferings() {
       .sort((a, b) => getCourseCode(a.course).localeCompare(getCourseCode(b.course)));
   }, [offerings, search, statusFilter]);
 
-  // A page at a time; a new search or status filter starts again at page 1
-  const paged = usePaged(visibleOfferings, 10, visibleOfferings);
+  // The offerings grouped by the semester their course has in the curriculum sheet (the Excel), earliest first.
+  // A course listed for two majors in different semesters sits under the earliest one.
+  const semesterGroups = useMemo(() => {
+    const semesterOf = (offering) => {
+      const course = offering.course || {};
+      const listed = (course.curriculum || []).map((entry) => Number(entry.semester)).filter((n) => n >= 1);
+      const fromGroups = (offering.eligibleGroups || []).map((group) => Number(group.semester)).filter((n) => n >= 1);
+
+      return Number(course.recommendedSemester) >= 1
+        ? Number(course.recommendedSemester)
+        : listed.length
+          ? Math.min(...listed)
+          : fromGroups.length
+            ? Math.min(...fromGroups)
+            : 0;
+    };
+
+    const groups = new Map();
+
+    for (const offering of visibleOfferings) {
+      const semester = semesterOf(offering);
+      groups.set(semester, [...(groups.get(semester) || []), offering]);
+    }
+
+    // "No semester listed" (0) goes last
+    return [...groups.entries()].sort(([a], [b]) => (a || 99) - (b || 99));
+  }, [visibleOfferings]);
 
   const publishedCount = offerings.filter((o) => o.published).length;
 
@@ -1462,8 +1486,19 @@ function CourseOfferings() {
           </p>
         </div>
       ) : (
-        <div className="co-list">
-          {paged.rows.map((offering) => (
+        <div className="co-list co-semesters">
+          {semesterGroups.map(([semester, items]) => (
+            <details key={semester} className="dupx-group co-semester" open={Boolean(search.trim())}>
+              <summary>
+                <strong>{semester ? `Semester ${semester}` : "No semester listed"}</strong>
+                <span>
+                  {items.length} course{items.length === 1 ? "" : "s"}
+                </span>
+                <ChevronDown size={18} aria-hidden="true" />
+              </summary>
+
+              <div className="co-semester-rows">
+          {items.map((offering) => (
             <div
               key={offering._id}
               className={`co-row${offering.published ? " published" : ""}`}
@@ -1515,10 +1550,11 @@ function CourseOfferings() {
               </div>
             </div>
           ))}
+              </div>
+            </details>
+          ))}
         </div>
       )}
-
-      <Pager paged={paged} noun="offerings" />
 
       {/* ------------------------------------------------------------ *
        * CREATE WIZARD

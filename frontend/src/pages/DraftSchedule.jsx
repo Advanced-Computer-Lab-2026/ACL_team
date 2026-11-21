@@ -59,6 +59,7 @@ function DraftSchedule() {
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [removingId, setRemovingId] = useState("");
+  const [tab, setTab] = useState("mandatory");
 
   // Terms still open for advising; the earliest one is selected first
   useEffect(() => {
@@ -243,112 +244,140 @@ function DraftSchedule() {
         )}
 
         {!loading && draft && (
-          <div className="build-schedule-draft">
-            <h2>
-              Schedule for {data.term.season} {data.term.academicYear}{" "}
-              <span className={`status-badge ${statusClass(draft.status)}`}>{draft.status}</span>
-            </h2>
-            <p className="acad-empty">
-              Created by {draft.createdBy?.fullName || "—"} on {formatDateTime(draft.createdAt)} ·
-              Last saved {formatDateTime(draft.updatedAt)}
-              {draft.updatedBy?.fullName ? ` by ${draft.updatedBy.fullName}` : ""}
-            </p>
+          <div className="build-schedule-draft cc">
+            <header className="cc-head">
+              <h2>
+                Schedule for {data.term.season} {data.term.academicYear}{" "}
+                <span className={`status-badge ${statusClass(draft.status)}`}>{draft.status}</span>
+              </h2>
+              <p className="cc-created">
+                Created by {draft.createdBy?.fullName || "—"} on {formatDateTime(draft.createdAt)} · Last saved{" "}
+                {formatDateTime(draft.updatedAt)}
+                {draft.updatedBy?.fullName ? ` by ${draft.updatedBy.fullName}` : ""}
+              </p>
+            </header>
+
             {!draft.editable && (
-              <p className="error-message">
-                This schedule is '{draft.status}', so it can't be edited. Only Draft or Reopened
-                schedules can be changed.
+              <p className="error-message" role="alert">
+                This schedule is '{draft.status}', so it can't be edited. Only Draft or Reopened schedules can be changed.
               </p>
             )}
 
-            <DraftHoursSummary hours={data.hours} />
+            <div className="cc-hours">
+              <DraftHoursSummary hours={data.hours} />
+            </div>
 
-            <MandatoryCourses
-              key={`${draft._id}-${draft.updatedAt}`}
-              mandatory={data.mandatory}
-              allowance={data.allowance}
-              editable={draft.editable}
-              selectedAt={draft.mandatorySelectedAt}
-              onSave={handleSaveMandatory}
-            />
+            <div className="cc-layout">
+                {/* Choosing: the three kinds of course, one tab each */}
+                <div className="cc-main cc-card">
+                  <div className="cc-tabs" role="tablist" aria-label="Kinds of course">
+                    <button type="button" role="tab" aria-selected={tab === "mandatory"} className={tab === "mandatory" ? "active" : ""} onClick={() => setTab("mandatory")}>
+                      Mandatory <span>{data.mandatory.candidates.length}</span>
+                    </button>
+                    <button type="button" role="tab" aria-selected={tab === "eligible"} className={tab === "eligible" ? "active" : ""} onClick={() => setTab("eligible")}>
+                      Other courses <span>{data.eligible.courses.length}</span>
+                    </button>
+                    <button type="button" role="tab" aria-selected={tab === "bachelor"} className={tab === "bachelor" ? "active" : ""} onClick={() => setTab("bachelor")}>
+                      Bachelor project
+                    </button>
+                  </div>
 
-            <BachelorProject
-              draft={draft}
-              eligibility={data.bachelorEligibility}
-              onAdd={handleAddBachelor}
-              onRemove={handleRemoveBachelor}
-            />
+                  {/* All three stay mounted, so a half-made selection is not lost when you change tab */}
+                  <div hidden={tab !== "mandatory"}>
+                    <MandatoryCourses
+                      key={`${draft._id}-${draft.updatedAt}`}
+                      mandatory={data.mandatory}
+                      allowance={data.allowance}
+                      editable={draft.editable}
+                      selectedAt={draft.mandatorySelectedAt}
+                      termLabel={`${data.term.season} ${data.term.academicYear}`}
+                      onSave={handleSaveMandatory}
+                      onUnavailable={(message) => toast.error(message)}
+                    />
+                  </div>
 
-            <EligibleCourses
-              eligible={data.eligible}
-              editable={draft.editable}
-              mandatorySelected={Boolean(draft.mandatorySelectedAt)}
-              onAdd={handleAddCourse}
-            />
+                  <div hidden={tab !== "eligible"}>
+                    <EligibleCourses
+                      eligible={data.eligible}
+                      editable={draft.editable}
+                      mandatorySelected={Boolean(draft.mandatorySelectedAt)}
+                      onAdd={handleAddCourse}
+                    />
+                  </div>
 
-            <h3>Courses in this draft</h3>
-            {draft.courses.length === 0 ? (
-              <p className="acad-empty">No courses selected yet.</p>
-            ) : (
-              <div className="acad-table">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Code</th>
-                      <th>Course</th>
-                      <th>Hours</th>
-                      <th>Type</th>
-                      {draft.editable && <th>Action</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {draft.courses.map((course) => (
-                      <tr key={course._id}>
-                        <td><strong>{course.code}</strong></td>
-                        <td>{course.name}</td>
-                        <td>{course.creditHours}</td>
-                        <td>{course.mandatory ? "Mandatory" : "Elective / other"}</td>
-                        {draft.editable && (
-                          <td>
-                            {course.mandatory ? (
-                              "—"
-                            ) : (
-                              <button
-                                className="button secondary"
-                                onClick={() => handleRemoveCourse(course._id)}
-                                disabled={removingId === course._id}
-                              >
-                                {removingId === course._id ? "Removing..." : "Remove"}
-                              </button>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                  <div hidden={tab !== "bachelor"}>
+                    <BachelorProject
+                      draft={draft}
+                      eligibility={data.bachelorEligibility}
+                      onAdd={handleAddBachelor}
+                      onRemove={handleRemoveBachelor}
+                    />
+                  </div>
+                </div>
 
-            <ValidationIssues validation={data.validation} />
 
-            <SaveDraftPanel key={`${draft._id}-${draft.savedAt}`} draft={draft} onSave={handleSaveDraft} />
+                {/* The hours, what is chosen, the checks and the notes: one column on the right */}
+                <aside className="cc-side">
 
-            {/* Step 2 (Requirements 75-78, 80-82): slots, then Ready for Student Review */}
-            <button
-              className="button primary"
-              onClick={() => navigate(`/advising-schedules/${student.studentId}?termId=${termId}`)}
-            >
-              Next: assign slots and review →
-            </button>
+                {/* "In this draft" and Validation: two blocks of exactly the same height */}
+                <div className="cc-pair">
+                <section className="cc-draftbar" aria-label="Courses in this draft">
+                  <strong>
+                    In this draft <span className="cc-count">{draft.courses.length}</span>
+                  </strong>
+
+                  {draft.courses.length === 0 ? (
+                    <span className="cc-none">No courses selected yet.</span>
+                  ) : (
+                    <ul className="cc-tags">
+                      {draft.courses.map((course) => (
+                        <li key={course._id} className={course.mandatory ? "mandatory" : ""} title={`${course.name} · ${course.creditHours} h · ${course.mandatory ? "Mandatory" : "Other"}`}>
+                          <span>{course.code}</span>
+                          <small>{course.creditHours} h</small>
+                          {draft.editable && !course.mandatory && (
+                            <button
+                              type="button"
+                              aria-label={`Remove ${course.code}`}
+                              onClick={() => handleRemoveCourse(course._id)}
+                              disabled={removingId === course._id}
+                            >
+                              ×
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+
+                <ValidationIssues validation={data.validation} />
+                </div>
+
+                {/* Saving and the next step */}
+                <div className="cc-actions">
+                  <SaveDraftPanel key={`${draft._id}-${draft.savedAt}`} draft={draft} onSave={handleSaveDraft}>
+                    {/* Step 2 (Requirements 75-78, 80-82): slots, then Ready for Student Review */}
+                    <button className="button primary" onClick={() => navigate(`/advising-schedules/${student.studentId}?termId=${termId}`)}>
+                      Next: assign slots and review →
+                    </button>
+                  </SaveDraftPanel>
+                </div>
+                </aside>
+            </div>
           </div>
         )}
       </section>
 
       {termId && (
-        <section>
-          <h2>Scheduling preferences</h2>
+        <details className="acad-card cc-prefs">
+          <summary>
+            <span>
+              <h2>Scheduling preferences</h2>
+              <small>What the student asked for. These never block the draft.</small>
+            </span>
+          </summary>
           <StudentPreferences studentId={studentId} termId={termId} embedded />
-        </section>
+        </details>
       )}
     </div>
   );
