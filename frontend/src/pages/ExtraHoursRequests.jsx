@@ -378,7 +378,6 @@ function ExtraHoursRequests() {
       {selected && (
         <RequestDetailDialog
           title="Extra-hours request"
-          subtitle={`${selected.student?.fullName || "Student"} · ${selected.student?.studentId || ""}`}
           badge={<Badge tone={decisionTone(selected.decision)}>{labelFor(DECISIONS, selected.decision)}</Badge>}
           onClose={() => setSelectedId(null)}
         >
