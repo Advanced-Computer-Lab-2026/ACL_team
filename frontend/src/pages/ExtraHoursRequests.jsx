@@ -1,4 +1,6 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Search, SearchX, X } from "lucide-react";
+import { Badge, DetailSection, Facts, RequestDetailDialog, longDate, shortDate } from "../components/RequestDetailDialog.jsx";
 import ExtraHoursHistory from "../components/ExtraHoursHistory.jsx";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -43,6 +45,16 @@ const SETTLEMENT_STATUSES = [
   { value: "refunded", label: "Refunded" },
 ];
 
+const DECISION_TONES = { pending: "warn", approved: "good", rejected: "bad", withdrawn: "muted" };
+
+const SETTLEMENT_TONES = {
+  awaitingPaymentChoice: "warn",
+  choiceConfirmed: "warn",
+  paid: "good",
+  deferredToNextInstallment: "good",
+  failed: "bad",
+};
+
 function labelFor(list, value, fallback = "—") {
   return list.find((x) => x.value === value)?.label || value || fallback;
 }
@@ -67,7 +79,7 @@ function ExtraHoursRequests() {
   const [searchInput, setSearchInput] = useState(query);
   const [requests, setRequests] = useState([]);
   const [advisors, setAdvisors] = useState([]);
-  const [expandedId, setExpandedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -181,6 +193,7 @@ function ExtraHoursRequests() {
         delete next[request._id];
         return next;
       });
+      setSelectedId(null);
       setReloadKey((k) => k + 1);
     } catch (err) {
       setDecisionError(errorMessage(err, "Could not save the decision."));
@@ -191,32 +204,60 @@ function ExtraHoursRequests() {
 
   if (!isCoordinator) {
     return (
-      <div className="page-container">
-        <div className="page-header">
-          <h1>Extra-Hours Requests</h1>
+      <div className="student-directory-page">
+        <div className="student-directory-header">
+          <div>
+            <h1>Extra-Hours Requests</h1>
+          </div>
         </div>
-        <p className="error-message">This page is only available to coordinators.</p>
+        <div className="student-directory-error">This page is only available to coordinators.</div>
       </div>
     );
   }
 
   const hasActiveFilters = Boolean(query) || FILTER_KEYS.some((key) => filters[key]);
+  const selected = requests.find((r) => r._id === selectedId) || null;
+
+  const decisionTone = (value) => DECISION_TONES[value] || "muted";
+  const settlementTone = (value) => SETTLEMENT_TONES[value] || "muted";
+
+  function handleSearch(e) {
+    e.preventDefault();
+    if (searchInput.trim() !== query) updateParams({ query: searchInput.trim() });
+  }
 
   return (
-    <div className="page-container">
-      <div className="page-header">
-        <h1>Extra-Hours Requests</h1>
-        <p>All extra credit-hour requests submitted by advisors.</p>
+    <div className="student-directory-page">
+      <div className="student-directory-header">
+        <div>
+          <h1>Extra-Hours Requests</h1>
+          <p>All extra credit-hour requests submitted by advisors.</p>
+        </div>
+
+        <div className="student-directory-count">
+          {requests.length} request{requests.length === 1 ? "" : "s"}
+        </div>
       </div>
 
-      <div className="filters-section">
-        <div className="search-box">
-          <input
-            type="text"
-            placeholder="Search by student ID (e.g. 64-12345)..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
+      <form className="student-directory-filters" onSubmit={handleSearch}>
+        <div className="search-row">
+          <div className="search-field">
+            <Search size={18} />
+            <input
+              type="text"
+              placeholder="Search by student ID (e.g. 64-12345)..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+          </div>
+
+          <button type="submit">Search</button>
+
+          {hasActiveFilters && (
+            <button type="button" onClick={clearFilters} className="secondary-button">
+              <X size={16} /> Clear
+            </button>
+          )}
         </div>
 
         <div className="filter-grid">
@@ -249,174 +290,219 @@ function ExtraHoursRequests() {
               <option key={s.value} value={s.value}>{s.label}</option>
             ))}
           </select>
-
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={clearFilters}
-            disabled={!hasActiveFilters}
-          >
-            Clear filters
-          </button>
         </div>
-      </div>
+      </form>
 
-      {error ? (
-        <p className="error-message">{error}</p>
+      {error && <div className="student-directory-error">{error}</div>}
+
+      {loading ? (
+        <div className="student-directory-loading">Loading requests...</div>
+      ) : !error && requests.length === 0 ? (
+        <div className="student-directory-empty" role="status">
+          <SearchX size={30} aria-hidden="true" />
+          <strong>{hasActiveFilters ? "No requests match these filters" : "No extra-hours requests yet"}</strong>
+          {hasActiveFilters && <p>Try a different search, or clear the filters to see everything.</p>}
+        </div>
       ) : (
-        <div className="student-list-table">
-          {!loading && (
-            <p>
-              Showing {requests.length} request{requests.length === 1 ? "" : "s"}
-            </p>
-          )}
-          <table>
-            <thead>
-              <tr>
-                <th>Student</th>
-                <th>Requesting Advisor</th>
-                <th>Hours</th>
-                <th>Total Cost (EGP)</th>
-                <th>Decision</th>
-                <th>Settlement option</th>
-                <th>Settlement status</th>
-                <th>Submitted</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan="9" style={{ textAlign: "center" }}>Loading requests...</td>
-                </tr>
-              ) : requests.length === 0 ? (
-                <tr>
-                  <td colSpan="9" style={{ textAlign: "center" }}>
-                    {hasActiveFilters
-                      ? "No requests match your search or filters."
-                      : "No extra-hours requests yet."}
-                  </td>
-                </tr>
-              ) : (
-                paged.rows.map((r) => (
-                  <Fragment key={r._id}>
-                    <tr>
+        !error && (
+          <>
+            <div className="student-table-container">
+              <table className="student-table">
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th>Requesting advisor</th>
+                    <th>Hours &amp; cost</th>
+                    <th>Decision</th>
+                    <th>Settlement</th>
+                    <th>Submitted</th>
+                    <th>
+                      <span className="sr-only">Action</span>
+                    </th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {paged.rows.map((r) => (
+                    <tr key={r._id}>
                       <td>
-                        {r.student?.fullName || "—"}
-                        <br />
-                        <small>{r.student?.studentId}</small>
+                        <div className="student-cell">
+                          <span className="student-avatar">{(r.student?.fullName || "?").slice(0, 1)}</span>
+                          <div>
+                            <div className="student-name">{r.student?.fullName || "—"}</div>
+                            <div className="student-email">{r.student?.studentId}</div>
+                          </div>
+                        </div>
                       </td>
-                      <td>{r.advisor?.fullName || "—"}</td>
-                      <td>{r.requestedHours}</td>
-                      <td>{r.totalCost}</td>
-                      <td>{labelFor(DECISIONS, r.decision)}</td>
-                      <td>{labelFor(SETTLEMENT_OPTIONS, r.settlementOption, "Not chosen")}</td>
-                      <td>{labelFor(SETTLEMENT_STATUSES, r.settlementStatus)}</td>
-                      <td>{new Date(r.createdAt).toLocaleString()}</td>
+
+                      <td>{r.advisor?.fullName || <span className="student-muted">—</span>}</td>
+
+                      <td>
+                        <div>{r.requestedHours} hour{r.requestedHours === 1 ? "" : "s"}</div>
+                        <small>EGP {r.totalCost}</small>
+                      </td>
+
+                      <td>
+                        <Badge tone={decisionTone(r.decision)}>{labelFor(DECISIONS, r.decision)}</Badge>
+                      </td>
+
+                      <td>
+                        <div>{labelFor(SETTLEMENT_OPTIONS, r.settlementOption, "Not chosen")}</div>
+                        <small>{labelFor(SETTLEMENT_STATUSES, r.settlementStatus)}</small>
+                      </td>
+
+                      <td>{shortDate(r.createdAt)}</td>
+
                       <td>
                         <button
                           type="button"
-                          className="secondary-button"
                           onClick={() => {
                             setDecisionError("");
-                            setExpandedId(expandedId === r._id ? null : r._id);
+                            setSelectedId(r._id);
                           }}
                         >
-                          {expandedId === r._id ? "Hide" : "Details"}
+                          Details
                         </button>
                       </td>
                     </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-                    {expandedId === r._id && (
-                      <tr>
-                        <td colSpan="9">
-                          <strong>Requested courses and itemized cost</strong>
-                          <table>
-                            <thead>
-                              <tr>
-                                <th>Course</th>
-                                <th>Type</th>
-                                <th>Hours</th>
-                                <th>Price / hour</th>
-                                <th>Subtotal (EGP)</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {r.items.map((i) => (
-                                <tr key={i.courseCode}>
-                                  <td>{i.courseCode} – {i.courseName}</td>
-                                  <td>{i.repeated ? "Repeated" : "New"}</td>
-                                  <td>{i.hours}</td>
-                                  <td>{i.pricePerHour}</td>
-                                  <td>{i.subtotal}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-
-                          <p style={{ marginTop: "12px" }}>
-                            <strong>Eligibility checks:</strong>{" "}
-                            probation: {r.eligibility?.probation ? "yes" : "no"} ·{" "}
-                            graduating within one year: {r.eligibility?.graduatingWithinOneYear ? "yes" : "no"} ·{" "}
-                            standard allowance: {r.eligibility?.standardAllowance ?? "—"} ·{" "}
-                            max extra hours: {r.eligibility?.maxExtraHours ?? "—"} ·{" "}
-                            total hours after approval: {r.eligibility?.totalHoursAfter ?? "—"}
-                          </p>
-                          <strong style={{ display: "block", marginTop: "12px" }}>Status and decision history</strong>
-                          <ExtraHoursHistory request={r} />
-
-                          {/* Requirement 87: decision form, only while the request is pending */}
-                          {r.decision === "pending" && (
-                            <div className="lookup-form" style={{ marginTop: "16px" }}>
-                              <label htmlFor={`decision-note-${r._id}`}>Response note (required)</label>
-                              <textarea
-                                id={`decision-note-${r._id}`}
-                                rows={3}
-                                maxLength={1000}
-                                value={notes[r._id] || ""}
-                                onChange={(e) =>
-                                  setNotes((prev) => ({ ...prev, [r._id]: e.target.value }))
-                                }
-                              />
-
-                              {decisionError && (
-                                <div className="assign-feedback error" style={{ marginTop: "8px" }}>
-                                  {decisionError}
-                                </div>
-                              )}
-
-                              <div className="lookup-row" style={{ marginTop: "12px" }}>
-                                <button
-                                  type="button"
-                                  className="button primary"
-                                  disabled={deciding}
-                                  onClick={() => handleDecision(r, "approved")}
-                                >
-                                  Approve
-                                </button>
-                                <button
-                                  type="button"
-                                  className="button secondary"
-                                  disabled={deciding}
-                                  onClick={() => handleDecision(r, "rejected")}
-                                >
-                                  Reject
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+            <Pager paged={paged} noun="requests" />
+          </>
+        )
       )}
 
-      <Pager paged={paged} noun="requests" />
+      {selected && (
+        <RequestDetailDialog
+          title="Extra-hours request"
+          subtitle={`${selected.student?.fullName || "Student"} · ${selected.student?.studentId || ""}`}
+          badge={<Badge tone={decisionTone(selected.decision)}>{labelFor(DECISIONS, selected.decision)}</Badge>}
+          onClose={() => setSelectedId(null)}
+        >
+          <div className="rq-grid">
+            <DetailSection title="Student and advisor">
+              <Facts
+                items={[
+                  ["Student", selected.student?.fullName],
+                  ["Student ID", selected.student?.studentId],
+                  ["Requesting advisor", selected.advisor?.fullName],
+                  ["Submitted", longDate(selected.createdAt)],
+                ]}
+              />
+            </DetailSection>
+
+            <DetailSection title="Request and payment">
+              <Facts
+                items={[
+                  ["Requested hours", selected.requestedHours],
+                  ["Total cost", `EGP ${selected.totalCost}`],
+                  ["Settlement option", labelFor(SETTLEMENT_OPTIONS, selected.settlementOption, "Not chosen")],
+                  [
+                    "Settlement status",
+                    <Badge key="s" tone={settlementTone(selected.settlementStatus)}>
+                      {labelFor(SETTLEMENT_STATUSES, selected.settlementStatus)}
+                    </Badge>,
+                  ],
+                ]}
+              />
+            </DetailSection>
+          </div>
+
+          <DetailSection title="Requested courses and itemized cost" wide>
+            <div className="rq-table-wrap">
+              <table className="rq-table">
+                <thead>
+                  <tr>
+                    <th>Course</th>
+                    <th>Type</th>
+                    <th className="num">Hours</th>
+                    <th className="num">Price / hour</th>
+                    <th className="num">Subtotal (EGP)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(selected.items || []).map((i) => (
+                    <tr key={i.courseCode}>
+                      <td>
+                        <strong>{i.courseCode}</strong>
+                        <small>{i.courseName}</small>
+                      </td>
+                      <td>
+                        <Badge tone={i.repeated ? "warn" : "muted"}>{i.repeated ? "Repeated" : "New"}</Badge>
+                      </td>
+                      <td className="num">{i.hours}</td>
+                      <td className="num">{i.pricePerHour}</td>
+                      <td className="num">{i.subtotal}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </DetailSection>
+
+          <DetailSection title="Eligibility checks" wide>
+            <div className="rq-stats">
+              <div>
+                <small>Probation</small>
+                <Badge tone={selected.eligibility?.probation ? "bad" : "good"}>
+                  {selected.eligibility?.probation ? "Yes" : "No"}
+                </Badge>
+              </div>
+              <div>
+                <small>Graduating within a year</small>
+                <Badge tone="muted">{selected.eligibility?.graduatingWithinOneYear ? "Yes" : "No"}</Badge>
+              </div>
+              <div>
+                <small>Standard allowance</small>
+                <strong>{selected.eligibility?.standardAllowance ?? "—"}</strong>
+              </div>
+              <div>
+                <small>Max extra hours</small>
+                <strong>{selected.eligibility?.maxExtraHours ?? "—"}</strong>
+              </div>
+              <div>
+                <small>Total hours after approval</small>
+                <strong>{selected.eligibility?.totalHoursAfter ?? "—"}</strong>
+              </div>
+            </div>
+          </DetailSection>
+
+          <DetailSection title="Status and decision history" wide>
+            <ExtraHoursHistory request={selected} />
+          </DetailSection>
+
+          {/* Requirement 87: decision form, only while the request is pending */}
+          {selected.decision === "pending" && (
+            <DetailSection title="Your decision" wide>
+              <div className="rq-decision">
+                <label htmlFor={`decision-note-${selected._id}`}>Response note (required)</label>
+                <textarea
+                  id={`decision-note-${selected._id}`}
+                  rows={3}
+                  maxLength={1000}
+                  placeholder="Explain your decision to the advisor"
+                  value={notes[selected._id] || ""}
+                  onChange={(e) => setNotes((prev) => ({ ...prev, [selected._id]: e.target.value }))}
+                />
+
+                {decisionError && <div className="assign-feedback error">{decisionError}</div>}
+
+                <div className="rq-actions">
+                  <button type="button" className="button primary" disabled={deciding} onClick={() => handleDecision(selected, "approved")}>
+                    Approve
+                  </button>
+                  <button type="button" className="button secondary" disabled={deciding} onClick={() => handleDecision(selected, "rejected")}>
+                    Reject
+                  </button>
+                </div>
+              </div>
+            </DetailSection>
+          )}
+        </RequestDetailDialog>
+      )}
     </div>
   );
 }

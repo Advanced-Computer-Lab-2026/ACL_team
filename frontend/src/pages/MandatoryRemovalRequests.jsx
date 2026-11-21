@@ -1,4 +1,6 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Search, SearchX, X } from "lucide-react";
+import { Badge, DetailSection, Facts, RequestDetailDialog, longDate, shortDate } from "../components/RequestDetailDialog.jsx";
 import { useSearchParams } from "react-router-dom";
 import {
   getMandatoryRemovalRequestsForCoordinator,
@@ -31,6 +33,8 @@ const REASON_TYPES = {
   deferral_restricted_pair: "Deferral: restricted CS / Math / Physics pair",
 };
 
+const STATUS_TONES = { pending: "warn", approved: "good", rejected: "bad" };
+
 function statusLabel(value) {
   return STATUSES.find((s) => s.value === value)?.label || value || "—";
 }
@@ -55,7 +59,7 @@ function MandatoryRemovalRequests() {
   const [searchInput, setSearchInput] = useState(query);
   const [requests, setRequests] = useState([]);
   const [advisors, setAdvisors] = useState([]);
-  const [expandedId, setExpandedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -169,6 +173,7 @@ function MandatoryRemovalRequests() {
         delete next[request._id];
         return next;
       });
+      setSelectedId(null);
       setReloadKey((k) => k + 1);
     } catch (err) {
       setDecisionError(errorMessage(err, "Could not save the decision."));
@@ -179,32 +184,57 @@ function MandatoryRemovalRequests() {
 
   if (!isCoordinator) {
     return (
-      <div className="page-container">
-        <div className="page-header">
-          <h1>Mandatory-Course Removal Requests</h1>
+      <div className="student-directory-page">
+        <div className="student-directory-header">
+          <div>
+            <h1>Mandatory-Course Removal Requests</h1>
+          </div>
         </div>
-        <p className="error-message">This page is only available to coordinators.</p>
+        <div className="student-directory-error">This page is only available to coordinators.</div>
       </div>
     );
   }
 
   const hasActiveFilters = Boolean(query) || FILTER_KEYS.some((key) => filters[key]);
+  const selected = requests.find((r) => r._id === selectedId) || null;
+
+  function handleSearch(e) {
+    e.preventDefault();
+    if (searchInput.trim() !== query) updateParams({ query: searchInput.trim() });
+  }
 
   return (
-    <div className="page-container">
-      <div className="page-header">
-        <h1>Mandatory-Course Removal Requests</h1>
-        <p>Requests from advisors to remove a mandatory course from an advising student.</p>
+    <div className="student-directory-page">
+      <div className="student-directory-header">
+        <div>
+          <h1>Mandatory-Course Removal Requests</h1>
+          <p>Requests from advisors to remove a mandatory course from an advising student.</p>
+        </div>
+
+        <div className="student-directory-count">
+          {requests.length} request{requests.length === 1 ? "" : "s"}
+        </div>
       </div>
 
-      <div className="filters-section">
-        <div className="search-box">
-          <input
-            type="text"
-            placeholder="Search by student ID (e.g. 64-12345), course code, or advisor name or GUC email..."
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
+      <form className="student-directory-filters" onSubmit={handleSearch}>
+        <div className="search-row">
+          <div className="search-field">
+            <Search size={18} />
+            <input
+              type="text"
+              placeholder="Search by student ID, course code, or advisor name or GUC email..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+          </div>
+
+          <button type="submit">Search</button>
+
+          {hasActiveFilters && (
+            <button type="button" onClick={clearFilters} className="secondary-button">
+              <X size={16} /> Clear
+            </button>
+          )}
         </div>
 
         <div className="filter-grid">
@@ -224,171 +254,172 @@ function MandatoryRemovalRequests() {
             ))}
           </select>
 
-          <label>
-            Submission date
+          <label className="rq-date-filter">
+            <span>Submission date</span>
             <input type="date" name="submittedOn" value={filters.submittedOn} onChange={handleFilterChange} />
           </label>
-
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={clearFilters}
-            disabled={!hasActiveFilters}
-          >
-            Clear filters
-          </button>
         </div>
-      </div>
+      </form>
 
-      {error ? (
-        <p className="error-message">{error}</p>
+      {error && <div className="student-directory-error">{error}</div>}
+
+      {loading ? (
+        <div className="student-directory-loading">Loading requests...</div>
+      ) : !error && requests.length === 0 ? (
+        <div className="student-directory-empty" role="status">
+          <SearchX size={30} aria-hidden="true" />
+          <strong>{hasActiveFilters ? "No requests match these filters" : "No mandatory-course removal requests yet"}</strong>
+          {hasActiveFilters && <p>Try a different search, or clear the filters to see everything.</p>}
+        </div>
       ) : (
-        <div className="student-list-table">
-          {!loading && (
-            <p>
-              Showing {requests.length} request{requests.length === 1 ? "" : "s"}
-            </p>
-          )}
-          <table>
-            <thead>
-              <tr>
-                <th>Student</th>
-                <th>Course</th>
-                <th>Reason Type</th>
-                <th>Requesting Advisor</th>
-                <th>Status</th>
-                <th>Submitted</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: "center" }}>Loading requests...</td>
-                </tr>
-              ) : requests.length === 0 ? (
-                <tr>
-                  <td colSpan="7" style={{ textAlign: "center" }}>
-                    {hasActiveFilters
-                      ? "No requests match your search or filters."
-                      : "No mandatory-course removal requests yet."}
-                  </td>
-                </tr>
-              ) : (
-                paged.rows.map((r) => (
-                  <Fragment key={r._id}>
-                    <tr>
+        !error && (
+          <>
+            <div className="student-table-container">
+              <table className="student-table">
+                <thead>
+                  <tr>
+                    <th>Student</th>
+                    <th>Course</th>
+                    <th>Requesting advisor</th>
+                    <th>Status</th>
+                    <th>Submitted</th>
+                    <th>
+                      <span className="sr-only">Action</span>
+                    </th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {paged.rows.map((r) => (
+                    <tr key={r._id}>
                       <td>
-                        {r.student?.fullName || "—"}
-                        <br />
-                        <small>{r.student?.studentId}</small>
+                        <div className="student-cell">
+                          <span className="student-avatar">{(r.student?.fullName || "?").slice(0, 1)}</span>
+                          <div>
+                            <div className="student-name">{r.student?.fullName || "—"}</div>
+                            <div className="student-email">{r.student?.studentId}</div>
+                          </div>
+                        </div>
                       </td>
+
                       <td>
-                        {r.courseCode}
-                        <br />
-                        <small>{r.courseName}</small>
+                        <div>
+                          <strong>{r.courseCode}</strong>
+                          {r.courseName ? ` · ${r.courseName}` : ""}
+                        </div>
+                        <small>{REASON_TYPES[r.reasonType] || r.reasonType}</small>
                       </td>
-                      <td>{REASON_TYPES[r.reasonType] || r.reasonType}</td>
-                      <td>{r.advisor?.fullName || "—"}</td>
-                      <td>{statusLabel(r.status)}</td>
-                      <td>{new Date(r.createdAt).toLocaleString()}</td>
+
+                      <td>{r.advisor?.fullName || <span className="student-muted">—</span>}</td>
+
+                      <td>
+                        <Badge tone={STATUS_TONES[r.status] || "muted"}>{statusLabel(r.status)}</Badge>
+                      </td>
+
+                      <td>{shortDate(r.createdAt)}</td>
+
                       <td>
                         <button
                           type="button"
-                          className="secondary-button"
                           onClick={() => {
                             setDecisionError("");
-                            setExpandedId(expandedId === r._id ? null : r._id);
+                            setSelectedId(r._id);
                           }}
                         >
-                          {expandedId === r._id ? "Hide" : "Details"}
+                          Details
                         </button>
                       </td>
                     </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-                    {/* Requirement 68: the details of the selected request */}
-                    {expandedId === r._id && (
-                      <tr>
-                        <td colSpan="7">
-                          <p>
-                            <strong>Student:</strong> {r.student?.fullName} ({r.student?.studentId}) ·{" "}
-                            {r.student?.major || "—"} · semester {r.student?.currentSemester ?? "—"} · GPA{" "}
-                            {r.student?.gpa ?? "—"}
-                          </p>
-                          <p>
-                            <strong>Course:</strong> {r.courseCode} – {r.courseName}
-                          </p>
-                          <p>
-                            <strong>Requesting advisor:</strong> {r.advisor?.fullName} ({r.advisor?.email})
-                          </p>
-                          <p>
-                            <strong>Reason type:</strong> {REASON_TYPES[r.reasonType] || r.reasonType}
-                          </p>
-                          <p>
-                            <strong>Advisor's explanation:</strong> {r.reason}
-                          </p>
-
-                          {r.status !== "pending" && (
-                            <p>
-                              <strong>Decision:</strong> {statusLabel(r.status)}
-                              {r.decidedBy?.fullName ? ` by ${r.decidedBy.fullName}` : ""}
-                              {r.decidedAt ? ` on ${new Date(r.decidedAt).toLocaleString()}` : ""}
-                              {r.decisionNote ? ` — ${r.decisionNote}` : ""}
-                            </p>
-                          )}
-
-                          {/* Requirement 69: decision form, only while the request is pending */}
-                          {r.status === "pending" && (
-                            <div className="lookup-form" style={{ marginTop: "16px" }}>
-                              <label htmlFor={`removal-note-${r._id}`}>Response note (required)</label>
-                              <textarea
-                                id={`removal-note-${r._id}`}
-                                rows={3}
-                                maxLength={1000}
-                                value={notes[r._id] || ""}
-                                onChange={(e) =>
-                                  setNotes((prev) => ({ ...prev, [r._id]: e.target.value }))
-                                }
-                              />
-
-                              {decisionError && (
-                                <div className="assign-feedback error" style={{ marginTop: "8px" }}>
-                                  {decisionError}
-                                </div>
-                              )}
-
-                              <div className="lookup-row" style={{ marginTop: "12px" }}>
-                                <button
-                                  type="button"
-                                  className="button primary"
-                                  disabled={deciding}
-                                  onClick={() => handleDecision(r, "approved")}
-                                >
-                                  Approve
-                                </button>
-                                <button
-                                  type="button"
-                                  className="button secondary"
-                                  disabled={deciding}
-                                  onClick={() => handleDecision(r, "rejected")}
-                                >
-                                  Reject
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+            <Pager paged={paged} noun="requests" />
+          </>
+        )
       )}
 
-      <Pager paged={paged} noun="requests" />
+      {/* Requirement 68: the details of the selected request */}
+      {selected && (
+        <RequestDetailDialog
+          title="Mandatory-course removal request"
+          subtitle={`${selected.courseCode}${selected.courseName ? ` – ${selected.courseName}` : ""}`}
+          badge={<Badge tone={STATUS_TONES[selected.status] || "muted"}>{statusLabel(selected.status)}</Badge>}
+          onClose={() => setSelectedId(null)}
+        >
+          <div className="rq-grid">
+            <DetailSection title="Student">
+              <Facts
+                items={[
+                  ["Name", selected.student?.fullName],
+                  ["Student ID", selected.student?.studentId],
+                  ["Major", selected.student?.major],
+                  ["Semester", selected.student?.currentSemester],
+                  ["GPA", selected.student?.gpa],
+                ]}
+              />
+            </DetailSection>
+
+            <DetailSection title="Request">
+              <Facts
+                items={[
+                  ["Course", `${selected.courseCode}${selected.courseName ? ` – ${selected.courseName}` : ""}`],
+                  ["Reason type", REASON_TYPES[selected.reasonType] || selected.reasonType],
+                  ["Requesting advisor", selected.advisor?.fullName],
+                  ["Advisor email", selected.advisor?.email],
+                  ["Submitted", longDate(selected.createdAt)],
+                ]}
+              />
+            </DetailSection>
+          </div>
+
+          <DetailSection title="Advisor's explanation" wide>
+            <blockquote className="rq-quote">{selected.reason || "No explanation was given."}</blockquote>
+          </DetailSection>
+
+          {selected.status !== "pending" && (
+            <DetailSection title="Decision" wide>
+              <Facts
+                items={[
+                  ["Decision", <Badge key="d" tone={STATUS_TONES[selected.status] || "muted"}>{statusLabel(selected.status)}</Badge>],
+                  ["Decided by", selected.decidedBy?.fullName],
+                  ["Decided on", longDate(selected.decidedAt)],
+                  ["Response note", selected.decisionNote],
+                ]}
+              />
+            </DetailSection>
+          )}
+
+          {/* Requirement 69: decision form, only while the request is pending */}
+          {selected.status === "pending" && (
+            <DetailSection title="Your decision" wide>
+              <div className="rq-decision">
+                <label htmlFor={`removal-note-${selected._id}`}>Response note (required)</label>
+                <textarea
+                  id={`removal-note-${selected._id}`}
+                  rows={3}
+                  maxLength={1000}
+                  placeholder="Explain your decision to the advisor"
+                  value={notes[selected._id] || ""}
+                  onChange={(e) => setNotes((prev) => ({ ...prev, [selected._id]: e.target.value }))}
+                />
+
+                {decisionError && <div className="assign-feedback error">{decisionError}</div>}
+
+                <div className="rq-actions">
+                  <button type="button" className="button primary" disabled={deciding} onClick={() => handleDecision(selected, "approved")}>
+                    Approve
+                  </button>
+                  <button type="button" className="button secondary" disabled={deciding} onClick={() => handleDecision(selected, "rejected")}>
+                    Reject
+                  </button>
+                </div>
+              </div>
+            </DetailSection>
+          )}
+        </RequestDetailDialog>
+      )}
     </div>
   );
 }
