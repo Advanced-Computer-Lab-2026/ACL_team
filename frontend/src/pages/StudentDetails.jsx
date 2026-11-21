@@ -111,8 +111,7 @@ function StudentDetails() {
       ? null
       : student.enrollmentStatus;
   const facts = [
-    ["Faculty", student.faculty],
-    ["Major", student.major],
+    ["Faculty / Major", [student.faculty, student.major].filter(hasValue).join(" / ")],
     ["GPA", student.gpa],
     ["Standing", isAdvising ? student.academicStanding : null],
     ["Study group", studyGroup],
