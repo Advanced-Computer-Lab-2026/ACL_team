@@ -453,7 +453,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
         </div>
       </div>
 
-      {!isSelf && <AdvisingSummary studentId={studentId} collapsible defaultOpen={false} />}
+      {!isSelf && <AdvisingSummary studentId={studentId} />}
 
       {!isSelf && (
         <div>
