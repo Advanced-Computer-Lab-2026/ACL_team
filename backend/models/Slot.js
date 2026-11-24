@@ -115,40 +115,47 @@ slotSchema.statics.createOverflowGroup = async function (fullSlot) {
   throw new Error("Could not create a new group for the full slot.");
 };
 
+// When a slot has just filled up and no twin with free seats exists, create one.
+// Returns the new group, or null when none was needed.
+slotSchema.statics.ensureOverflowGroup = async function (slot) {
+  if (slot.assignedCount < slot.maxCapacity) return null;
+
+  const spare = await this.exists({
+    offering: slot.offering,
+    type: slot.type,
+    ...(slot.type === "Lecture" ? {} : { lectureGroup: slot.lectureGroup ?? null }),
+    day: slot.day,
+    startTime: slot.startTime,
+    _id: { $ne: slot._id },
+    ...HAS_ROOM,
+  });
+
+  return spare ? null : this.createOverflowGroup(slot);
+};
+
 // Take one seat atomically: two students at once can never exceed maxCapacity.
 // If that seat fills the slot and no twin with free seats exists, create one.
-slotSchema.statics.reserveSeat = async function (slotId) {
+// Inside a transaction (options.session) the overflow group is NOT created, because a
+// failed insert would abort the transaction: the caller runs ensureOverflowGroup after commit.
+slotSchema.statics.reserveSeat = async function (slotId, { session } = {}) {
   const slot = await this.findOneAndUpdate(
     { _id: slotId, ...HAS_ROOM },
     { $inc: { assignedCount: 1 } },
-    { returnDocument: "after" }
+    { returnDocument: "after", session }
   );
 
   if (!slot) return { ok: false };
 
-  let overflowGroup = null;
-
-  if (slot.assignedCount >= slot.maxCapacity) {
-    const spare = await this.exists({
-      offering: slot.offering,
-      type: slot.type,
-      ...(slot.type === "Lecture" ? {} : { lectureGroup: slot.lectureGroup ?? null }),
-      day: slot.day,
-      startTime: slot.startTime,
-      _id: { $ne: slot._id },
-      ...HAS_ROOM,
-    });
-
-    if (!spare) overflowGroup = await this.createOverflowGroup(slot);
-  }
+  const overflowGroup = session ? null : await this.ensureOverflowGroup(slot);
 
   return { ok: true, slot, overflowGroup };
 };
 
-slotSchema.statics.releaseSeat = async function (slotId) {
+slotSchema.statics.releaseSeat = async function (slotId, { session } = {}) {
   await this.updateOne(
     { _id: slotId, assignedCount: { $gt: 0 } },
-    { $inc: { assignedCount: -1 } }
+    { $inc: { assignedCount: -1 } },
+    { session }
   );
 };
 

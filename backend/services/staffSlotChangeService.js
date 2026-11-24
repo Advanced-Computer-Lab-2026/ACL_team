@@ -226,10 +226,12 @@ export async function getSlotChangeRequestDetail(user, requestId) {
   // Find available alternative slots
   let alternatives = [];
   if (request.status === "Pending") {
+    // The student's current slot is what is being compared against, not an alternative
     const allSlots = await Slot.find({
       course: request.course._id,
       type: request.slotType,
       term: request.term._id,
+      _id: { $ne: request.currentSlot?._id },
     }).lean();
 
     const studentSlots = schedule?.slots || [];
@@ -288,143 +290,180 @@ export async function getSlotChangeRequestDetail(user, requestId) {
   };
 }
 
-// Requirement: resolve a slot-change request (Approve or Reject)
-export async function resolveSlotChangeRequest(user, requestId, resolution) {
-  const { status, replacementSlotId, responseNote } = resolution;
+// The two answers staff can give; "Pending" and "Withdrawn" are not decisions
+const DECISIONS = ["Approved", "Rejected"];
 
-  if (!SLOT_CHANGE_STATUSES.includes(status)) {
-    throw new SlotChangeError(400, "INVALID_STATUS", "The resolution status is invalid.");
+// A replacement can only be applied while the completed schedule is still under the student's review
+const OPEN_SCHEDULE_STATUSES = ["Ready for Student Review", "Change Request Pending"];
+
+// Requirement 48: approve (choosing the exact replacement slot) or reject a slot-change request.
+//
+// Everything that changes - the request, both seat counts and the schedule - happens in ONE
+// transaction, and the request is only claimed while it is still Pending. So two staff members
+// answering at once, or the student withdrawing at the same moment, can never both succeed, and
+// a failed step (full slot, clash, closed schedule) leaves every seat count exactly as it was.
+export async function resolveSlotChangeRequest(user, requestId, resolution = {}) {
+  const { status, replacementSlotId } = resolution;
+  const responseNote = typeof resolution.responseNote === "string" ? resolution.responseNote.trim() : "";
+
+  if (!DECISIONS.includes(status)) {
+    throw new SlotChangeError(400, "INVALID_STATUS", "The decision must be Approved or Rejected.");
+  }
+
+  if (responseNote.length > 500) {
+    throw new SlotChangeError(400, "NOTE_TOO_LONG", "The response note can be at most 500 characters.");
   }
 
   if (!mongoose.isValidObjectId(requestId)) {
     throw new SlotChangeError(404, "REQUEST_NOT_FOUND", "That request could not be found.");
   }
 
-  const request = await SlotChangeRequest.findById(requestId)
-    .populate("course")
-    .populate("currentSlot")
-    .populate("term")
-    .lean();
+  if (status === "Approved" && !mongoose.isValidObjectId(replacementSlotId)) {
+    throw new SlotChangeError(400, "REPLACEMENT_SLOT_REQUIRED", "A valid replacement slot must be selected for approval.");
+  }
+
+  const request = await SlotChangeRequest.findById(requestId).populate("course", "code").lean();
 
   if (!request || request.status !== "Pending") {
     throw new SlotChangeError(409, "REQUEST_NOT_PENDING", "Only pending requests can be resolved.");
   }
 
   const student = await User.findById(request.student).select("assignedAdvisor").lean();
-  const allowed = student && (isCoordinator(user) || String(student.assignedAdvisor?._id ?? "") === String(user._id));
+  const allowed = student && (isCoordinator(user) || String(student.assignedAdvisor ?? "") === String(user._id));
+
   if (!allowed) {
     throw new SlotChangeError(403, "FORBIDDEN", "You are not authorized to resolve this request.");
   }
 
   const session = await mongoose.startSession();
-  session.startTransaction();
+  let filledSlot = null;
+  let scheduleReadyForReview = false;
 
   try {
-    if (status === "Approved") {
-      if (!replacementSlotId || !mongoose.isValidObjectId(replacementSlotId)) {
-        throw new SlotChangeError(400, "REPLACEMENT_SLOT_REQUIRED", "A valid replacement slot must be selected for approval.");
-      }
+    // withTransaction retries on write conflicts; a retry finds the request already claimed
+    await session.withTransaction(async () => {
+      filledSlot = null;
+      scheduleReadyForReview = false;
 
-      const replacementSlot = await Slot.findById(replacementSlotId).lean();
-      if (!replacementSlot) {
-        throw new SlotChangeError(404, "SLOT_NOT_FOUND", "The selected replacement slot was not found.");
-      }
-
-      // Validate course, type, and term
-      if (String(replacementSlot.course) !== String(request.course._id) ||
-          replacementSlot.type !== request.slotType ||
-          String(replacementSlot.term) !== String(request.term._id)) {
-        throw new SlotChangeError(400, "INVALID_REPLACEMENT", "The replacement slot must match the requested course, type, and term.");
-      }
-
-      // Validate capacity
-      if (replacementSlot.assignedCount >= replacementSlot.maxCapacity) {
-        throw new SlotChangeError(409, "SLOT_FULL", "The selected replacement slot is already full.");
-      }
-
-      // Validate clashes
-      const schedule = await StudentSchedule.findById(request.schedule).populate("slots").lean();
-      const studentSlots = schedule?.slots || [];
-      // The slot being replaced does not count; any other slot of the schedule that overlaps is a clash
-      const clashWith = studentSlots.find(
-        (s) => String(s._id) !== String(request.currentSlot._id) && slotsOverlap(replacementSlot, s)
+      // Claim the request first: only one answer (or a withdrawal) can ever win
+      const claimed = await SlotChangeRequest.findOneAndUpdate(
+        { _id: requestId, status: "Pending" },
+        {
+          $set: {
+            status,
+            resolvedBy: user._id,
+            resolvedAt: new Date(),
+            responseNote,
+            ...(status === "Approved" ? { replacementSlot: replacementSlotId } : {}),
+          },
+        },
+        { session, returnDocument: "after" }
       );
 
-      if (clashWith) {
-        throw new SlotChangeError(
-          409,
-          "TIMETABLE_CLASH",
-          `The replacement slot overlaps another slot in the student's schedule (${clashWith.type} group ${clashWith.groupNumber}, ${clashWith.day} ${clashWith.startTime}-${clashWith.endTime}), so it cannot be approved.`
+      if (!claimed) {
+        throw new SlotChangeError(409, "REQUEST_NOT_PENDING", "This request has just been answered or withdrawn.");
+      }
+
+      if (status === "Approved") {
+        const schedule = await StudentSchedule.findById(request.schedule).session(session).lean();
+
+        if (!schedule || !OPEN_SCHEDULE_STATUSES.includes(schedule.status)) {
+          throw new SlotChangeError(
+            409,
+            "SCHEDULE_NOT_OPEN",
+            `The schedule is ${schedule?.status ?? "missing"}, so a replacement slot can no longer be applied.`
+          );
+        }
+
+        if (!schedule.slots.some((id) => String(id) === String(request.currentSlot))) {
+          throw new SlotChangeError(409, "SLOT_NO_LONGER_ASSIGNED", "The slot in this request is no longer part of the student's schedule.");
+        }
+
+        if (String(replacementSlotId) === String(request.currentSlot)) {
+          throw new SlotChangeError(400, "SAME_SLOT", "Choose a different slot from the one the student already has.");
+        }
+
+        const replacement = await Slot.findById(replacementSlotId).session(session).lean();
+
+        if (!replacement) {
+          throw new SlotChangeError(404, "SLOT_NOT_FOUND", "The selected replacement slot was not found.");
+        }
+
+        if (
+          String(replacement.course) !== String(request.course._id) ||
+          replacement.type !== request.slotType ||
+          String(replacement.term) !== String(request.term)
+        ) {
+          throw new SlotChangeError(400, "INVALID_REPLACEMENT", "The replacement slot must match the requested course, type, and term.");
+        }
+
+        // Revalidate clashes against the schedule as it is now; the slot being replaced does not count
+        const otherSlots = await Slot.find({ _id: { $in: schedule.slots, $ne: request.currentSlot } }).session(session).lean();
+        const clashWith = otherSlots.find((s) => slotsOverlap(replacement, s));
+
+        if (clashWith) {
+          throw new SlotChangeError(
+            409,
+            "TIMETABLE_CLASH",
+            `The replacement slot overlaps another slot in the student's schedule (${clashWith.type} group ${clashWith.groupNumber}, ${clashWith.day} ${clashWith.startTime}-${clashWith.endTime}), so it cannot be approved.`
+          );
+        }
+
+        // Revalidate capacity: the conditional increment is the check, so the last seat cannot go twice
+        const reserved = await Slot.reserveSeat(replacementSlotId, { session });
+
+        if (!reserved.ok) {
+          throw new SlotChangeError(409, "SLOT_FULL", "The selected replacement slot is already full.");
+        }
+
+        filledSlot = reserved.slot;
+        await Slot.releaseSeat(request.currentSlot, { session });
+
+        await StudentSchedule.updateOne(
+          { _id: request.schedule },
+          { $set: { "slots.$[elem]": replacement._id } },
+          { arrayFilters: [{ elem: request.currentSlot }], session }
         );
       }
 
-      // Atomic Seat Updates
-      await Slot.releaseSeat(request.currentSlot._id);
-      const reserveResult = await Slot.reserveSeat(replacementSlotId);
-      if (!reserveResult.ok) {
-        throw new SlotChangeError(409, "RESERVATION_FAILED", "Could not reserve a seat in the replacement slot.");
+      // The schedule stays under review; with no open request left it waits for the student again
+      const stillPending = await SlotChangeRequest.exists({ schedule: request.schedule, status: "Pending" }).session(session);
+
+      if (!stillPending) {
+        const result = await StudentSchedule.updateOne(
+          { _id: request.schedule, status: "Change Request Pending" },
+          { $set: { status: "Ready for Student Review", blockingStep: "Student to review the schedule" } },
+          { session }
+        );
+        scheduleReadyForReview = result.modifiedCount === 1;
       }
-
-      // Update Student Schedule
-      await StudentSchedule.updateOne(
-        { _id: request.schedule },
-        { $set: { "slots.$[elem]": replacementSlotId } },
-        { arrayFilters: [{ "elem": request.currentSlot._id }], session }
-      );
-
-      await SlotChangeRequest.findByIdAndUpdate(requestId, {
-        status: "Approved",
-        replacementSlot: replacementSlotId,
-        resolvedBy: user._id,
-        resolvedAt: new Date(),
-        responseNote: responseNote?.trim(),
-      }, { session });
-    } else {
-      // Rejected
-      await SlotChangeRequest.findByIdAndUpdate(requestId, {
-        status: "Rejected",
-        resolvedBy: user._id,
-        resolvedAt: new Date(),
-        responseNote: responseNote?.trim(),
-      }, { session });
-    }
-
-    // Schedule Status Management: Revert to 'Ready for Student Review' if no more pending requests
-    const stillPending = await SlotChangeRequest.exists({ schedule: request.schedule, status: "Pending" }).session(session);
-    let scheduleReadyForReview = false;
-    if (!stillPending) {
-      const result = await StudentSchedule.updateOne(
-        { _id: request.schedule, status: "Change Request Pending" },
-        { $set: { status: "Ready for Student Review", blockingStep: "Student to review the schedule" } },
-        { session }
-      );
-      scheduleReadyForReview = result.modifiedCount === 1;
-    }
-
-    await session.commitTransaction();
-    if (scheduleReadyForReview) {
-      await notifyStudent(request.student, "advising", {
-        title: "Your schedule is ready for review",
-        message: "Your advisor has resolved the open slot-change requests. Review your updated schedule.",
-        type: "advisingScheduleReadyForReview",
-        link: "/schedule",
-      });
-    }
-
-    await notifyStudent(request.student, "advising", {
-      title: `Your slot-change request was ${status.toLowerCase()}`,
-      message: responseNote?.trim()
-        ? `Your request for ${request.course.code} was ${status.toLowerCase()}: ${responseNote.trim()}`
-        : `Your request for ${request.course.code} was ${status.toLowerCase()}.`,
-      type: status === "Approved" ? "slotChangeApproved" : "slotChangeRejected",
-      link: "/slot-changes",
     });
-  } catch (error) {
-    await session.abortTransaction();
-    throw error;
   } finally {
-    session.endSession();
+    await session.endSession();
   }
+
+  // After commit: none of these can undo the decision if they fail
+  if (filledSlot) {
+    await Slot.ensureOverflowGroup(filledSlot).catch((error) => console.error("ensureOverflowGroup:", error));
+  }
+
+  if (scheduleReadyForReview) {
+    await notifyStudent(request.student, "advising", {
+      title: "Your schedule is ready for review",
+      message: "Your advisor has resolved the open slot-change requests. Review your updated schedule.",
+      type: "advisingScheduleReadyForReview",
+      link: "/schedule",
+    });
+  }
+
+  await notifyStudent(request.student, "advising", {
+    title: `Your slot-change request was ${status.toLowerCase()}`,
+    message: responseNote
+      ? `Your request for ${request.course.code} was ${status.toLowerCase()}: ${responseNote}`
+      : `Your request for ${request.course.code} was ${status.toLowerCase()}.`,
+    type: status === "Approved" ? "slotChangeApproved" : "slotChangeRejected",
+    link: "/slot-changes",
+  });
 
   return { ok: true };
 }

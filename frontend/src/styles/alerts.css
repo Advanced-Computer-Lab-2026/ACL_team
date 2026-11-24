@@ -1503,23 +1503,23 @@ button.bsg-option.preview:hover:not(:disabled) {
 }
 
 .resp-choice {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .resp-decision {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 14px 18px;
+  gap: 6px;
+  padding: 6px 14px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 999px;
   background: var(--surface);
   color: var(--muted);
   font: inherit;
-  font-size: 1rem;
+  font-size: 0.85rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1611,7 +1611,9 @@ button.bsg-option.preview:hover:not(:disabled) {
 
 .resp-submit {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 12px;
 }
 
 .resp-submit .button {
@@ -1619,8 +1621,7 @@ button.bsg-option.preview:hover:not(:disabled) {
   font-size: 1rem;
 }
 
-@media (max-width: 700px) {
-  .resp-choice {
-    grid-template-columns: 1fr;
-  }
+.resp-hint {
+  color: var(--muted);
+  font-size: 0.85rem;
 }

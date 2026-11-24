@@ -1,6 +1,7 @@
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
 import { findWorkingTerm } from "./dashboardService.js";
+import { expireOverdueSwapRequests } from "./swapRequestService.js";
 
 /*
 | Requirement 122 - the coordinator's pending-work dashboard.
@@ -66,6 +67,10 @@ const advisorOf = (student) =>
 
 export async function getPendingWork(now = new Date()) {
   const working = await findWorkingTerm(now);
+
+  // Swap requests expire lazily; settle any overdue ones first so no student is shown
+  // as "Swap Request Open" after the swap deadline has passed
+  if (working.term) await expireOverdueSwapRequests({ term: working.term._id }, now);
 
   const students = await User.find({ role: "student", active: { $ne: false } })
     .select("fullName studentId studentType assignedAdvisor")
