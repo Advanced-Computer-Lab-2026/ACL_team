@@ -24,6 +24,7 @@ export function useToast() {
 /*
 | const confirm = useConfirm();
 | if (!(await confirm({ title, message, confirmLabel, tone: "danger" }))) return;
+| A message with only an OK button: confirm({ title, message, confirmLabel: "OK", hideCancel: true })
 */
 export function useConfirm() {
   return useFeedback().confirm;

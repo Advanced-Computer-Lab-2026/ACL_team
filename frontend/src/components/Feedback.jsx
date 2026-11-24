@@ -118,9 +118,12 @@ function ConfirmDialog({ request, onAnswer }) {
         {request.message && <p>{request.message}</p>}
 
         <div className="confirm-actions">
-          <button type="button" className="button secondary" onClick={() => onAnswer(false)}>
-            {request.cancelLabel ?? "Cancel"}
-          </button>
+          {/* hideCancel turns the dialog into a message with a single OK button */}
+          {!request.hideCancel && (
+            <button type="button" className="button secondary" onClick={() => onAnswer(false)}>
+              {request.cancelLabel ?? "Cancel"}
+            </button>
+          )}
 
           <button
             type="button"

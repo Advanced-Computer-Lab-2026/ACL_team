@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, CircleAlert, Check, X, AlertTriangle } from "luc
 
 import { getStaffSlotChangeRequest, resolveStaffSlotChangeRequest } from "../services/staffSlotChangeService.js";
 import PersonCard, { FactsGrid } from "../components/PersonCard.jsx";
+import { useConfirm } from "../components/feedbackContext.js";
 
 const formatDate = (value) =>
   value
@@ -19,9 +20,11 @@ function StaffSlotChangeDetail() {
   const [request, setRequest] = useState(null);
   const [error, setError] = useState("");
   const [resolving, setResolving] = useState(false);
+  const confirm = useConfirm();
 
+  // No decision is picked until Approve or Reject is clicked; the slots appear only after Approve
   const [resolution, setResolution] = useState({
-    status: "Approved",
+    status: "",
     replacementSlotId: "",
     responseNote: "",
   });
@@ -52,7 +55,23 @@ function StaffSlotChangeDetail() {
       const updated = await getStaffSlotChangeRequest(requestId);
       setRequest(updated);
     } catch (err) {
-      setError(err.response?.data?.message || "The request could not be resolved.");
+      // A refused answer (clash, full slot, ...) is shown in a dialog; the page and the choices stay as they were
+      const code = err.response?.data?.code;
+      const title =
+        code === "TIMETABLE_CLASH" ? "Timetable clash" : code === "SLOT_FULL" ? "Slot is full" : "Response not sent";
+
+      confirm({
+        title,
+        message: err.response?.data?.message || "The request could not be resolved.",
+        confirmLabel: "OK",
+        tone: "danger",
+        hideCancel: true,
+      });
+
+      // The request was answered or withdrawn meanwhile: show its current state
+      if (code === "REQUEST_NOT_PENDING") {
+        getStaffSlotChangeRequest(requestId).then(setRequest).catch(() => {});
+      }
     } finally {
       setResolving(false);
     }
@@ -153,7 +172,7 @@ function StaffSlotChangeDetail() {
                   className={`resp-decision approve${resolution.status === "Approved" ? " on" : ""}`}
                   onClick={() => setResolution({ ...resolution, status: "Approved" })}
                 >
-                  <Check size={18} aria-hidden="true" /> Approve
+                  <Check size={14} aria-hidden="true" /> Approve
                 </button>
 
                 <button
@@ -163,7 +182,7 @@ function StaffSlotChangeDetail() {
                   className={`resp-decision reject${resolution.status === "Rejected" ? " on" : ""}`}
                   onClick={() => setResolution({ ...resolution, status: "Rejected", replacementSlotId: "" })}
                 >
-                  <X size={18} aria-hidden="true" /> Reject
+                  <X size={14} aria-hidden="true" /> Reject
                 </button>
               </div>
 
@@ -205,21 +224,32 @@ function StaffSlotChangeDetail() {
                 </div>
               )}
 
-              <div className="resp-block">
-                <h3>Note to the student</h3>
-                <textarea
-                  rows={3}
-                  value={resolution.responseNote}
-                  onChange={(e) => setResolution({ ...resolution, responseNote: e.target.value })}
-                  placeholder="Optional. Explain the decision to the student"
-                />
-              </div>
+              {resolution.status && (
+                <div className="resp-block">
+                  <h3>Note to the student</h3>
+                  <textarea
+                    rows={3}
+                    value={resolution.responseNote}
+                    onChange={(e) => setResolution({ ...resolution, responseNote: e.target.value })}
+                    placeholder="Optional. Explain the decision to the student"
+                  />
+                </div>
+              )}
 
-              <div className="resp-submit">
-                <button type="submit" className="button" disabled={resolving}>
-                  {resolving ? "Sending..." : "Submit response"}
-                </button>
-              </div>
+              {resolution.status && (
+                <div className="resp-submit">
+                  {resolution.status === "Approved" && !resolution.replacementSlotId && (
+                    <small className="resp-hint">Choose the new slot to approve.</small>
+                  )}
+                  <button
+                    type="submit"
+                    className="button primary"
+                    disabled={resolving || (resolution.status === "Approved" && !resolution.replacementSlotId)}
+                  >
+                    {resolving ? "Sending..." : "Submit response"}
+                  </button>
+                </div>
+              )}
             </form>
           )}
         </div>
