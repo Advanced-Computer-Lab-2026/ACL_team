@@ -207,3 +207,39 @@
   height: 46px;
   box-sizing: border-box;
 }
+
+/* ------------------------------------------------------------ request details as a whole page (same content as the dialog) */
+
+.rq-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: min(980px, 100%);
+}
+
+.rq-page-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.rq-page-header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.rq-page-header h1 {
+  margin: 0;
+}
+
+.rq-page-header p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.rq-page-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
