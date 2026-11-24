@@ -310,13 +310,22 @@ export const NAV_GROUPS = [
     paths: ["/advisor/students", "/", "/student-preferences"],
   },
   {
-    // Slot-change requests (Reqs 43-48), mandatory-course removal requests (Reqs 65-69),
-    // extra-hours requests and exit-exam requests (Req 109), in this order
+    // Slot-change requests (Reqs 43-48), mandatory-course removal requests (Reqs 65-69)
+    // and extra-hours requests, in this order
     id: "requests",
     label: "Requests",
     icon: Inbox,
     roles: ["coordinator"],
-    paths: ["/slot-change-requests", "/coordinator/mandatory-removals", "/extra-hours-requests", "/exit-exams"],
+    paths: ["/slot-change-requests", "/coordinator/mandatory-removals", "/extra-hours-requests"],
+  },
+  {
+    // Graduation-plan reviews (Reqs 103-107, 110-114) and exit-exam requests (Req 109) together
+    id: "graduation",
+    label: "Graduation plans",
+    icon: GraduationCap,
+    roles: ["coordinator"],
+    paths: ["/graduation-plans/review", "/exit-exams"],
+    labels: { "/graduation-plans/review": "Plan reviews" },
   },
   {
     id: "academics",

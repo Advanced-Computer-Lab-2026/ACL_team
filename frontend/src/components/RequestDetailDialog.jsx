@@ -48,6 +48,23 @@ export function RequestDetailDialog({ title, subtitle, badge, onClose, children 
   );
 }
 
+// The same details as RequestDetailDialog, shown as a whole page (the top bar's Back button returns to the list)
+export function RequestDetailPage({ title, subtitle, badge, children }) {
+  return (
+    <div className="rq-page">
+      <header className="rq-page-header">
+        <div>
+          <h1>{title}</h1>
+          {subtitle && <p>{subtitle}</p>}
+        </div>
+        {badge}
+      </header>
+
+      <div className="rq-page-body">{children}</div>
+    </div>
+  );
+}
+
 export function DetailSection({ title, badge = null, children, wide = false }) {
   return (
     <section className={`rq-section${wide ? " wide" : ""}`}>

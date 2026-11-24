@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Eye, Search, SearchX, X } from "lucide-react";
-import { Badge, DetailSection, Facts, RequestDetailDialog, longDate, shortDate } from "../components/RequestDetailDialog.jsx";
+import { Badge, DetailSection, Facts, RequestDetailPage, longDate, shortDate } from "../components/RequestDetailDialog.jsx";
 import GuideLink from "../components/GuideLink.jsx";
 import ExtraHoursHistory from "../components/ExtraHoursHistory.jsx";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   getExtraHoursRequestsForCoordinator,
   decideExtraHoursRequest,
@@ -80,7 +80,11 @@ function ExtraHoursRequests() {
   const [searchInput, setSearchInput] = useState(query);
   const [requests, setRequests] = useState([]);
   const [advisors, setAdvisors] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
+  // The details open as their own page at <list path>/<request id>; the list keeps its search and filters
+  const { requestId } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const listPath = requestId ? location.pathname.slice(0, location.pathname.lastIndexOf("/")) : location.pathname;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -135,7 +139,8 @@ function ExtraHoursRequests() {
       try {
         setLoading(true);
         setError("");
-        const data = await getExtraHoursRequestsForCoordinator(query, filters);
+        // The details page looks the request up without the list's filters, so a decision never hides it
+        const data = requestId ? await getExtraHoursRequestsForCoordinator("", {}) : await getExtraHoursRequestsForCoordinator(query, filters);
         if (!cancelled) setRequests(data.requests || []);
       } catch (err) {
         if (!cancelled) {
@@ -151,7 +156,7 @@ function ExtraHoursRequests() {
     return () => {
       cancelled = true;
     };
-  }, [searchParams, isCoordinator, reloadKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searchParams, isCoordinator, reloadKey, requestId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function handleFilterChange(e) {
     updateParams({ [e.target.name]: e.target.value });
@@ -194,7 +199,6 @@ function ExtraHoursRequests() {
         delete next[request._id];
         return next;
       });
-      setSelectedId(null);
       setReloadKey((k) => k + 1);
     } catch (err) {
       setDecisionError(errorMessage(err, "Could not save the decision."));
@@ -217,7 +221,7 @@ function ExtraHoursRequests() {
   }
 
   const hasActiveFilters = Boolean(query) || FILTER_KEYS.some((key) => filters[key]);
-  const selected = requests.find((r) => r._id === selectedId) || null;
+  const selected = requests.find((r) => r._id === requestId) || null;
 
   const decisionTone = (value) => DECISION_TONES[value] || "muted";
   const settlementTone = (value) => SETTLEMENT_TONES[value] || "muted";
@@ -229,6 +233,8 @@ function ExtraHoursRequests() {
 
   return (
     <div className="student-directory-page">
+      {!requestId && (
+      <>
       <div className="student-directory-header">
         <div>
           <h1>Extra-Hours Requests</h1>
@@ -362,7 +368,7 @@ function ExtraHoursRequests() {
                           aria-label="View details"
                           onClick={() => {
                             setDecisionError("");
-                            setSelectedId(r._id);
+                            navigate(`${listPath}/${r._id}${location.search}`);
                           }}
                         >
                           <Eye size={16} aria-hidden="true" />
@@ -379,11 +385,19 @@ function ExtraHoursRequests() {
         )
       )}
 
-      {selected && (
-        <RequestDetailDialog
+      </>
+      )}
+
+      {/* The details page */}
+      {requestId && (
+        error ? (
+          <div className="student-directory-error">{error}</div>
+        ) : !selected ? (
+          <div className="student-directory-loading">{loading ? "Loading the request..." : "This request could not be found."}</div>
+        ) : (
+        <RequestDetailPage
           title="Extra-hours request"
           badge={<Badge tone={decisionTone(selected.decision)}>{labelFor(DECISIONS, selected.decision)}</Badge>}
-          onClose={() => setSelectedId(null)}
         >
           <div className="rq-grid">
             <DetailSection title="Student and advisor">
@@ -510,7 +524,8 @@ function ExtraHoursRequests() {
               </div>
             </DetailSection>
           )}
-        </RequestDetailDialog>
+        </RequestDetailPage>
+        )
       )}
     </div>
   );
