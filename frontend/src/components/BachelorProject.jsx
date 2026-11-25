@@ -73,12 +73,12 @@ function BachelorProject({ draft, eligibility, onAdd, onRemove }) {
       {project ? (
         <>
           <p>
-            Included in <strong>{project.season}</strong>.{" "}
-            <GuideLink label="Rules for the courses that go with it" title="Bachelor project rules">
+            Included in <strong>{project.season}</strong>.
+          </p>
+          <GuideLink label="Rules for the courses that go with it" title="Bachelor project rules">
               <p>Up to four other courses may go with the bachelor project: at most two core and two humanities courses.</p>
               <p>Their hours all count as extra hours, so they follow the extra-hours approval and payment flow.</p>
-            </GuideLink>
-          </p>
+          </GuideLink>
           {draft.editable && (
             <button className="button secondary" onClick={() => run(onRemove)} disabled={busy}>
               {busy ? "Removing..." : "Remove bachelor project"}

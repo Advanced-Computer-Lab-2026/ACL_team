@@ -93,6 +93,8 @@ const schema = new mongoose.Schema(
     decidedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     decidedAt: Date,
     withdrawnAt: Date,
+    // Last time the requesting advisor changed the courses, hours or note while it was pending
+    editedAt: Date,
   withdrawnBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     settlementOption: { type: String, enum: ["payNow", "nextInstallment"] },
     // notAvailable until a coordinator decides. Approval sets

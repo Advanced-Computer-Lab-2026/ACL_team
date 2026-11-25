@@ -17,6 +17,7 @@ import {
   getAllMandatoryRemovalRequests,
   decideMandatoryRemoval,
   requestExtraHours,
+  editExtraHours,
   getExtraHoursRequests,
   getAllExtraHoursRequests,
   getMyExtraHours,
@@ -266,6 +267,7 @@ router.get("/extra-hours-requests", requireCoordinator, getAllExtraHoursRequests
 router.patch("/extra-hours-requests/:requestId/decision",requireCoordinator,decideExtraHours);
 router.get("/my/extra-hours-requests", requireStudent, getMyExtraHours);
 router.patch("/extra-hours-requests/:requestId/withdraw", requireAdvisorOnly, withdrawExtraHours);
+router.patch("/extra-hours-requests/:requestId", requireAdvisorOnly, editExtraHours);
 router.patch(
   "/my/extra-hours-requests/:requestId/settlement",
   requireAdvisingStudent,

@@ -19,6 +19,7 @@ import {
   decideExtraHoursRequest,
   listMyExtraHoursRequests,
   withdrawExtraHoursRequest,
+  updateExtraHoursRequest,
   chooseExtraHoursSettlement,
 } from "../services/advisingService.js";
 import {
@@ -263,6 +264,22 @@ export async function requestExtraHours(req, res) {
   }
 }
 
+// The requesting advisor edits a pending extra-hours request
+export async function editExtraHours(req, res) {
+  try {
+    const { items, note } = req.body || {};
+    const result = await updateExtraHoursRequest({
+      requestId: req.params.requestId,
+      advisorId: req.user?._id || req.user?.id,
+      items,
+      note,
+    });
+    return res.status(200).json({ message: "Extra-hours request updated.", ...result });
+  } catch (error) {
+    return handleError(res, error);
+  }
+}
+
 export async function getExtraHoursRequests(req, res) {
   try {
     const result = await listStudentExtraHoursRequests(req.params.studentId);
@@ -311,7 +328,7 @@ export async function decideExtraHours(req, res) {
     const result = await decideExtraHoursRequest({ requestId, decision, note, coordinatorId });
 
     return res.status(200).json({
-      message: decision === "approved" ? "Request approved." : "Request rejected.",
+      message: decision === "approved" ? "Request approved. Eligibility checks confirmed." : "Request rejected.",
       ...result,
     });
   } catch (error) {

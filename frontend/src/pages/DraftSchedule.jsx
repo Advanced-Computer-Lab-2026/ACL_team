@@ -61,6 +61,45 @@ function DraftSchedule() {
   const [removingId, setRemovingId] = useState("");
   const [tab, setTab] = useState("mandatory");
 
+  /*
+   * "Show me" on a validation issue: open the tab that holds its cause, scroll to it and flash it.
+   * Course problems point at the course; slot problems (groups, clashes, seats) point at the courses
+   * in "In this draft", since the groups themselves are chosen in step 2.
+   */
+  function showCause(issue) {
+    const codes = issue.courses || [];
+    const tabFor = {
+      MANDATORY_NOT_SELECTED: "mandatory",
+      MISSING_MANDATORY: "mandatory",
+      NO_COURSES: "eligible",
+      BACHELOR_COURSE_LIMIT: "bachelor",
+    }[issue.type];
+    if (tabFor) setTab(tabFor);
+
+    // After the tab is shown
+    window.requestAnimationFrame(() => {
+      const byCode = (scope) =>
+        codes.map((code) => document.querySelector(`${scope} [data-course-code="${window.CSS.escape(code)}"]`));
+
+      let targets;
+      if (issue.type === "MISSING_MANDATORY") targets = byCode(".cc-main");
+      else if (tabFor) targets = [document.querySelector(".cc-main")];
+      else if (issue.type === "CREDIT_HOURS") targets = [document.querySelector(".cc-hours")];
+      else targets = byCode(".cc-tags");
+
+      targets = targets.filter(Boolean);
+      if (!targets.length) return;
+
+      targets[0].scrollIntoView({ behavior: "smooth", block: "center" });
+      for (const el of targets) {
+        el.classList.remove("jump-flash");
+        void el.offsetWidth; // restart the animation when the same link is pressed twice
+        el.classList.add("jump-flash");
+        window.setTimeout(() => el.classList.remove("jump-flash"), 2400);
+      }
+    });
+  }
+
   // Terms still open for advising; the earliest one is selected first
   useEffect(() => {
     getDraftTerms()
@@ -331,7 +370,7 @@ function DraftSchedule() {
                   ) : (
                     <ul className="cc-tags">
                       {draft.courses.map((course) => (
-                        <li key={course._id} className={course.mandatory ? "mandatory" : ""} title={`${course.name} · ${course.creditHours} h · ${course.mandatory ? "Mandatory" : "Other"}`}>
+                        <li key={course._id} data-course-code={course.code} className={course.mandatory ? "mandatory" : ""} title={`${course.name} · ${course.creditHours} h · ${course.mandatory ? "Mandatory" : "Other"}`}>
                           <span>{course.code}</span>
                           <small>{course.creditHours} h</small>
                           {draft.editable && !course.mandatory && (
@@ -350,7 +389,7 @@ function DraftSchedule() {
                   )}
                 </section>
 
-                <ValidationIssues validation={data.validation} />
+                <ValidationIssues validation={data.validation} onShow={showCause} />
                 </div>
 
                 {/* Saving and the next step */}

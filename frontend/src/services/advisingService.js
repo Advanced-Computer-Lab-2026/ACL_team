@@ -188,6 +188,12 @@ export async function getMyExtraHoursRequests() {
   const response = await api.get("/advising/my/extra-hours-requests");
   return response.data;
 }
+// The requesting advisor changes a pending request's courses, hours or note
+export async function updateExtraHoursRequest(requestId, payload) {
+  const { data } = await api.patch(`/advising/extra-hours-requests/${requestId}`, payload);
+  return data;
+}
+
 export async function withdrawExtraHoursRequest(requestId) {
   const { data } = await api.patch(`/advising/extra-hours-requests/${requestId}/withdraw`);
   return data;

@@ -1625,3 +1625,146 @@ button.bsg-option.preview:hover:not(:disabled) {
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* ------------------------------------------------------------ guides open inline, under their link */
+
+.guide {
+  display: block;
+}
+
+.guide-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.guide-chevron {
+  flex: none;
+  transition: transform 0.15s ease;
+}
+
+.guide-link[aria-expanded="true"] .guide-chevron {
+  transform: rotate(180deg);
+}
+
+.guide-expand {
+  margin-top: 8px;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--blue);
+  font-size: 0.92rem;
+  animation: guide-open 0.15s ease;
+}
+
+@keyframes guide-open {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+/* The validation box: the link stays at the end of the heading row; an opened panel takes the full width */
+.cc-pair > .validation-issues,
+.cc-pair > .validation-issues.has-issues {
+  flex-wrap: wrap;
+  height: auto;
+}
+
+.cc-pair .validation-issues > .guide {
+  margin-left: auto;
+}
+
+.cc-pair .validation-issues > .guide.open,
+.validation-issues > .vi-panel {
+  flex-basis: 100%;
+  margin-left: 0;
+}
+
+.vi-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vi-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vi-issues li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft, var(--surface));
+}
+
+.vi-issues li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vi-issues li strong {
+  font-size: 0.88rem;
+}
+
+.vi-issues li span {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.vi-show {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* "Show me": the cause it points at flashes once in the theme red */
+.jump-flash {
+  border-radius: 10px;
+  animation: jump-flash 2.4s ease;
+}
+
+@keyframes jump-flash {
+  0%,
+  60% {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+    background-color: color-mix(in srgb, var(--blue) 14%, transparent);
+  }
+  100% {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+  }
+}
+
+/* An opened validation panel grows only its own box; "In this draft" keeps its size */
+.cc-pair:has(.vi-panel, .validation-issues .guide.open) {
+  grid-auto-rows: auto;
+  align-items: start;
+}
+
+.cc-pair:has(.vi-panel, .validation-issues .guide.open) > * {
+  height: auto;
+}

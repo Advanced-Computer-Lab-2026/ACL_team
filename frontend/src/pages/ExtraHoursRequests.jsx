@@ -93,6 +93,8 @@ function ExtraHoursRequests() {
   const [deciding, setDeciding] = useState(false);
   const [decisionError, setDecisionError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  // Reject is allowed only after the current term's advising deadline (the server enforces it too)
+  const [deadline, setDeadline] = useState({ advisingDeadline: null, rejectionAllowed: true });
   // A page at a time; a new search or filter starts again at page 1
   const paged = usePaged(requests, 10, requests);
 
@@ -141,7 +143,13 @@ function ExtraHoursRequests() {
         setError("");
         // The details page looks the request up without the list's filters, so a decision never hides it
         const data = requestId ? await getExtraHoursRequestsForCoordinator("", {}) : await getExtraHoursRequestsForCoordinator(query, filters);
-        if (!cancelled) setRequests(data.requests || []);
+        if (!cancelled) {
+          setRequests(data.requests || []);
+          setDeadline({
+            advisingDeadline: data.advisingDeadline ?? null,
+            rejectionAllowed: data.rejectionAllowed ?? true,
+          });
+        }
       } catch (err) {
         if (!cancelled) {
           setRequests([]);
@@ -192,8 +200,19 @@ function ExtraHoursRequests() {
 
     try {
       setDeciding(true);
-      await decideExtraHoursRequest(request._id, decision, note);
-      toast.success(approving ? "Request approved." : "Request rejected.");
+      const result = await decideExtraHoursRequest(request._id, decision, note);
+      if (approving) {
+        // Approval confirms the eligibility rules (req 87): say which ones were checked
+        const e = result?.eligibility;
+        toast.success(
+          e
+            ? `Not on probation; ${request.requestedHours} of up to ${e.maxExtraHours} extra hour(s); ${e.totalHoursAfter} total hours within the limit.`
+            : "The request met every eligibility rule.",
+          "Eligibility checks confirmed"
+        );
+      } else {
+        toast.success("Request rejected.");
+      }
       setNotes((prev) => {
         const next = { ...prev };
         delete next[request._id];
@@ -463,7 +482,8 @@ function ExtraHoursRequests() {
           {/* The checks are one link: the guide it opens shows each result and what it means */}
           <DetailSection
             title="Eligibility checks"
-            badge={
+            wide
+          >
               <GuideLink label="View the checks" title="Eligibility checks">
                 <ul>
                   <li>
@@ -489,9 +509,7 @@ function ExtraHoursRequests() {
                   </li>
                 </ul>
               </GuideLink>
-            }
-            wide
-          />
+          </DetailSection>
 
           <DetailSection title="Status and decision history" wide>
             <ExtraHoursHistory request={selected} />
@@ -517,10 +535,24 @@ function ExtraHoursRequests() {
                   <button type="button" className="button approve" disabled={deciding} onClick={() => handleDecision(selected, "approved")}>
                     Approve
                   </button>
-                  <button type="button" className="button reject" disabled={deciding} onClick={() => handleDecision(selected, "rejected")}>
+                  <button
+                    type="button"
+                    className="button reject"
+                    disabled={deciding || !deadline.rejectionAllowed}
+                    title={deadline.rejectionAllowed ? undefined : "Available after the advising deadline"}
+                    onClick={() => handleDecision(selected, "rejected")}
+                  >
                     Reject
                   </button>
                 </div>
+
+                {!deadline.rejectionAllowed && (
+                  <p className="rq-hint">
+                    Reject becomes available after the advising deadline
+                    {deadline.advisingDeadline ? ` (${longDate(deadline.advisingDeadline)})` : ""}. Until then, approve the
+                    request or ask the advisor to edit or withdraw it.
+                  </p>
+                )}
               </div>
             </DetailSection>
           )}

@@ -57,6 +57,10 @@ export function historyOf(request, records = []) {
     note: request.note || null,
   });
 
+  if (request.editedAt) {
+    events.push({ key: "edited", label: "Request edited by the Advisor", at: request.editedAt, by: by(request.advisor), note: null });
+  }
+
   if (request.decision === "pending") {
     events.push({ key: "waiting", label: "Waiting for the Coordinator's decision", at: null, by: null, note: null });
     return events;

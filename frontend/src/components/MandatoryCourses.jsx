@@ -76,6 +76,7 @@ function MandatoryCourses({ mandatory, allowance, editable, selectedAt, termLabe
               {mandatory.candidates.map((c) => (
                 <tr
                   key={c.code}
+                  data-course-code={c.code}
                   className={c.offeredInTerm ? "" : "is-unavailable"}
                   onClick={editable && !c.offeredInTerm ? () => toggle(c) : undefined}
                 >
