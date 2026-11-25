@@ -5,13 +5,14 @@ import { ArrowLeft, ArrowRight, CircleAlert, Check, X, AlertTriangle } from "luc
 import { getStaffSlotChangeRequest, resolveStaffSlotChangeRequest } from "../services/staffSlotChangeService.js";
 import PersonCard, { FactsGrid } from "../components/PersonCard.jsx";
 import { useConfirm } from "../components/feedbackContext.js";
+import { slotNumberTitle } from "../utils/slotLabel.js";
 
 const formatDate = (value) =>
   value
     ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Cairo" })
     : "—";
 
-const slotText = (slot) => `${slot.type} group ${slot.groupNumber} · ${slot.day} ${slot.startTime}–${slot.endTime} · ${slot.room}`;
+const slotText = (slot) => `${slot.type === "Lecture" ? `Lecture group ${slot.groupNumber}` : `${slot.type} ${slot.groupNumber}`} · ${slot.day} ${slot.startTime}–${slot.endTime} · ${slot.room}`;
 
 // Requirement 46: one slot-change request in full
 function StaffSlotChangeDetail() {
@@ -209,7 +210,7 @@ function StaffSlotChangeDetail() {
                             {slot.day} {slot.startTime}–{slot.endTime}
                           </strong>
                           <span>
-                            Group {slot.groupNumber} · {slot.room}
+                            {slotNumberTitle(slot.type, slot.groupNumber)} · {slot.room}
                           </span>
                           <small>{slot.available ? `${slot.remainingCapacity} seats left` : "Full"}</small>
                           {slot.clashes && (

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { getCourseSlots } from "../services/courseSlotService.js";
+import { slotNumberTitle } from "../utils/slotLabel.js";
 
 const COMPONENTS = ["Lecture", "Tutorial", "Lab"];
 
@@ -83,7 +84,7 @@ function CourseSlotDetails() {
                   <ul className="slot-list">
                     {component.slots.map((slot) => (
                       <li key={slot.id}>
-                        <strong>Group {slot.groupNumber}</strong>
+                        <strong>{slotNumberTitle(slot.type, slot.groupNumber)}</strong>
                         <span>{slot.day}</span>
                         <span>
                           {slot.startTime}–{slot.endTime}

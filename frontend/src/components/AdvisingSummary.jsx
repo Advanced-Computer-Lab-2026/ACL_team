@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { getStudentAdvisingOverview } from "../services/advisingService";
+import GuideLink from "./GuideLink.jsx";
 
 // "Ready for Student Review" -> "ready-for-student-review" (matches .status-badge colours)
 function statusClass(status) {
@@ -112,15 +113,11 @@ function AdvisingSummary({ studentId, collapsible = false, defaultOpen = true, f
             </span>
           )}
           {bachelorProject.reasons.length > 0 && (
-            <details className="advising-summary-reasons">
-              <summary>
-                Why not eligible ({bachelorProject.reasons.length})
-              </summary>
-
-              {bachelorProject.reasons.map((reason) => (
-                <span key={reason}>{reason}</span>
-              ))}
-            </details>
+            <GuideLink
+              label={`Why not eligible (${bachelorProject.reasons.length})`}
+              title="Why not eligible"
+              reasons={bachelorProject.reasons.map((reason, index) => [`Reason ${index + 1}`, reason])}
+            />
           )}
         </div>
       </div>

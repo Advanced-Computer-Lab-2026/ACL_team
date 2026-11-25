@@ -115,10 +115,11 @@ function StudentLookup() {
   );
 }
 
-function ScheduleSummary({ data }) {
+function ScheduleSummary({ data, embedded = false }) {
+  // Inside a student's page the student is already named on the Overview tab
   const items = [
-    { label: "Student", value: `${data.student.fullName} · ${data.student.studentId}` },
-    {
+    !embedded && { label: "Student", value: `${data.student.fullName} · ${data.student.studentId}` },
+    !embedded && {
       label: "Program",
       value: `${data.student.major ?? "—"} · Semester ${data.student.currentSemester ?? "—"}`,
     },
@@ -146,8 +147,9 @@ function ScheduleSummary({ data }) {
   );
 }
 
-function Schedule() {
-  const { studentId } = useParams();
+function Schedule({ studentId: idProp, embedded = false }) {
+  const params = useParams();
+  const studentId = idProp ?? params.studentId;
   const navigate = useNavigate();
   const { user } = useAuth();
   const { loading, data, error, retry } = useSchedule(studentId, user?.role);
@@ -198,7 +200,7 @@ function Schedule() {
   } else {
     body = (
       <>
-        <ScheduleSummary data={data} />
+        <ScheduleSummary data={data} embedded={embedded} />
 
         {data.unscheduledCourses.length > 0 && (
           <div className="unscheduled-courses" role="note">
@@ -236,6 +238,20 @@ function Schedule() {
         {/* Calendar sync (Req 116): students only, and only on their own schedule */}
         {!isStaffView && <CalendarSync />}
       </>
+    );
+  }
+
+  if (embedded) {
+    return (
+      <div>
+        {data && (
+          <div className="schedule-badges" style={{ marginBottom: 12 }}>
+            <span className="status-badge">{data.status}</span>
+          </div>
+        )}
+
+        {body}
+      </div>
     );
   }
 

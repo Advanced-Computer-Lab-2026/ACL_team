@@ -228,7 +228,7 @@ function MyExtraHoursFinancialHistory() {
       <div className="page-heading wallet-heading">
         <div>
           <p className="eyebrow">ADVISING STUDENT</p>
-          <h1>My extra-hours history</h1>
+          <h1>Financial history</h1>
           <p className="page-description">
             View your extra-hours payments, deferred charges, transaction
             details, and receipts.

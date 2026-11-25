@@ -484,31 +484,17 @@ function ExtraHoursRequests() {
             title="Eligibility checks"
             wide
           >
-              <GuideLink label="View the checks" title="Eligibility checks">
-                <ul>
-                  <li>
-                    <strong>Probation: {selected.eligibility?.probation ? "Yes" : "No"}.</strong> A student on probation has a
-                    reduced allowance and cannot be given extra hours.
-                  </li>
-                  <li>
-                    <strong>Graduating within a year: {selected.eligibility?.graduatingWithinOneYear ? "Yes" : "No"}.</strong>{" "}
-                    Yes when the coordinator accepted the student's graduation plan. Those students may take more extra hours.
-                  </li>
-                  <li>
-                    <strong>Standard allowance: {selected.eligibility?.standardAllowance ?? "—"}.</strong> The credit hours the
-                    student may take without extra hours this semester.
-                  </li>
-                  <li>
-                    <strong>Max extra hours: {selected.eligibility?.maxExtraHours ?? "—"}.</strong> The most extra hours this
-                    student may be given.
-                  </li>
-                  <li>
-                    <strong>Total hours after approval: {selected.eligibility?.totalHoursAfter ?? "—"}.</strong> The hours already
-                    in the schedule plus the hours requested. It has to stay within the standard allowance plus the maximum extra
-                    hours.
-                  </li>
-                </ul>
-              </GuideLink>
+              <GuideLink
+                label="View the checks"
+                title="Eligibility checks"
+                reasons={[
+                  [`Probation: ${selected.eligibility?.probation ? "Yes" : "No"}`, "A student on probation has a reduced allowance and cannot be given extra hours."],
+                  [`Graduating within a year: ${selected.eligibility?.graduatingWithinOneYear ? "Yes" : "No"}`, "Yes when the coordinator accepted the graduation plan. These students may take more extra hours."],
+                  [`Standard allowance: ${selected.eligibility?.standardAllowance ?? "—"}`, "The credit hours the student may take this semester without extra hours."],
+                  [`Max extra hours: ${selected.eligibility?.maxExtraHours ?? "—"}`, "The most extra hours this student may be given."],
+                  [`Total after approval: ${selected.eligibility?.totalHoursAfter ?? "—"}`, "Hours already scheduled plus the hours requested. It must stay within the allowance plus the maximum extra hours."],
+                ]}
+              />
           </DetailSection>
 
           <DetailSection title="Status and decision history" wide>

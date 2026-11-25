@@ -16,6 +16,7 @@ import {
 } from "../services/courseOfferingService.js";
 import { getTemplateReadiness } from "../services/scheduleTemplateService.js";
 import Pager, { usePaged } from "../components/Pager.jsx";
+import { slotNumberLabel } from "../utils/slotLabel.js";
 
 // Helper to identify special courses in the frontend
 function isSpecialCourse(course) {
@@ -770,7 +771,7 @@ export default function ScheduleTemplate() {
 
       if (!base) {
         setError(
-          `No existing ${type.toLowerCase()} group exists yet for ${
+          `No existing ${type.toLowerCase()} exists yet for ${
             offering.course?.code || "this course"
           } to copy the day, time and room from. Add one first in Course Offerings.`
         );
@@ -795,7 +796,7 @@ export default function ScheduleTemplate() {
 
       await loadOfferings(selectedTerm);
 
-      setSuccess(`New ${type.toLowerCase()} group ${nextGroupNumber} created and selected.`);
+      setSuccess(`New ${slotNumberLabel(type, nextGroupNumber)} created and selected.`);
     } catch (err) {
       console.error(err);
 
@@ -821,7 +822,7 @@ export default function ScheduleTemplate() {
     const chosen = selectedSlots.map((id) => byId.get(String(id))).filter(Boolean);
 
     const full = chosen.find((s) => Number(s.remainingCapacity) <= 0);
-    if (full) return `${full.type} group ${full.groupNumber} has reached its maximum capacity. Choose another group.`;
+    if (full) return `${full.type === "Lecture" ? `Lecture group ${full.groupNumber}` : `${full.type} ${full.groupNumber}`} has reached its maximum capacity. Choose another slot.`;
 
     for (let i = 0; i < chosen.length; i++) {
       for (let j = i + 1; j < chosen.length; j++) {
@@ -1271,10 +1272,6 @@ export default function ScheduleTemplate() {
                 <option value={groupOptions.next}>Group {groupOptions.next} (next available)</option>
               )}
             </select>
-            <span className="template-muted">
-              A new template can only be built for the next available group. Groups that already have their
-              templates are not offered; a group stays available until a template exists for each of its tutorials.
-            </span>
           </div>
 
         </div>

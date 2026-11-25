@@ -8,6 +8,7 @@ import {
   requestSlotChange,
   withdrawSlotChangeRequest,
 } from "../services/slotChangeService.js";
+import { slotNumberTitle } from "../utils/slotLabel.js";
 
 const NOTE_MAX = 500;
 
@@ -29,7 +30,7 @@ function SlotCard({ slot, open, canRequest, busy, onOpen, onClose, onSend }) {
     <article className={`sc-slot${slot.pendingRequest ? " pending" : ""}`}>
       <header>
         <span className="sc-type">{slot.type}</span>
-        <strong>Group {slot.groupNumber}</strong>
+        <strong>{slotNumberTitle(slot.type, slot.groupNumber)}</strong>
       </header>
 
       <dl>
@@ -57,7 +58,7 @@ function SlotCard({ slot, open, canRequest, busy, onOpen, onClose, onSend }) {
             value={note}
             maxLength={NOTE_MAX}
             rows={3}
-            placeholder="For example: tutorial group 2, or any slot on Sunday"
+            placeholder="For example: tutorial 2, or any slot on Sunday"
             onChange={(e) => setNote(e.target.value)}
           />
 
@@ -87,7 +88,7 @@ function SlotCard({ slot, open, canRequest, busy, onOpen, onClose, onSend }) {
 
 const STATUS_FILTERS = ["All", "Pending", "Approved", "Rejected", "Withdrawn"];
 
-const slotText = (slot) => `${slot.type} group ${slot.groupNumber} · ${slot.day} ${slot.startTime}–${slot.endTime} · ${slot.room}`;
+const slotText = (slot) => `${slot.type === "Lecture" ? `Lecture group ${slot.groupNumber}` : `${slot.type} ${slot.groupNumber}`} · ${slot.day} ${slot.startTime}–${slot.endTime} · ${slot.room}`;
 
 const formatDateTime = (value) =>
   value

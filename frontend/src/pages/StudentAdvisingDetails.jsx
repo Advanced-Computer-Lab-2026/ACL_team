@@ -12,8 +12,6 @@ import { useToast } from "../components/feedbackContext.js";
 import ExplainedButton from "../components/ExplainedButton.jsx";
 import RemovalRequestModal from "../components/RemovalRequestModal";
 import ExtraHoursPanel from "../components/ExtraHoursPanel";
-import AdvisingSummary from "../components/AdvisingSummary";
-import PersonCard from "../components/PersonCard.jsx";
 import ElectiveProgress from "../components/ElectiveProgress.jsx";
 import { useAuth } from "../context/useAuth.js";
 import jsPDF from "jspdf";
@@ -77,6 +75,17 @@ function HistoryView({ history }) {
 
   return (
     <div className="history-view">
+      <div className="hist-stats">
+        <span>
+          <small>GPA</small>
+          <strong>{formatGpa(history.student?.gpa)}</strong>
+        </span>
+        <span>
+          <small>Completed hours</small>
+          <strong>{history.completedHours ?? 0}</strong>
+        </span>
+      </div>
+
       <div className="acad-switch" role="tablist">
         {HISTORY_TABS.map((tab) => (
           <button
@@ -221,15 +230,16 @@ function TranscriptPaper({ transcript }) {
   );
 }
 
-function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
-  const { studentId } = useParams();
+function StudentAdvisingDetails({ mode = "advisor", initialTab = "history", studentId: idProp, embeddedTabs }) {
+  const params = useParams();
+  const studentId = idProp ?? params.studentId;
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
   const { user } = useAuth();
   const isSelf = mode === "self";
 
-  const [activeTab, setActiveTab] = useState(location.state?.tab || initialTab);
+  const [activeTab, setActiveTab] = useState(embeddedTabs ? embeddedTabs[0] : location.state?.tab || initialTab);
   const [history, setHistory] = useState(null);
   const [loading, setLoading] = useState(true);
   const [pageError, setPageError] = useState("");
@@ -256,6 +266,8 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
       : "← Back to home";
 
   useEffect(() => {
+    // Inside a student's page the shown tab is fixed by that page, not by the route
+    if (embeddedTabs) return;
     setActiveTab(location.state?.tab || initialTab);
   }, [initialTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -381,12 +393,14 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
     }
   }
 
-  const tabs = [
+  const allTabs = [
     { id: "history", label: "Academic History" },
     { id: "transcript", label: "Transcript" },
     ...(isSelf ? [] : [{ id: "mandatory", label: "Mandatory Courses" }]),
     ...(isSelf ? [] : [{ id: "extraHours", label: "Extra Hours" }]),
   ];
+  // Inside a student's page only the asked-for tabs show, and a single tab needs no tab bar
+  const tabs = embeddedTabs ? allTabs.filter((tab) => embeddedTabs.includes(tab.id)) : allTabs;
 
   if (loading) {
     return (
@@ -415,21 +429,8 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
 
   return (
     <div className="page-container">
-      <PersonCard
-        name={isSelf ? "My Academic Record" : student.fullName}
-        email={isSelf ? student.fullName : student.email}
-        line={[student.studentId, student.major, student.currentSemester ? `Semester ${student.currentSemester}` : null].filter(Boolean).join("  ·  ")}
-        facts={[
-          ["Advisor", student.assignedAdvisor?.fullName || "Not assigned"],
-          ["GPA", formatGpa(student.gpa)],
-          ["Completed hours", history?.completedHours ?? 0],
-        ]}
-      />
-
-      {!isSelf && <AdvisingSummary studentId={studentId} />}
-
-      {!isSelf && (
-        <div>
+      {!isSelf && !embeddedTabs && (
+        <div className="advising-actions">
           <button
             className="button primary"
             onClick={() =>
@@ -443,6 +444,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
         </div>
       )}
 
+      {tabs.length > 1 && (
       <div className="template-tabs" role="tablist">
         {tabs.map((tab) => (
           <button
@@ -456,6 +458,7 @@ function StudentAdvisingDetails({ mode = "advisor", initialTab = "history" }) {
           </button>
         ))}
       </div>
+      )}
 
       <div className="tab-content">
         {activeTab === "history" && (

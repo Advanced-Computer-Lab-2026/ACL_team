@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import ExtraHoursHistory, { ExtraHoursStatus } from "./ExtraHoursHistory.jsx";
 import { Link } from "react-router-dom";
-import { Info, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
+import GuideLink from "./GuideLink.jsx";
 import { useConfirm, useToast } from "./feedbackContext.js";
 import {
   requestExtraHours,
@@ -199,19 +200,16 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
       <div className="xh-head">
         <h2>Extra credit hours</h2>
 
-        <details className="xh-info">
-          <summary>
-            <Info size={15} aria-hidden="true" /> How pricing and limits work
-          </summary>
-
-          <ul>
-            <li>Probation students cannot receive extra hours.</li>
-            <li>Only courses offered this season, in the student's odd or even semester group, can be requested.</li>
-            <li>
-              New-course hours cost EGP {NEW_PRICE} each. Repeated-course hours cost EGP {REPEATED_PRICE} each.
-            </li>
-          </ul>
-        </details>
+        <GuideLink
+          label="How pricing and limits work"
+          title="Extra hours pricing and limits"
+          reasons={[
+            ["Probation", "Probation students cannot receive extra hours."],
+            ["Which courses", "Only courses offered this season, in the student's odd or even semester group."],
+            ["New courses", `EGP ${NEW_PRICE} per credit hour.`],
+            ["Repeated courses", `EGP ${REPEATED_PRICE} per credit hour.`],
+          ]}
+        />
       </div>
 
       {extraHoursAllowance && currentSeason && (

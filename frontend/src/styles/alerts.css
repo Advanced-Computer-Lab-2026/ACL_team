@@ -1768,3 +1768,303 @@ button.bsg-option.preview:hover:not(:disabled) {
 .cc-pair:has(.vi-panel, .validation-issues .guide.open) > * {
   height: auto;
 }
+
+/* ------------------------------------------------------------ reasons: one short line each, opens on press */
+
+.reasons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.reasons li {
+  border-top: 1px solid var(--line, var(--border));
+}
+
+.reasons li:first-child {
+  border-top: 0;
+}
+
+.reason-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 2px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.reason-row:hover {
+  color: var(--blue);
+}
+
+.reason-row svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.reasons li.open .reason-row svg {
+  transform: rotate(180deg);
+}
+
+.reason-detail {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+/* horizontal reasons: small chips side by side, the opened one explained underneath */
+
+.reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reason-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reason-chip:hover,
+.reason-chip.open {
+  border-color: var(--blue);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.reasons-h .reason-detail {
+  margin: 8px 0 0;
+}
+
+.overview-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* the guide is a fixed card under its link: always in the same place, never pushing the page */
+
+.guide {
+  display: inline-block;
+}
+
+.guide-pop {
+  position: fixed;
+  z-index: 1200;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  font-size: 0.9rem;
+  animation: guide-open 0.12s ease;
+}
+
+.xh-head .guide {
+  flex: none;
+}
+
+/* the guide opens in its own row on the page: no window, and the explanation has a fixed height */
+
+.guide {
+  display: block;
+}
+
+.guide-inline {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft, var(--surface));
+  font-size: 0.9rem;
+}
+
+.reasons-h .reason-detail.reserved {
+  min-height: 3em;
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.xh-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.xh-head .guide {
+  width: 100%;
+}
+
+/* student extra hours: a short card per request */
+
+.meh-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.meh-head h2 {
+  margin: 0;
+}
+
+.meh-quiet {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.meh-note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--blue);
+  background: var(--accent-soft);
+  border-radius: 0 8px 8px 0;
+  color: var(--text);
+}
+
+.meh-type {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.meh-history {
+  padding: 4px 14px 12px;
+}
+
+/* the extra-hours status chip: small, never stretched by the row it sits in */
+.eh-status,
+.dupx-group > summary .eh-status {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  padding: 1px 8px !important;
+  font-size: 0.72rem !important;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.dupx-group > summary .eh-status {
+  margin-left: auto;
+}
+
+/* academic history: just the two numbers on top */
+
+.hist-stats {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.hist-stats span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 140px;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.hist-stats small {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.hist-stats strong {
+  font-size: 1.3rem;
+}
+
+/* pending work: a slim summary line, small group cards, a four-column table */
+
+.pw-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-bottom: 14px;
+}
+
+.pw-summary > strong {
+  margin-right: 6px;
+}
+
+.pw-owner {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pw-owner b {
+  margin-left: 4px;
+  color: var(--blue);
+}
+
+.pw-owner:hover,
+.pw-owner.selected {
+  border-color: var(--blue);
+  background: var(--accent-soft);
+}
+
+.pw-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.pw-group-mini {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 14px;
+  text-align: left;
+}
+
+.pw-group-mini span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.pw-group-mini em {
+  font-style: normal;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.pw-group-mini em.warn {
+  color: var(--alert-text);
+}
+
+.pw-group-mini em.ok {
+  color: var(--muted);
+}
