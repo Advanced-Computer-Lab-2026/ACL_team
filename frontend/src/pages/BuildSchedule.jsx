@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Check, ChevronDown, CircleAlert, Lock, MapPin, RefreshCw, RotateCcw, Send, ShieldCheck, Trash2 } from "lucide-react";
 
 import { useConfirm, useToast } from "../components/feedbackContext.js";
@@ -16,6 +16,7 @@ import {
   reopenSchedule,
   setScheduleTerm,
 } from "../services/advisingScheduleService.js";
+import { slotNumberLabel, slotNumberTitle } from "../utils/slotLabel.js";
 
 const STEPS = ["Draft", "Ready for review", "Processed"];
 
@@ -47,7 +48,7 @@ const TYPE_SHORT = { Lecture: "Lec", Tutorial: "Tut", Lab: "Lab" };
  * course already has one. The assigned group of the open component is solid and stays as it is; it is removed
  * with the Remove button.
  */
-function ScheduleTimetable({ courses, groups, groupLabel, editable, busy, hasCurrent, onChoose, currentCourseId }) {
+function ScheduleTimetable({ courses, groups, groupLabel, groupType, editable, busy, hasCurrent, onChoose, currentCourseId }) {
   const entries = [];
 
   for (const course of courses) {
@@ -69,7 +70,7 @@ function ScheduleTimetable({ courses, groups, groupLabel, editable, busy, hasCur
 
   for (const group of choices) {
     for (const meeting of group.meetings) {
-      entries.push({ kind: "choice", meeting, group, label: `${groupLabel} · group ${group.groupNumber}` });
+      entries.push({ kind: "choice", meeting, group, label: `${groupLabel} · ${slotNumberLabel(group.type || groupType, group.groupNumber)}` });
     }
   }
 
@@ -150,8 +151,8 @@ function ScheduleTimetable({ courses, groups, groupLabel, editable, busy, hasCur
                                       : clash
                                         ? `Overlaps ${group.clashes[0].with}`
                                         : hasCurrent
-                                          ? `Click to change to group ${group.groupNumber}`
-                                          : `Click to assign group ${group.groupNumber}`
+                                          ? `Click to change to ${slotNumberLabel(group.type || groupType, group.groupNumber)}`
+                                          : `Click to assign ${slotNumberLabel(group.type || groupType, group.groupNumber)}`
                                 }
                                 onClick={() => onChoose(group)}
                               >
@@ -204,6 +205,7 @@ function BuildSchedule() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { user } = useAuth();
+  const navigate = useNavigate();
   // Advisors came from their own student list, coordinators from the Students page
   const backTo = user?.role === "advisor" ? "/advisor/students" : "/students";
 
@@ -220,11 +222,23 @@ function BuildSchedule() {
       setDraft(data);
       setCourseId((current) => (data.courses.some((c) => c.courseId === current) ? current : data.courses[0]?.courseId ?? ""));
     } catch (err) {
+      // Not this advisor's student (or not an advising student): say why and go back, instead of a dead-end page
+      if (err.response?.data?.code === "STUDENT_NOT_FOUND") {
+        toast.error(
+          user?.role === "advisor"
+            ? "You can only build schedules for your own advising students. Ask the coordinator to assign this student to you."
+            : "Only advising students have a schedule to build. This student is not an advising student.",
+          "Can't open this schedule"
+        );
+        navigate(backTo, { replace: true });
+        return;
+      }
+
       setError(err.response?.data?.message || "The schedule could not be loaded.");
     } finally {
       setLoading(false);
     }
-  }, [studentId]);
+  }, [studentId, toast, navigate, user?.role, backTo]);
 
   const loadGroups = useCallback(async () => {
     if (!courseId) {
@@ -370,8 +384,8 @@ function BuildSchedule() {
 
   async function remove(component) {
     const confirmed = await confirm({
-      title: `Remove the ${component.type.toLowerCase()} group?`,
-      message: `${groups.course.code} ${component.type.toLowerCase()} group ${component.assignedGroup} will be removed and its seats freed.`,
+      title: `Remove the ${component.type.toLowerCase()}?`,
+      message: `${groups.course.code} ${slotNumberLabel(component.type, component.assignedGroup)} will be removed and its seats freed.`,
       confirmLabel: "Remove group",
       tone: "danger",
     });
@@ -623,7 +637,7 @@ function BuildSchedule() {
                           onClick={() => setCompType(c.type)}
                         >
                           {c.type}
-                          <small>{c.assignedGroup ? `Group ${c.assignedGroup}` : "Not set"}</small>
+                          <small>{c.assignedGroup ? slotNumberTitle(c.type, c.assignedGroup) : "Not set"}</small>
                         </button>
                       ))}
                     </div>
@@ -634,6 +648,7 @@ function BuildSchedule() {
                           courses={draft.courses}
                           groups={component.groups}
                           groupLabel={`${groups.course.code} ${TYPE_SHORT[component.type] ?? component.type}`}
+                          groupType={component.type}
                           editable={groups.editable}
                           busy={busy}
                           hasCurrent={Boolean(component.assignedGroup)}
@@ -647,7 +662,7 @@ function BuildSchedule() {
 
                         {component.assignedGroup && draft.editable && (
                           <button type="button" className="bs-remove" disabled={busy} onClick={() => remove(component)}>
-                            <Trash2 size={14} /> Remove group {component.assignedGroup}
+                            <Trash2 size={14} /> Remove {slotNumberLabel(component.type, component.assignedGroup)}
                           </button>
                         )}
                       </>

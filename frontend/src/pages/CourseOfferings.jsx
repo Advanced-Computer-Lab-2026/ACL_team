@@ -126,7 +126,7 @@ function validateAllowance(course, slots) {
     counts[key] = (counts[key] || 0) + 1;
 
     if (counts[key] > a.meetings) {
-      return `${slot.type} group ${slot.groupNumber}${lectureGroupKey(slot) ? ` of lecture group ${lectureGroupKey(slot)}` : ""} can only meet ${a.meetings} time(s) a week (${a.hours} ${slot.type.toLowerCase()} hours).`;
+      return `${slot.type === "Lecture" ? `${slot.type} group ${slot.groupNumber}` : `${slot.type} ${slot.groupNumber}`}${lectureGroupKey(slot) ? ` of lecture group ${lectureGroupKey(slot)}` : ""} can only meet ${a.meetings} time(s) a week (${a.hours} ${slot.type.toLowerCase()} hours).`;
     }
   }
 
@@ -1114,7 +1114,7 @@ function CourseOfferings() {
       const key = `${slot.type}-${lectureGroupKey(slot)}-${Number(slot.groupNumber)}-${slot.day}-${slot.timeSlotId}`;
 
       if (keys.has(key)) {
-        return push("error", `Duplicate ${slot.type} group ${slot.groupNumber} at the same day and time.`);
+        return push("error", `Duplicate ${slot.type === "Lecture" ? `${slot.type} group ${slot.groupNumber}` : `${slot.type} ${slot.groupNumber}`} at the same day and time.`);
       }
 
       keys.add(key);

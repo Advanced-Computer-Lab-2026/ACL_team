@@ -27,15 +27,16 @@ function EligibleCourses({ eligible, editable, mandatorySelected, onAdd }) {
   return (
     <div className="eligible-courses">
       <div className="cc-intro">
-        <GuideLink label="Which courses are listed?" title="Which courses are listed">
-          <p>These are the other courses this student may take in the selected term:</p>
-          <ul>
-            <li>They have a published offering this term.</li>
-            <li>They follow the student's semester progression and the term's season.</li>
-            <li>The student has passed their prerequisites.</li>
-          </ul>
-          <p>Courses the student already completed, and the mandatory courses, are not listed here.</p>
-        </GuideLink>
+        <GuideLink
+          label="Which courses are listed?"
+          title="Which courses are listed"
+          reasons={[
+            ["Published this term", "The course has a published offering in the selected term."],
+            ["Right semester and season", "It follows the student's semester progression and the term's season."],
+            ["Prerequisites passed", "The student has passed all of its prerequisites."],
+            ["Not listed here", "Completed courses and mandatory courses are shown elsewhere."],
+          ]}
+        />
       </div>
 
       {editable && !mandatorySelected && (

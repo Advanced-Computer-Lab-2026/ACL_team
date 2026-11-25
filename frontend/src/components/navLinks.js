@@ -4,7 +4,6 @@ import {
   BookOpen,
   CalendarDays,
   ClipboardList,
-  FileText,
   GraduationCap,
   History,
   LayoutDashboard,
@@ -189,14 +188,6 @@ export const NAV_LINKS = [
     icon: GraduationCap,
     roles: ["student"],
     // Reqs 54-56 are for advising students
-    studentTypes: ["advising"],
-  },
-
-  {
-    to: "/my/transcript",
-    label: "My Transcript",
-    icon: FileText,
-    roles: ["student"],
     studentTypes: ["advising"],
   },
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CircleAlert, CircleCheck, Clock3, Hourglass, RefreshCw, Search, Users, X } from "lucide-react";
+import { CircleAlert, RefreshCw, Search, X } from "lucide-react";
 
 import { getPendingWork } from "../services/pendingWorkService.js";
 import Pager, { usePaged } from "../components/Pager.jsx";
@@ -11,57 +11,15 @@ const GROUPS = [
   { id: "advisor", label: "Advisor" },
 ];
 
-const DAY = 24 * 60 * 60 * 1000;
-
-const formatDate = (value) =>
-  value
-    ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Cairo" })
-    : "—";
-
-function Tile({ icon: Icon, tone, label, value, hint }) {
-  return (
-    <div className="pw-tile">
-      <span className={tone}>
-        <Icon size={22} />
-      </span>
-
-      <div>
-        <small>{label}</small>
-        <strong>{value}</strong>
-        <em>{hint}</em>
-      </div>
-    </div>
-  );
-}
-
 // Each group card is also a filter: pressing it highlights it and filters the table below
-function GroupCard({ title, subtitle, total, awaiting, statuses, waitingOn, selected, onToggle }) {
+function GroupCard({ title, total, awaiting, selected, onToggle }) {
   return (
-    <button type="button" className={`pw-group${selected ? " selected" : ""}`} aria-pressed={selected} onClick={onToggle}>
-      <header>
-        <div>
-          <h3>{title}</h3>
-          {subtitle && <small>{subtitle}</small>}
-        </div>
-
-        <span className={`pw-badge ${awaiting ? "warn" : "ok"}`}>{awaiting ? `${awaiting} waiting` : "All clear"}</span>
-      </header>
-
-      <div className="pw-bar" aria-hidden="true">
-        <i style={{ width: total ? `${((total - awaiting) / total) * 100}%` : "0%" }} />
-      </div>
-
-      <ul>
-        {statuses.map((item) => (
-          <li key={item.status}>
-            <span className={`pw-dot ${item.awaiting ? "warn" : "ok"}`} />
-            <span>{item.status}</span>
-            <strong>{item.count}</strong>
-          </li>
-        ))}
-      </ul>
-
-      {waitingOn?.length > 0 && <footer>Waiting on {waitingOn.join(", ")}</footer>}
+    <button type="button" className={`pw-group pw-group-mini${selected ? " selected" : ""}`} aria-pressed={selected} onClick={onToggle}>
+      <strong>{title}</strong>
+      <span>
+        {total} {total === 1 ? "student" : "students"}
+      </span>
+      <em className={awaiting ? "warn" : "ok"}>{awaiting ? `${awaiting} waiting` : "All clear"}</em>
     </button>
   );
 }
@@ -114,34 +72,6 @@ function PendingWork() {
 
   // A page at a time; a new filter or search starts again at page 1
   const paged = usePaged(rows, 10, rows);
-
-  // The longest anyone has been waiting
-  const longestWait = useMemo(() => {
-    if (!data) return null;
-
-    const times = data.rows
-      .filter((r) => r.awaitingAction && r.lastUpdateTime)
-      .map((r) => new Date(r.lastUpdateTime).getTime());
-
-    return times.length ? Math.max(0, Math.floor((Date.now() - Math.min(...times)) / DAY)) : null;
-  }, [data]);
-
-  // Every status across all students, ranked, with the share of the biggest one
-  const workload = useMemo(() => {
-    if (!data) return [];
-
-    const counts = new Map();
-
-    for (const row of data.rows) {
-      const entry = counts.get(row.workflowStatus) ?? { count: 0, awaiting: row.awaitingAction };
-      entry.count += 1;
-      counts.set(row.workflowStatus, entry);
-    }
-
-    return [...counts.entries()]
-      .map(([status, entry]) => ({ status, ...entry }))
-      .sort((a, b) => b.count - a.count || a.status.localeCompare(b.status));
-  }, [data]);
 
   const waitingByOwner = useMemo(() => {
     if (!data) return [];
@@ -210,7 +140,6 @@ function PendingWork() {
         <div>
           <p className="eyebrow">Coordinator{data?.term ? ` · ${data.term.label}` : ""}</p>
           <h1>Pending work</h1>
-          <p className="page-description">Where every student is stuck, and who has to act next.</p>
         </div>
 
         <button type="button" className="button secondary" onClick={load} disabled={loading}>
@@ -234,46 +163,34 @@ function PendingWork() {
       {data && (
         <>
           {/* 1. Requirement 122: the requests awaiting action, and who has to act */}
-          <section className="pw-workload pw-awaiting">
-            <header>
-              <div>
-                <h2>
-                  {data.totals.awaitingAction} of {data.totals.students} students have a request awaiting action
-                </h2>
-                <p>Press a role to list only the students waiting on it.</p>
-              </div>
+          <div className="pw-summary">
+            <strong>
+              {data.totals.awaitingAction} of {data.totals.students} students are awaiting action
+            </strong>
 
-              {waitingByOwner.length > 0 && (
-                <div className="pw-owners">
-                  {waitingByOwner.map(([owner, count]) => {
-                    const key = `owner:${owner}`;
-                    const selected = filter?.key === key;
+            {waitingByOwner.map(([owner, count]) => {
+              const key = `owner:${owner}`;
+              const selected = filter?.key === key;
 
-                    return (
-                      <button
-                        key={owner}
-                        type="button"
-                        aria-pressed={selected}
-                        className={selected ? "selected" : ""}
-                        onClick={() =>
-                          setFilter(selected ? null : { key, label: `Waiting on ${owner}`, test: (r) => r.awaitingAction && r.waitingOn === owner })
-                        }
-                      >
-                        Waiting on {owner} <strong>{count}</strong>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </header>
-          </section>
+              return (
+                <button
+                  key={owner}
+                  type="button"
+                  aria-pressed={selected}
+                  className={`pw-owner${selected ? " selected" : ""}`}
+                  onClick={() => setFilter(selected ? null : { key, label: `Waiting on ${owner}`, test: (r) => r.awaitingAction && r.waitingOn === owner })}
+                >
+                  {owner} <b>{count}</b>
+                </button>
+              );
+            })}
+          </div>
 
           {/* 2. Requirement 122: grouped by student type, request type and Advisor */}
           <section className="pw-section">
             <div className="pw-section-head">
               <div>
-                <h2>Grouped by {GROUPS.find((g) => g.id === group)?.label.toLowerCase()}</h2>
-                <p>Each card shows the workflow statuses in that group. Press a card to see only those students below.</p>
+                <h2>Group by</h2>
               </div>
 
               <div className="acad-switch" role="tablist" aria-label="Group by">
@@ -305,10 +222,10 @@ function PendingWork() {
           <section className="pw-table-card">
             <div className="pw-section-head">
               <div>
-                <h2>Every student</h2>
+                <h2>All students</h2>
                 <p>
                   {rows.length} of {data.rows.length}
-                  {filter ? ` · ${filter.label}` : ""} · students waiting longest come first
+                  {filter ? ` · ${filter.label}` : ""}
                 </p>
               </div>
             </div>
@@ -341,10 +258,8 @@ function PendingWork() {
                   <tr>
                     <th>Student</th>
                     <th>Workflow status</th>
-                    <th>Blocking step</th>
-                    <th>Request awaiting action</th>
+                    <th>Awaiting action</th>
                     <th>Advisor</th>
-                    <th>Last update</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -369,25 +284,25 @@ function PendingWork() {
                       <td>
                         <span className={`pw-chip ${row.awaitingAction ? "waiting" : "done"}`}>{row.workflowStatus}</span>
                       </td>
-                      <td className="pw-blocking">{row.awaitingAction && row.blockingStep ? row.blockingStep : "—"}</td>
                       <td>
                         {row.awaitingAction ? (
                           <>
                             <strong className="pw-request">{row.requestType}</strong>
-                            {row.waitingOn && <small className="pw-step">Waiting on {row.waitingOn}</small>}
+                            <small className="pw-step">
+                              {[row.blockingStep, row.waitingOn && `waiting on ${row.waitingOn}`].filter(Boolean).join(" · ")}
+                            </small>
                           </>
                         ) : (
                           <span className="pw-none">None</span>
                         )}
                       </td>
                       <td>{row.advisor?.fullName ?? "—"}</td>
-                      <td className="pw-muted">{formatDate(row.lastUpdateTime)}</td>
                     </tr>
                   ))}
 
                   {rows.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="pw-empty">
+                      <td colSpan={4} className="pw-empty">
                         No students match.
                       </td>
                     </tr>
@@ -399,49 +314,6 @@ function PendingWork() {
             <Pager paged={paged} noun="students" />
           </section>
 
-          {/* 4. Extra context, not required: folded away under the required information */}
-          <details className="pw-more">
-            <summary>
-              <span>More insights</span>
-              <small>Totals, longest wait and the full status breakdown</small>
-            </summary>
-
-            <div className="pw-tiles">
-              <Tile icon={Users} tone="pw-ico" label="Students" value={data.totals.students} hint={`${data.totals.normal} normal · ${data.totals.advising} advising`} />
-              <Tile icon={Clock3} tone="pw-ico" label="Awaiting action" value={data.totals.awaitingAction} hint="need an action" />
-              <Tile icon={CircleCheck} tone="pw-ico" label="Up to date" value={data.totals.upToDate} hint="nothing pending" />
-              <Tile
-                icon={Hourglass}
-                tone="pw-ico"
-                label="Longest wait"
-                value={longestWait === null ? "—" : `${longestWait} day${longestWait === 1 ? "" : "s"}`}
-                hint="since the last update"
-              />
-            </div>
-
-            <section className="pw-workload">
-              <header>
-                <div>
-                  <h2>Status breakdown</h2>
-                  <p>How the {data.totals.students} students are spread across the workflow.</p>
-                </div>
-              </header>
-
-              <ul className="pw-ranks">
-                {workload.map((item) => (
-                  <li key={item.status} className={item.awaiting ? "waiting" : "done"}>
-                    <span className="pw-rank-name">{item.status}</span>
-
-                    <span className="pw-rank-track" aria-hidden="true">
-                      <i style={{ width: `${(item.count / workload[0].count) * 100}%` }} />
-                    </span>
-
-                    <strong>{item.count}</strong>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </details>
         </>
       )}
 

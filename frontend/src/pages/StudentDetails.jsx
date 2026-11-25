@@ -3,7 +3,10 @@ import { useConfirm } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
 import AdvisingSummary from "../components/AdvisingSummary.jsx";
 import ScheduleHistoryTable from "../components/ScheduleHistoryTable.jsx";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import StudentAdvisingDetails from "./StudentAdvisingDetails.jsx";
+import Schedule from "./Schedule.jsx";
+import StudentPreferences from "./StudentPreferences.jsx";
 
 import {
   getStudentDetails,
@@ -14,7 +17,7 @@ function StudentDetails() {
   const confirm = useConfirm();
   const { user } = useAuth();
   const { studentId } = useParams();
-  const navigate = useNavigate();
+  const [tab, setTab] = useState("overview");
 
   const [student, setStudent] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -134,52 +137,52 @@ function StudentDetails() {
         </div>
       )}
 
-      {/* The places a coordinator goes from here, as tabs: academic history and extra hours (Reqs 54-56, 83-97),
-          the draft schedule (Reqs 75-82) and the student's scheduling preferences */}
+      {/* One page, tabs in place: the student's own details are the Overview only; every other tab shows just its content */}
       {["advisor", "coordinator"].includes(user?.role) && student.studentType === "advising" && (
-        <nav className="sd-tabs" aria-label="Student sections">
-          <span className="sd-tab on" aria-current="page">
-            Overview
-          </span>
-
-          {user?.role === "coordinator" && (
+        <nav className="sd-tabs" role="tablist" aria-label="Student sections">
+          {[
+            ["overview", "Overview"],
+            ...(user?.role === "coordinator"
+              ? [
+                  ["academic", "Academic history"],
+                  ["transcript", "Transcript"],
+                  ["mandatory", "Mandatory courses"],
+                  ["extraHours", "Extra hours"],
+                  ["schedule", "Schedule"],
+                ]
+              : []),
+            ["preferences", "Preferences"],
+          ].map(([id, label]) => (
             <button
+              key={id}
               type="button"
-              className="sd-tab"
-              onClick={() =>
-                navigate(`/coordinator/students/${student.id}/academic`, { state: { backTo: `/students/${studentId}` } })
-              }
+              role="tab"
+              aria-selected={tab === id}
+              className={`sd-tab${tab === id ? " on" : ""}`}
+              onClick={() => setTab(id)}
             >
-              Academic history
+              {label}
             </button>
-          )}
-
-          {user?.role === "coordinator" && (
-            <button
-              type="button"
-              className="sd-tab"
-              onClick={() =>
-                navigate(`/coordinator/students/${student.id}/academic`, {
-                  state: { backTo: `/students/${studentId}`, tab: "extraHours" },
-                })
-              }
-            >
-              Extra hours
-            </button>
-          )}
-
-          {user?.role === "coordinator" && (
-            <button type="button" className="sd-tab" onClick={() => navigate(`/advising-schedules/${student.studentId}`)}>
-              Schedule
-            </button>
-          )}
-
-          <Link to={`/students/${student.id}/preferences`} className="sd-tab">
-            Preferences
-          </Link>
+          ))}
         </nav>
       )}
 
+      {tab === "academic" && (
+        <StudentAdvisingDetails key="academic" mode="coordinator" studentId={student.id} embeddedTabs={["history"]} />
+      )}
+      {tab === "transcript" && (
+        <StudentAdvisingDetails key="transcript" mode="coordinator" studentId={student.id} embeddedTabs={["transcript"]} />
+      )}
+      {tab === "mandatory" && (
+        <StudentAdvisingDetails key="mandatory" mode="coordinator" studentId={student.id} embeddedTabs={["mandatory"]} />
+      )}
+      {tab === "extraHours" && (
+        <StudentAdvisingDetails key="extra" mode="coordinator" studentId={student.id} embeddedTabs={["extraHours"]} />
+      )}
+      {tab === "schedule" && <Schedule studentId={student.studentId} embedded />}
+      {tab === "preferences" && <StudentPreferences studentId={student.id} embedded />}
+
+      {tab === "overview" && (
       <section className="sd-card">
         <header className="sd-head">
           <span className="sd-avatar" aria-hidden="true">
@@ -285,6 +288,7 @@ function StudentDetails() {
           )}
         </div>
       </section>
+      )}
     </div>
   );
 }

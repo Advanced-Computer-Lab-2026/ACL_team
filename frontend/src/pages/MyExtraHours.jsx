@@ -759,7 +759,7 @@ function MyExtraHours() {
     <div className="page-container">
       <div className="page-header">
         <h1>My Extra Hours</h1>
-        <p>Your approved extra credit-hour requests with their price and settlement, and the status and decision history of every request.</p>
+        <p>Your approved extra-hours requests and how to settle them.</p>
       </div>
 
       {loading && <p className="acad-empty acad-card">Loading your requests...</p>}
@@ -788,38 +788,26 @@ function MyExtraHours() {
 
           return (
             <section key={r._id} className="acad-card" style={{ marginBottom: "20px" }}>
-              <h2>
-                Submitted {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "—"}
-              </h2>
-              <p>
-                <strong>Coordinator decision:</strong>{" "}
-                {DECISION_LABELS[r.decision] || r.decision || "Pending"}
-              </p>
-              <p>
-                <strong>Status:</strong> <ExtraHoursStatus request={r} />
-              </p>
-              {r.decidedAt && (
-                <p>
-                  <strong>Decision date:</strong> {new Date(r.decidedAt).toLocaleString()}
+              <div className="meh-head">
+                <h2>Submitted {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "—"}</h2>
+                <ExtraHoursStatus request={r} />
+              </div>
+
+              {(r.decidedAt || r.withdrawnAt) && (
+                <p className="meh-quiet">
+                  {r.decidedAt && <>Approved on {new Date(r.decidedAt).toLocaleDateString()}</>}
+                  {r.withdrawnAt && <>Withdrawn on {new Date(r.withdrawnAt).toLocaleDateString()}</>}
                 </p>
               )}
-              {r.withdrawnAt && (
-                <p>
-                  <strong>Withdrawn:</strong> {new Date(r.withdrawnAt).toLocaleString()}
-                </p>
-              )}
-              {/* Req 88: the approved request with its courses, hours, price per hour, subtotals and total */}
-              <p>
-                <strong>Approved total:</strong> {money(r.totalCost)}
-              </p>
+
+              {r.decisionNote && <p className="meh-note">{r.decisionNote}</p>}
 
               <div className="acad-table">
                 <table>
                   <thead>
                     <tr>
                       <th>Course</th>
-                      <th>Type</th>
-                      <th>Credit hours</th>
+                      <th>Hours</th>
                       <th>Price per hour</th>
                       <th>Subtotal</th>
                     </tr>
@@ -827,8 +815,10 @@ function MyExtraHours() {
                   <tbody>
                     {r.items.map((i) => (
                       <tr key={i.courseCode}>
-                        <td>{i.courseCode} – {i.courseName}</td>
-                        <td>{i.repeated ? "Repeated course" : "New course"}</td>
+                        <td>
+                          <strong>{i.courseCode}</strong> – {i.courseName}
+                          <small className="meh-type">{i.repeated ? "Repeated course" : "New course"}</small>
+                        </td>
                         <td>{i.hours}</td>
                         <td>{money(i.pricePerHour)}</td>
                         <td>{money(i.subtotal)}</td>
@@ -837,7 +827,7 @@ function MyExtraHours() {
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td colSpan="2"><strong>Total</strong></td>
+                      <td><strong>Total</strong></td>
                       <td><strong>{r.requestedHours}</strong></td>
                       <td></td>
                       <td><strong>{money(r.totalCost)}</strong></td>
@@ -845,12 +835,6 @@ function MyExtraHours() {
                   </tfoot>
                 </table>
               </div>
-
-              {r.decisionNote && (
-                <p style={{ marginTop: "12px" }}>
-                  <strong>Coordinator note:</strong> {r.decisionNote}
-                </p>
-              )}
 
               {waiting && (
                 <div className="settlement-choice">
@@ -924,18 +908,23 @@ function MyExtraHours() {
       {/* Req 95: the status and decision history of every request, approved or not */}
       {!loading && !error && requests.length > 0 && (
         <section className="acad-card" style={{ marginBottom: "20px" }}>
-          <h2>Status and decision history</h2>
-          {requests.map((r) => (
-            <div key={r._id} style={{ marginBottom: "18px" }}>
-              <p>
-                <strong>Submitted {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "—"}</strong>
-                {" · "}
-                {r.items.map((i) => `${i.courseCode} (${i.hours}h)`).join(", ")} · {r.requestedHours} hour
-                {r.requestedHours === 1 ? "" : "s"} · <ExtraHoursStatus request={r} />
-              </p>
-              <ExtraHoursHistory request={r} />
-            </div>
-          ))}
+          <h2>History</h2>
+          <div className="dupx-groups">
+            {requests.map((r) => (
+              <details key={r._id} className="dupx-group">
+                <summary>
+                  <strong>Submitted {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "—"}</strong>
+                  <span>
+                    {r.items.map((i) => i.courseCode).join(", ")} · {r.requestedHours} h
+                  </span>
+                  <ExtraHoursStatus request={r} />
+                </summary>
+                <div className="meh-history">
+                  <ExtraHoursHistory request={r} />
+                </div>
+              </details>
+            ))}
+          </div>
         </section>
       )}
     </div>

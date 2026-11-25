@@ -1,16 +1,52 @@
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
-/*
-| A short link for the explanation of a check or a rule. Pressing it opens the explanation right under
-| the link, on the page itself; pressing it again closes it. Nothing covers the page.
-| It is a block (the explanation needs room), so place it outside paragraphs and headings.
-|
-|   <GuideLink label="What is checked?" title="What is checked">
-|     <p>...</p>
-|   </GuideLink>
-*/
-export default function GuideLink({ label = "How this works", title, children }) {
+// One reason per row: a short title; pressing it opens its details, and only one is open at a time
+function Reasons({ items, horizontal }) {
+  const [openIndex, setOpenIndex] = useState(-1);
+
+  // Horizontal: the reasons are small chips side by side and the opened one shows below them
+  if (horizontal) {
+    return (
+      <div className="reasons-h">
+        <div className="reason-chips">
+          {items.map(([title], index) => (
+            <button
+              key={title}
+              type="button"
+              className={`reason-chip${openIndex === index ? " open" : ""}`}
+              aria-expanded={openIndex === index}
+              onClick={() => setOpenIndex(openIndex === index ? -1 : index)}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+        <p className="reason-detail reserved">{openIndex >= 0 ? items[openIndex][1] : "Pick a reason to read more."}</p>
+      </div>
+    );
+  }
+
+  return (
+    <ul className="reasons">
+      {items.map(([title, detail], index) => {
+        const open = openIndex === index;
+
+        return (
+          <li key={title} className={open ? "open" : ""}>
+            <button type="button" className="reason-row" aria-expanded={open} onClick={() => setOpenIndex(open ? -1 : index)}>
+              <span>{title}</span>
+              <ChevronDown size={14} aria-hidden="true" />
+            </button>
+            {open && <p className="reason-detail">{detail}</p>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export default function GuideLink({ label = "How this works", title, reasons, horizontal = true, children }) {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
 
@@ -28,8 +64,9 @@ export default function GuideLink({ label = "How this works", title, children })
       </button>
 
       {open && (
-        <div id={bodyId} className="guide-body guide-expand" role="region" aria-label={title || label}>
+        <div id={bodyId} className="guide-body guide-inline" role="region" aria-label={title || label}>
           {children}
+          {reasons && <Reasons items={reasons} horizontal={horizontal} />}
         </div>
       )}
     </div>

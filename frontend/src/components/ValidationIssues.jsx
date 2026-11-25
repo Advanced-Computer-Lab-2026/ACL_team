@@ -4,16 +4,16 @@ import { ArrowDown, ChevronDown, CircleAlert, ShieldCheck } from "lucide-react";
 import GuideLink from "./GuideLink.jsx";
 
 const ISSUE_GUIDE = [
-  ["No courses", "The draft has at least one course."],
-  ["Mandatory selection", "The mandatory selection was saved, even when nothing could be ticked."],
-  ["Missing mandatory course", "Every mandatory course that is offered this term is in the draft."],
-  ["Unpublished offering", "Every chosen course has a published offering this term."],
-  ["Prerequisite", "The student has passed the prerequisites of every chosen course."],
-  ["Missing slot", "Every chosen course has its lecture, tutorial and lab groups assigned (step 2)."],
-  ["Timetable clash", "No two chosen groups meet at the same time."],
-  ["Capacity", "Every chosen group still has a free seat."],
-  ["Credit hours", "The selected hours fit the allowance. Extra hours need approval and payment."],
-  ["Bachelor project", "With the bachelor project, at most two core and two humanities courses go with it."],
+  ["No courses", "The draft needs at least one course."],
+  ["Mandatory selection", "Save the mandatory selection, even if nothing could be ticked."],
+  ["Missing mandatory course", "Every mandatory course offered this term must be in the draft."],
+  ["Unpublished offering", "Each chosen course needs a published offering this term."],
+  ["Prerequisite", "The student must have passed the prerequisites of every chosen course."],
+  ["Missing slot", "Each course needs its lecture, tutorial and lab groups assigned."],
+  ["Timetable clash", "No two chosen groups may meet at the same time."],
+  ["Capacity", "Each chosen group needs a free seat."],
+  ["Credit hours", "Hours must fit the allowance. Extra hours need approval and payment."],
+  ["Bachelor project", "At most two core and two humanities courses go with it."],
 ];
 
 const ISSUE_LABELS = {
@@ -37,15 +37,8 @@ const ISSUE_LABELS = {
 // What is checked: the same list whether or not there are issues
 function CheckedRules({ ready }) {
   return (
-    <GuideLink label="What is checked?" title="What is checked">
-      {ready && <p>The draft can move on to review only when every one of these checks passes:</p>}
-      <ul>
-        {ISSUE_GUIDE.map(([name, rule]) => (
-          <li key={name}>
-            <strong>{name}:</strong> {rule}
-          </li>
-        ))}
-      </ul>
+    <GuideLink label="What is checked?" title="What is checked" reasons={ISSUE_GUIDE} horizontal>
+      {ready && <p>The draft moves on to review only when every check passes.</p>}
     </GuideLink>
   );
 }
