@@ -343,25 +343,41 @@ Examples of what is covered:
 
 ## Contribute
 
-This project is not finished or perfect, and help from other developers is welcome. These are the places where it needs the most improvement:
-
-- **Frontend tests.** The pages have no automated tests. Tests for the main flows (building a schedule, answering a slot-change request, paying for extra hours) would catch layout and logic mistakes early.
-- **Advisor access to the advising summary.** Advisors cannot see the advising summary (reason, allowance, schedule status, bachelor eligibility). It needs a backend permission change and a place for it in the advisor pages.
-- **A `.env.example` file** so new developers know which settings are needed without reading the code.
-- **Smaller frontend bundle.** One JavaScript file is over 500 kB. Splitting the code by page would make the app load faster.
-- **Mobile layout.** The pages were designed for desktop widths and have not been tested properly on small screens.
-- **Accessibility.** Keyboard use and screen-reader labels were not tested everywhere.
-- **Better error messages.** Some backend errors are still generic and could say what to do next.
-- **More test data.** The history date filters need entries from different days to be tried properly.
-
 **How to contribute**
 
 1. Fork the repository or create a branch from the latest `main`: `git checkout -b feature/<feature-name>`.
-2. Make a small, focused change and commit it with a clear message.
-3. Run `npm test` in `backend` and `npm run build` in `frontend` before pushing.
-4. Push the branch and open a Pull Request into `main`. Describe what changed and how you checked it.
-5. A maintainer reviews it. Do not force push or rebase shared branches.
-6. Never commit `.env` files, passwords or tokens, and never run the seed scripts on a database that holds data you want to keep.
+2. Run the project (see below) and log in as the stakeholder your change affects.
+3. Make a small, focused change and commit it with a clear message.
+4. Run `npm test` in `backend` and `npm run build` in `frontend` before pushing.
+5. Push the branch and open a Pull Request into `main`. Describe what changed and how you checked it.
+6. A maintainer reviews it. Do not force push or rebase shared branches.
+7. Never commit `.env` files, passwords or tokens, and never run the seed scripts on a database that holds data you want to keep.
+
+**Run the project**
+
+Start the backend and the frontend, each in its own terminal, with `npm run dev`:
+
+```bash
+# Terminal 1: backend, http://localhost:5000
+cd backend
+npm run dev
+
+# Terminal 2: frontend, http://localhost:5173
+cd frontend
+npm run dev
+```
+
+Open http://localhost:5173 and log in as the stakeholder you need to test:
+
+| Stakeholder | Example login | What they can do |
+|---|---|---|
+| Administrator | `admin@guc.edu.eg` | Course offerings, academic terms, account status, financial records |
+| Coordinator | `coordinator@guc.edu.eg` | Student directory, pending work, schedule templates, approvals, graduation plans |
+| Advisor | `sara.ahmed@guc.edu.eg` | Build schedules, request extra hours or mandatory-course removal, graduation plans |
+| Advising student | `salma.adel@student.guc.edu.eg` | Own schedule, slot changes, extra hours, wallet |
+| Normal student | any `firstname.lastname@student.guc.edu.eg` of a normal student | Own schedule and whole-schedule swaps |
+
+The password for the demo accounts is set when the database is seeded (see [`docs/Sprint2_Manual_Test_Cases.md`](docs/Sprint2_Manual_Test_Cases.md) for the accounts and data).
 
 Bugs and ideas can be reported as GitHub issues with the steps to repeat them.
 
