@@ -326,7 +326,8 @@ function hoursSummary(schedule, allowance, approvedExtraHours) {
  */
 async function validationView(student, term, schedule, mandatory, hours, allowance) {
   const issues = [];
-  const add = (type, message) => issues.push({ type, message });
+  // courses: the course codes the issue is about, so the page can point at them
+  const add = (type, message, courses = []) => issues.push({ type, message, courses: courses.filter(Boolean) });
   const courses = schedule.courses || [];
 
   if (!courses.length) add("NO_COURSES", "The draft has no courses.");
@@ -336,7 +337,7 @@ async function validationView(student, term, schedule, mandatory, hours, allowan
     add("MANDATORY_NOT_SELECTED", "The mandatory courses have not been selected yet.");
   }
   for (const c of mandatory.candidates.filter((c) => !c.selected && c.offeredInTerm)) {
-    add("MISSING_MANDATORY", `Mandatory course ${c.code} (${c.reason.toLowerCase()}) is not in the draft.`);
+    add("MISSING_MANDATORY", `Mandatory course ${c.code} (${c.reason.toLowerCase()}) is not in the draft.`, [c.code]);
   }
   // Not offered this term, so nothing can be done now: listed as notes, not issues
   const notes = mandatory.candidates
@@ -353,11 +354,11 @@ async function validationView(student, term, schedule, mandatory, hours, allowan
   );
   for (const course of courses) {
     if (!published.has(String(course._id))) {
-      add("UNPUBLISHED_OFFERING", `${course.code} has no published offering in ${term.season} ${term.academicYear}.`);
+      add("UNPUBLISHED_OFFERING", `${course.code} has no published offering in ${term.season} ${term.academicYear}.`, [course.code]);
     }
     const missing = (course.prerequisites || []).filter((code) => !passed.has(code));
     if (missing.length) {
-      add("UNMET_PREREQUISITE", `${course.code} needs ${missing.join(", ")} passed first.`);
+      add("UNMET_PREREQUISITE", `${course.code} needs ${missing.join(", ")} passed first.`, [course.code]);
     }
   }
 
@@ -372,18 +373,18 @@ async function validationView(student, term, schedule, mandatory, hours, allowan
       slots.filter((s) => String(s.course?._id) === String(course._id)).map((s) => s.type)
     );
     for (const type of requiredTypes(course, offered).filter((t) => !chosenTypes.has(t))) {
-      add("MISSING_SLOT", `${course.code} still needs a ${type.toLowerCase()} group.`);
+      add("MISSING_SLOT", `${course.code} still needs a ${type.toLowerCase()} group.`, [course.code]);
     }
   }
   for (let i = 0; i < slots.length; i += 1) {
     for (let j = i + 1; j < slots.length; j += 1) {
       if (overlaps(slots[i], slots[j])) {
-        add("TIMETABLE_CLASH", `${describe(slots[i])} overlaps ${describe(slots[j])}.`);
+        add("TIMETABLE_CLASH", `${describe(slots[i])} overlaps ${describe(slots[j])}.`, [slots[i].course?.code, slots[j].course?.code]);
       }
     }
   }
   for (const slot of slots.filter((s) => s.assignedCount >= s.maxCapacity)) {
-    add("SLOT_FULL", `${describe(slot)} has no free seats.`);
+    add("SLOT_FULL", `${describe(slot)} has no free seats.`, [slot.course?.code]);
   }
 
   // Bachelor project: at most two core and two humanities courses with it

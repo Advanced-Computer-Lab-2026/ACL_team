@@ -26,7 +26,7 @@ function EligibleCourses({ eligible, editable, mandatorySelected, onAdd }) {
 
   return (
     <div className="eligible-courses">
-      <p className="cc-intro">
+      <div className="cc-intro">
         <GuideLink label="Which courses are listed?" title="Which courses are listed">
           <p>These are the other courses this student may take in the selected term:</p>
           <ul>
@@ -36,7 +36,7 @@ function EligibleCourses({ eligible, editable, mandatorySelected, onAdd }) {
           </ul>
           <p>Courses the student already completed, and the mandatory courses, are not listed here.</p>
         </GuideLink>
-      </p>
+      </div>
 
       {editable && !mandatorySelected && (
         <p className="error-message" role="alert">

@@ -1,13 +1,10 @@
-import { useState } from "react";
-import { createPortal } from "react-dom";
-
-import { RequestDetailDialog } from "./RequestDetailDialog.jsx";
+import { useId, useState } from "react";
+import { ChevronDown } from "lucide-react";
 
 /*
-| A short link for the explanation of a check or a rule. The long text stays out of the page: pressing
-| the link opens the guide in a small window, and Escape or the close button brings the reader back.
-| The window is drawn on the page itself (not inside the paragraph or heading that holds the link),
-| so it is valid wherever the link is placed.
+| A short link for the explanation of a check or a rule. Pressing it opens the explanation right under
+| the link, on the page itself; pressing it again closes it. Nothing covers the page.
+| It is a block (the explanation needs room), so place it outside paragraphs and headings.
 |
 |   <GuideLink label="What is checked?" title="What is checked">
 |     <p>...</p>
@@ -15,20 +12,26 @@ import { RequestDetailDialog } from "./RequestDetailDialog.jsx";
 */
 export default function GuideLink({ label = "How this works", title, children }) {
   const [open, setOpen] = useState(false);
+  const bodyId = useId();
 
   return (
-    <>
-      <button type="button" className="guide-link" onClick={() => setOpen(true)}>
+    <div className={`guide${open ? " open" : ""}`}>
+      <button
+        type="button"
+        className="guide-link"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={() => setOpen((value) => !value)}
+      >
         {label}
+        <ChevronDown size={14} className="guide-chevron" aria-hidden="true" />
       </button>
 
-      {open &&
-        createPortal(
-          <RequestDetailDialog title={title || label} onClose={() => setOpen(false)}>
-            <div className="guide-body">{children}</div>
-          </RequestDetailDialog>,
-          document.body
-        )}
-    </>
+      {open && (
+        <div id={bodyId} className="guide-body guide-expand" role="region" aria-label={title || label}>
+          {children}
+        </div>
+      )}
+    </div>
   );
 }

@@ -1069,3 +1069,20 @@ body,
 }
 .eh-card-history > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .eh-card-actions { margin-top: 8px; display: flex; justify-content: flex-end; }
+
+/* Advisor extra-hours cards: buttons spaced like elsewhere, and dark mode in the site's colours */
+.eh-card-actions { gap: 8px; flex-wrap: wrap; }
+
+[data-theme="dark"] .eh-card {
+  background: var(--surface);
+  border-color: var(--border);
+}
+[data-theme="dark"] .eh-card-courses li { background: var(--surface-soft); }
+[data-theme="dark"] .eh-history { border-left-color: var(--border); }
+[data-theme="dark"] .eh-history li::before { background: var(--muted); }
+[data-theme="dark"] .eh-history li.current::before { background: var(--blue); }
+
+[data-theme="dark"] .eh-status { background: var(--surface-soft); color: var(--muted); }
+[data-theme="dark"] .eh-status.eh-warn { background: var(--accent-soft); color: var(--accent-ink); }
+[data-theme="dark"] .eh-status.eh-good { background: var(--green-soft); color: var(--green); }
+[data-theme="dark"] .eh-status.eh-bad { background: var(--red-soft); color: var(--red); }

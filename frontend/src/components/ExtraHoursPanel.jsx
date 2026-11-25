@@ -5,6 +5,7 @@ import { Info, Lock } from "lucide-react";
 import { useConfirm, useToast } from "./feedbackContext.js";
 import {
   requestExtraHours,
+  updateExtraHoursRequest,
   getStudentExtraHoursRequests,
   withdrawExtraHoursRequest,
 } from "../services/advisingService";
@@ -50,6 +51,7 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
   const [saving, setSaving] = useState(false);
   const [withdrawingId, setWithdrawingId] = useState(null);
   const [withdrawError, setWithdrawError] = useState("");
+  const [editingId, setEditingId] = useState(null); // the pending request loaded into the form, if any
 
   const courses = history?.remaining || [];
   const currentSeason = history?.currentTerm?.season;
@@ -66,7 +68,23 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
     ? courses.filter(isAvailableForCurrentSemester)
     : [];
   const extraHoursAllowance = history?.extraHoursAllowance;
-  const remainingRequestableHours = extraHoursAllowance?.remainingHours ?? 0;
+
+  // A course in another open request (pending, or approved and not cancelled or refunded) cannot be chosen again.
+  // The request being edited does not count as another request.
+  const otherOpen = requests.filter(
+    (r) =>
+      r._id !== editingId &&
+      (r.decision === "pending" ||
+        (r.decision === "approved" && !["cancelled", "refunded"].includes(r.settlementStatus)))
+  );
+  const alreadyRequested = new Map(
+    otherOpen.flatMap((r) => r.items.map((i) => [i.courseCode, r.decision === "pending" ? "pending request" : "approved request"]))
+  );
+  // Hours in other pending requests use up the same allowance
+  const otherPendingHours = otherOpen
+    .filter((r) => r.decision === "pending")
+    .reduce((sum, r) => sum + (r.requestedHours || 0), 0);
+  const remainingRequestableHours = Math.max(0, (extraHoursAllowance?.remainingHours ?? 0) - otherPendingHours);
   const repeatedCodes = new Set(
     (history?.mandatoryCandidates || []).filter((c) => c.reason === "Failed").map((c) => c.code)
   );
@@ -94,6 +112,7 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
     try {
       await withdrawExtraHoursRequest(request._id);
       toast.success("Extra-hours request withdrawn.");
+      if (editingId === request._id) cancelEdit();
       await loadRequests();
     } catch (err) {
       setWithdrawError(errorMessage(err, "Could not withdraw the extra-hours request."));
@@ -103,12 +122,28 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
     }
   }
 
+  // Loads a pending request into the form; its own courses stay selectable while it is being edited
+  function startEdit(request) {
+    setEditingId(request._id);
+    setSelected(Object.fromEntries(request.items.map((i) => [i.courseCode, i.hours])));
+    setNote(request.note || "");
+    setError("");
+    document.getElementById("extra-hours-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setSelected({});
+    setNote("");
+    setError("");
+  }
+
   useEffect(() => {
     loadRequests();
   }, [studentId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function toggleCourse(course) {
-    if (!isAvailableForCurrentSemester(course)) return;
+    if (!isAvailableForCurrentSemester(course) || alreadyRequested.has(course.code)) return;
 
     setSelected((prev) => {
       const next = { ...prev };
@@ -119,7 +154,7 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
   }
 
   const lines = availableCourses
-    .filter((c) => selected[c.code] !== undefined)
+    .filter((c) => selected[c.code] !== undefined && !alreadyRequested.has(c.code))
     .map((c) => {
       const hours = Number(selected[c.code]) || 0;
       const repeated = repeatedCodes.has(c.code);
@@ -138,16 +173,22 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
     try {
       setSaving(true);
       setError("");
-      await requestExtraHours(studentId, {
-        items: lines.map((l) => ({ courseCode: l.code, hours: l.hours })),
-        note,
-      });
-      toast.success("Extra-hours request submitted.");
+      const payload = { items: lines.map((l) => ({ courseCode: l.code, hours: l.hours })), note };
+      if (editingId) {
+        await updateExtraHoursRequest(editingId, payload);
+        toast.success("Extra-hours request updated.");
+      } else {
+        await requestExtraHours(studentId, payload);
+        toast.success("Extra-hours request submitted.");
+      }
+      setEditingId(null);
       setSelected({});
       setNote("");
       await loadRequests();
     } catch (err) {
-      setError(errorMessage(err, "Could not submit the extra-hours request."));
+      setError(
+        errorMessage(err, editingId ? "Could not update the extra-hours request." : "Could not submit the extra-hours request.")
+      );
     } finally {
       setSaving(false);
     }
@@ -215,7 +256,12 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
           Add courses to the draft before requesting extra hours.
         </Notice>
       ) : (
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} id="extra-hours-form">
+          {editingId && (
+            <div className="xh-editing" role="status">
+              <strong>Editing a pending request.</strong> Change the courses, hours or note, then save the changes.
+            </div>
+          )}
           {error && <div className="assign-feedback error">{error}</div>}
 
           {courses.length === 0 ? (
@@ -243,18 +289,23 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
                 <tbody>
                   {availableCourses.map((c) => {
                     const line = lines.find((l) => l.code === c.code);
+                    const lockedBy = alreadyRequested.get(c.code);
                     return (
-                      <tr key={c.code}>
+                      <tr key={c.code} className={lockedBy ? "xh-locked" : undefined}>
                         <td>
                           <input
                             type="checkbox"
                             checked={Boolean(line)}
+                            disabled={Boolean(lockedBy)}
                             onChange={() => toggleCourse(c)}
                             aria-label={`Select ${c.code}`}
                           />
                         </td>
                         <td>{c.code}</td>
-                        <td>{c.name}</td>
+                        <td>
+                          {c.name}
+                          {lockedBy && <small className="xh-locked-note">Already in a {lockedBy}</small>}
+                        </td>
                         <td>{c.creditHours}</td>
                         <td>
                           {line ? (
@@ -288,7 +339,8 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
           </p>
           {totalHours > remainingRequestableHours && (
             <p className="error-message" role="alert">
-              This request exceeds the {remainingRequestableHours} remaining credit hours.
+              This request exceeds the {remainingRequestableHours} remaining credit hours
+              {otherPendingHours > 0 ? ` (other pending requests already hold ${otherPendingHours})` : ""}.
             </p>
           )}
 
@@ -307,8 +359,13 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
                 className="button primary"
                 disabled={saving || lines.length === 0 || totalHours > remainingRequestableHours}
               >
-                {saving ? "Submitting..." : "Submit request"}
+                {saving ? (editingId ? "Saving..." : "Submitting...") : editingId ? "Save changes" : "Submit request"}
               </button>
+              {editingId && (
+                <button type="button" className="button secondary" onClick={cancelEdit} disabled={saving}>
+                  Cancel editing
+                </button>
+              )}
             </div>
           </div>
         </form>
@@ -355,7 +412,15 @@ export default function ExtraHoursPanel({ studentId, history, canRequest }) {
                   <div className="eh-card-actions">
                     <button
                       type="button"
-                      className="button secondary"
+                      className="button primary"
+                      disabled={Boolean(withdrawingId) || editingId === r._id}
+                      onClick={() => startEdit(r)}
+                    >
+                      {editingId === r._id ? "Editing above" : "Edit request"}
+                    </button>
+                    <button
+                      type="button"
+                      className="button reject"
                       disabled={Boolean(withdrawingId)}
                       onClick={() => handleWithdraw(r)}
                     >

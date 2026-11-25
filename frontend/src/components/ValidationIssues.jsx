@@ -1,4 +1,5 @@
-import { CircleAlert, ShieldCheck } from "lucide-react";
+import { useId, useState } from "react";
+import { ArrowDown, ChevronDown, CircleAlert, ShieldCheck } from "lucide-react";
 
 import GuideLink from "./GuideLink.jsx";
 
@@ -33,34 +34,11 @@ const ISSUE_LABELS = {
  * processed. The draft is ready only when the list is empty. Mandatory
  * courses with no offering this term are shown separately as notes.
  */
-function ValidationIssues({ validation }) {
-  const count = validation.issues.length;
-
-  const guide = (
-    <GuideLink
-      label={validation.ready ? "What is checked?" : `View the ${count === 1 ? "issue" : "issues"}`}
-      title={validation.ready ? "What is checked" : "Validation"}
-    >
-      {!validation.ready && (
-        <>
-          <p>
-            <strong>To fix before the draft can move on:</strong>
-          </p>
-          <ul className="issue-list">
-            {validation.issues.map((issue, index) => (
-              <li key={`${issue.type}-${index}`}>
-                <strong>{ISSUE_LABELS[issue.type] || issue.type}:</strong> {issue.message}
-              </li>
-            ))}
-          </ul>
-          <p>
-            <strong>What is checked:</strong>
-          </p>
-        </>
-      )}
-
-      {validation.ready && <p>The draft can move on to review only when every one of these checks passes:</p>}
-
+// What is checked: the same list whether or not there are issues
+function CheckedRules({ ready }) {
+  return (
+    <GuideLink label="What is checked?" title="What is checked">
+      {ready && <p>The draft can move on to review only when every one of these checks passes:</p>}
       <ul>
         {ISSUE_GUIDE.map(([name, rule]) => (
           <li key={name}>
@@ -69,6 +47,26 @@ function ValidationIssues({ validation }) {
         ))}
       </ul>
     </GuideLink>
+  );
+}
+
+/*
+ * onShow(issue): optional. When given, every issue gets a "Show me" link that takes the reader to
+ * its cause on the page (the course, the tab or the hours), instead of describing where it is.
+ */
+function ValidationIssues({ validation, onShow }) {
+  const count = validation.issues.length;
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+
+  // Ready: only the rules, opened under the link. With issues: the issues first, each one linked to its cause
+  const guide = validation.ready ? (
+    <CheckedRules ready />
+  ) : (
+    <button type="button" className="guide-link" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((v) => !v)}>
+      {open ? "Hide the" : "View the"} {count === 1 ? "issue" : "issues"}
+      <ChevronDown size={14} className="guide-chevron" aria-hidden="true" />
+    </button>
   );
 
   return (
@@ -84,8 +82,31 @@ function ValidationIssues({ validation }) {
         </span>
       </h3>
 
-      {/* The problems are not written on the page: the link opens them, and what is checked */}
+      {/* The problems open under the heading; each one can jump to its cause */}
       {guide}
+
+      {!validation.ready && open && (
+        <div id={panelId} className="vi-panel guide-expand" role="region" aria-label="Validation issues">
+          <ul className="vi-issues">
+            {validation.issues.map((issue, index) => (
+              <li key={`${issue.type}-${index}`}>
+                <div>
+                  <strong>{ISSUE_LABELS[issue.type] || issue.type}</strong>
+                  <span>{issue.message}</span>
+                </div>
+
+                {onShow && (
+                  <button type="button" className="vi-show" onClick={() => onShow(issue)}>
+                    Show me <ArrowDown size={13} aria-hidden="true" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          <CheckedRules />
+        </div>
+      )}
     </div>
   );
 }

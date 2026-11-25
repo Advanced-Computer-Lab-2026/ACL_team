@@ -5525,3 +5525,32 @@ body::after {
 .pw-more > .pw-workload {
   margin-top: 16px;
 }
+
+/* ------------------------------------------------------------ extra hours: editing a pending request, courses already requested */
+
+.xh-editing {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary-ink);
+  border-radius: 12px;
+  background: var(--blue-soft);
+  color: var(--text);
+  font-size: 0.92rem;
+}
+
+.xh-locked td {
+  color: var(--muted);
+}
+
+.xh-locked-note {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-style: italic;
+}
+
+.lookup-row .button + .button {
+  margin-left: 8px;
+}
