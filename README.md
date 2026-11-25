@@ -19,8 +19,8 @@ It was built for the Advanced Computer Lab course (Sprint 1 and Sprint 2) at the
 The project builds and runs, and the automated tests pass against an in-memory database. It is not perfect. These are the known issues and limits:
 
 - **Frontend has no automated tests.** The UI was checked with `vite build` and by hand, using the manual test cases in [`docs/Sprint2_Manual_Test_Cases.md`](docs/Sprint2_Manual_Test_Cases.md). Some recent layout changes were not checked in every browser or at every screen size.
-- **Some features need outside keys and cannot run on a fresh clone:** Google Calendar sync (Req 116), the Paymob card gateway (Req 91, 93), and e-mail sending (Req 118, 121). Without their credentials they report a clear error and the rest of the app keeps working.
-- **Advisors and Req 59.** The advising summary (reason, allowance, schedule status, bachelor-project eligibility) is shown on the coordinator and administrator student page. Advisors can only open the advising pages, and the advising summary is not shown there.
+- **Some features need outside keys and cannot run on a fresh clone:** Google Calendar sync, the Paymob card gateway (paying and retrying), and e-mail sending (probation warnings and deadline reminders). Without their credentials they report a clear error and the rest of the app keeps working.
+- **Advising summary for advisors.** The advising summary (reason, allowance, schedule status, bachelor-project eligibility) is shown on the coordinator and administrator student page. Advisors can only open the advising pages, and the advising summary is not shown there.
 - **Date filters in the schedule history** need entries from more than one day to be useful with the demo data.
 - **Deadlines are date-based.** After the advising or swap deadline of the seeded term passes, those flows answer "closed" until an administrator moves the date in Academic Terms.
 - **There is no `backend/.env.example` file yet.** The variables are listed under [Installation](#installation).
@@ -38,7 +38,7 @@ The project builds and runs, and the automated tests pass against an in-memory d
 - **Backend layers:** `routes` (URL and role check) → `controllers` (read the request, send the response) → `services` (the rules) → `models` (Mongoose schemas). Business rules live only in services, so they can be tested without HTTP.
 - **Frontend layers:** `pages` (one per route) → `components` (reusable pieces) → `services` (axios calls through the shared `api.js`). State is kept in React hooks; there is no global store.
 - **Errors:** the API answers with `{ code, message }` (or `{ error: { code, message } }`) and a matching HTTP status. The frontend shows the message in a toast or an alert box.
-- **Comments:** each file starts with a short block comment that says what it is for and which requirement it covers.
+- **Comments:** each file starts with a short block comment that says what it is for and which feature it belongs to.
 - **Design tokens:** colours, spacing and radii are CSS variables (`--blue`, `--surface`, `--muted`) with a light and a dark theme.
 
 ## Screenshots
@@ -73,20 +73,20 @@ Images live in [`docs/screenshots/`](docs/screenshots/).
 
 ## Features
 
-**Sprint 2 (Requirements 24, 35–48, 59–127)**
+**Sprint 2 features**
 
-- **Course offerings:** the administrator duplicates a term's offerings into another term, with a review of conflicts and different seasons (Req 24).
-- **Whole-schedule swaps for normal students:** submit, list eligible requests, complete, view and withdraw swap requests (Req 35–39).
-- **Slot-change requests for advising students:** request, view and withdraw a change; staff search, filter, open, compare alternatives, and approve or reject (Req 40–48).
-- **Advising details and bachelor project:** advising reason, calculated credit-hour allowance, schedule status and bachelor-project eligibility; add the bachelor project with its core and humanities rules (Req 59, 60).
-- **Draft schedules:** create an open draft, select the mandatory courses first, add or remove eligible courses, see the hours summary, save an incomplete draft and continue later (Req 62–63, 70–74).
-- **Mandatory-course removal:** advisors request removal with a reason; the coordinator lists, searches, filters, opens, approves or rejects (Req 64–69).
-- **Building the schedule:** view the slots of a course, assign, change or remove a lecture, tutorial or lab slot, see validation issues, mark Ready for Student Review, process, and reopen with a reason (Req 75–82).
-- **Extra credit hours:** the advisor requests hours; the coordinator searches, filters, approves or rejects; the student chooses to pay now (wallet or Paymob) or add to the next installment, retries a failed payment, and sees receipts and history; the advisor can withdraw before approval (Req 83–97).
-- **Financial records:** list, search, filter, open, refund or cancel, and export CSV (Req 98–102, 127).
-- **Graduation plans and exit exams:** create, update, delete, keep private, and submit plans; the coordinator filters, searches, accepts or rejects; request and decide exit exams; students view their plan and exit-exam status (Req 103–115).
-- **Calendar, notifications and reminders:** Google Calendar sync, in-app notifications for every role, probation warning e-mail, and advising-deadline reminders (Req 116–121).
-- **Coordinator dashboard and history:** the pending-work dashboard and the history of processing and reopening, with filter, search and CSV export (Req 122–126).
+- **Course offerings:** the administrator duplicates a term's offerings into another term, with a review of conflicts and different seasons.
+- **Whole-schedule swaps for normal students:** submit, list eligible requests, complete, view and withdraw swap requests.
+- **Slot-change requests for advising students:** request, view and withdraw a change; staff search, filter, open, compare alternatives, and approve or reject.
+- **Advising details and bachelor project:** advising reason, calculated credit-hour allowance, schedule status and bachelor-project eligibility; add the bachelor project with its core and humanities rules.
+- **Draft schedules:** create an open draft, select the mandatory courses first, add or remove eligible courses, see the hours summary, save an incomplete draft and continue later.
+- **Mandatory-course removal:** advisors request removal with a reason; the coordinator lists, searches, filters, opens, approves or rejects.
+- **Building the schedule:** view the slots of a course, assign, change or remove a lecture, tutorial or lab slot, see validation issues, mark Ready for Student Review, process, and reopen with a reason.
+- **Extra credit hours:** the advisor requests hours; the coordinator searches, filters, approves or rejects; the student chooses to pay now (wallet or Paymob) or add to the next installment, retries a failed payment, and sees receipts and history; the advisor can withdraw before approval.
+- **Financial records:** list, search, filter, open, refund or cancel, and export CSV.
+- **Graduation plans and exit exams:** create, update, delete, keep private, and submit plans; the coordinator filters, searches, accepts or rejects; request and decide exit exams; students view their plan and exit-exam status.
+- **Calendar, notifications and reminders:** Google Calendar sync, in-app notifications for every role, probation warning e-mail, and advising-deadline reminders.
+- **Coordinator dashboard and history:** the pending-work dashboard and the history of processing and reopening, with filter, search and CSV export.
 
 **Interface improvements made in this sprint**
 
@@ -335,21 +335,35 @@ Examples of what is covered:
 | `slotChangeRequests.test.js` | only advising students may use it |
 | `scheduleTemplates.test.js` | a template rejects overlapping slots |
 | `extraHoursReversal.test.js` | a wallet payment is refunded once and the original debit stays |
-| `draftSchedule.test.js` | Req 62: only one schedule per student per term |
+| `draftSchedule.test.js` | only one schedule per student per term |
 
-**Manual:** [`docs/Sprint2_Manual_Test_Cases.md`](docs/Sprint2_Manual_Test_Cases.md) lists a test for every Sprint 2 requirement with the account to use and the result to expect. [`SPRINT2_TEST_PLAN.md`](SPRINT2_TEST_PLAN.md) shows which data is in the evaluation database. API calls can also be tried in Postman by logging in first and sending the returned token as a Bearer token.
+**Manual:** [`docs/Sprint2_Manual_Test_Cases.md`](docs/Sprint2_Manual_Test_Cases.md) lists a test for every Sprint 2 feature with the account to use and the result to expect. [`SPRINT2_TEST_PLAN.md`](SPRINT2_TEST_PLAN.md) shows which data is in the evaluation database. API calls can also be tried in Postman by logging in first and sending the returned token as a Bearer token.
 
 **Frontend:** `npm run build` in `frontend` checks that every page compiles.
 
 ## Contribute
 
-1. Pull the latest `main`: `git checkout main` then `git pull origin main`.
-2. Create a branch with a clear name: `git checkout -b feature/<feature-name>`.
-3. Commit often with meaningful messages.
-4. Run `npm test` in `backend` and `npm run build` in `frontend` before pushing.
-5. Push with `git push -u origin feature/<feature-name>` and open a Pull Request into `main`.
-6. Ask a teammate to review it. Do not force push or rebase shared branches.
-7. Never commit `.env` files, passwords or tokens. Never run seed scripts on the shared evaluation database.
+This project is not finished or perfect, and help from other developers is welcome. These are the places where it needs the most improvement:
+
+- **Frontend tests.** The pages have no automated tests. Tests for the main flows (building a schedule, answering a slot-change request, paying for extra hours) would catch layout and logic mistakes early.
+- **Advisor access to the advising summary.** Advisors cannot see the advising summary (reason, allowance, schedule status, bachelor eligibility). It needs a backend permission change and a place for it in the advisor pages.
+- **A `.env.example` file** so new developers know which settings are needed without reading the code.
+- **Smaller frontend bundle.** One JavaScript file is over 500 kB. Splitting the code by page would make the app load faster.
+- **Mobile layout.** The pages were designed for desktop widths and have not been tested properly on small screens.
+- **Accessibility.** Keyboard use and screen-reader labels were not tested everywhere.
+- **Better error messages.** Some backend errors are still generic and could say what to do next.
+- **More test data.** The history date filters need entries from different days to be tried properly.
+
+**How to contribute**
+
+1. Fork the repository or create a branch from the latest `main`: `git checkout -b feature/<feature-name>`.
+2. Make a small, focused change and commit it with a clear message.
+3. Run `npm test` in `backend` and `npm run build` in `frontend` before pushing.
+4. Push the branch and open a Pull Request into `main`. Describe what changed and how you checked it.
+5. A maintainer reviews it. Do not force push or rebase shared branches.
+6. Never commit `.env` files, passwords or tokens, and never run the seed scripts on a database that holds data you want to keep.
+
+Bugs and ideas can be reported as GitHub issues with the steps to repeat them.
 
 ## Credits
 
