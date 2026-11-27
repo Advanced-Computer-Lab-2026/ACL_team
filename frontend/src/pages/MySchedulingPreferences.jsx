@@ -4,6 +4,7 @@ import { getCurrentTerm, getMyPreferences, saveMyPreferences } from "../services
 import {
   DAYS, TYPES, withDefaults, rankedTypes, valuesFor, formatDateTime, dayChoice, setDayChoice,
 } from "../utils/preferenceUtils";
+import { useToast } from "../components/feedbackContext.js";
 import "../styles/preferences.css";
 
 const DAY_OPTIONS = [
@@ -11,6 +12,7 @@ const DAY_OPTIONS = [
 ];
 
 export default function MySchedulingPreferences() {
+  const toast = useToast();
   const [status, setStatus] = useState("loading");
   const [loadError, setLoadError] = useState("");
   const [termId, setTermId] = useState(null);
@@ -79,13 +81,13 @@ export default function MySchedulingPreferences() {
       const { _id, student, term, createdAt, updatedAt, __v, ...body } = prefs;
       const res = await saveMyPreferences(termId, { ...body, priorityOrder: order, note: prefs.note.trim() });
       setMeta((m) => ({ ...m, updatedAt: res.preferences?.updatedAt || new Date().toISOString() }));
-      setFeedback({ type: "success", text: "Preferences saved. You can update them until the deadline." });
+      toast.success("Preferences saved. You can update them until the deadline.");
     } catch (err) {
       setFeedback({ type: "error", text: err.message });
     } finally { setSaving(false); }
   }
 
-  if (status === "loading") return <p className="courses-message">Loading your preferences…</p>;
+  if (status === "loading") return <p className="courses-message">Loading your preferences...</p>;
   if (status === "error") return <p className="courses-message courses-error">{loadError}</p>;
 
   const Chips = ({ type }) => (

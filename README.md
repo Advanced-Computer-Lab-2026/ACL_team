@@ -20,7 +20,6 @@ The project builds and runs, and the automated tests pass against an in-memory d
 
 - **Frontend has no automated tests.** The UI was checked with `vite build` and by hand, using the manual test cases in [`docs/Sprint2_Manual_Test_Cases.md`](docs/Sprint2_Manual_Test_Cases.md). Some recent layout changes were not checked in every browser or at every screen size.
 - **Some features need outside keys and cannot run on a fresh clone:** Google Calendar sync, the Paymob card gateway (paying and retrying), and e-mail sending (probation warnings and deadline reminders). Without their credentials they report a clear error and the rest of the app keeps working.
-- **Advising summary for advisors.** The advising summary (reason, allowance, schedule status, bachelor-project eligibility) is shown on the coordinator and administrator student page. Advisors can only open the advising pages, and the advising summary is not shown there.
 - **Date filters in the schedule history** need entries from more than one day to be useful with the demo data.
 - **Deadlines are date-based.** After the advising or swap deadline of the seeded term passes, those flows answer "closed" until an administrator moves the date in Academic Terms.
 - **There is no `backend/.env.example` file yet.** The variables are listed under [Installation](#installation).

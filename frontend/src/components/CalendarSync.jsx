@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CalendarPlus, RefreshCw, Unlink } from "lucide-react";
 
 import ScheduleState from "./ScheduleState";
+import { useConfirm } from "./feedbackContext.js";
 import {
   getCalendarStatus,
   getConnectUrl,
@@ -15,6 +16,7 @@ import {
 const errText = (e) => e?.response?.data?.message || e?.message || "Something went wrong";
 
 export default function CalendarSync() {
+  const confirm = useConfirm();
   const [status, setStatus] = useState(null); // null = loading
   const [busy, setBusy] = useState(null); // null | "connect" | "sync" | "disconnect"
   const [message, setMessage] = useState(null); // { type: "success" | "error", text }
@@ -73,9 +75,14 @@ export default function CalendarSync() {
       await loadStatus();
     });
 
-  const disconnect = () => {
-    if (!window.confirm("Disconnect Google Calendar? Events already created stay in your calendar."))
-      return;
+  const disconnect = async () => {
+    const confirmed = await confirm({
+      title: "Disconnect Google Calendar?",
+      message: "Events already created stay in your calendar.",
+      confirmLabel: "Disconnect",
+      tone: "danger",
+    });
+    if (!confirmed) return;
     return run("disconnect", async () => {
       await disconnectCalendar();
       setMessage({ type: "success", text: "Google Calendar disconnected." });
@@ -86,7 +93,7 @@ export default function CalendarSync() {
   if (!status) {
     return (
       <section className="schedule-section calendar-card">
-        <ScheduleState tone="loading" title="Loading calendar settings…" />
+        <ScheduleState tone="loading" title="Loading calendar settings..." />
       </section>
     );
   }

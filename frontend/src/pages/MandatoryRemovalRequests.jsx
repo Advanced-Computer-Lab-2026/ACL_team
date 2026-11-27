@@ -213,6 +213,7 @@ function MandatoryRemovalRequests() {
       <>
       <div className="student-directory-header">
         <div>
+          <p className="eyebrow">COORDINATOR</p>
           <h1>Mandatory-Course Removal Requests</h1>
           <p>Requests from advisors to remove a mandatory course from an advising student.</p>
         </div>
@@ -237,7 +238,7 @@ function MandatoryRemovalRequests() {
           <button type="submit">Search</button>
 
           {hasActiveFilters && (
-            <button type="button" onClick={clearFilters} className="secondary-button">
+            <button type="button" onClick={clearFilters} className="button secondary">
               <X size={16} /> Clear
             </button>
           )}

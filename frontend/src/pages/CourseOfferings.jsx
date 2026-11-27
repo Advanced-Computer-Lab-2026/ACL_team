@@ -359,7 +359,7 @@ function ConfirmDialog({
         <div className="co-dialog-actions">
           <button
             type="button"
-            className="co-btn"
+            className="button secondary"
             onClick={onCancel}
             disabled={busy}
           >
@@ -368,7 +368,7 @@ function ConfirmDialog({
 
           <button
             type="button"
-            className={`co-btn ${danger ? "danger" : "primary"}`}
+            className={`button ${danger ? "reject" : "primary"}`}
             onClick={onConfirm}
             disabled={busy}
           >
@@ -970,7 +970,10 @@ function CourseOfferings() {
 
         // Coming back from "Copy from term" opens the term that was just filled
         const wanted = location.state?.termId;
-        const firstId = loaded.some((t) => t._id === wanted) ? wanted : loaded[0]?._id || "";
+        // Otherwise open the term in progress, not whichever term the list happens to start with
+        const now = Date.now();
+        const inProgress = loaded.find((t) => new Date(t.termStart).getTime() <= now && now <= new Date(t.termEnd).getTime());
+        const firstId = loaded.some((t) => t._id === wanted) ? wanted : (inProgress ?? loaded[0])?._id || "";
         setSelectedTermId(firstId);
         setForm((c) => ({ ...c, term: firstId }));
       } catch (err) {
@@ -1333,7 +1336,7 @@ function CourseOfferings() {
         <div className="co-header-actions">
           <button
             type="button"
-            className="co-btn"
+            className="button secondary"
             onClick={() => navigate("/offerings/copy", { state: { termId: selectedTermId } })}
             disabled={loadingTerms || terms.length < 2}
             title="Copy the offerings of an earlier term into an upcoming term"
@@ -1344,7 +1347,7 @@ function CourseOfferings() {
 
           <button
             type="button"
-            className="co-btn primary"
+            className="button primary"
             onClick={openWizard}
             disabled={!selectedTermId}
           >
@@ -1400,7 +1403,7 @@ function CourseOfferings() {
         <div className="co-menu">
           <button
             type="button"
-            className="co-btn"
+            className="button secondary"
             disabled={!selectedTermId || offerings.length === 0}
             onClick={() => setBulkOpen((o) => !o)}
           >
@@ -1528,7 +1531,7 @@ function CourseOfferings() {
 
                 <button
                   type="button"
-                  className="co-btn sm"
+                  className="button secondary sm"
                   disabled={busy === `publish:${offering._id}`}
                   onClick={() => handlePublication(offering)}
                 >
@@ -1542,7 +1545,7 @@ function CourseOfferings() {
 
                 <button
                   type="button"
-                  className="co-btn sm"
+                  className="button secondary sm"
                   onClick={() => openManage(offering)}
                 >
                   Manage
@@ -1584,7 +1587,7 @@ function CourseOfferings() {
           <>
             <button
               type="button"
-              className="co-btn"
+              className="button secondary"
               onClick={() =>
                 wizardStep === 0 ? setWizardStep(null) : setWizardStep((s) => s - 1)
               }
@@ -1601,14 +1604,14 @@ function CourseOfferings() {
             {wizardStep === 2 ? (
               <button
                 type="button"
-                className="co-btn primary"
+                className="button primary"
                 disabled={busy === "create"}
                 onClick={submitWizard}
               >
                 {busy === "create" ? "Creating..." : "Create offering"}
               </button>
             ) : (
-              <button type="button" className="co-btn primary" onClick={wizardNext}>
+              <button type="button" className="button primary" onClick={wizardNext}>
                 Next <ArrowRight size={15} />
               </button>
             )}
@@ -1729,7 +1732,7 @@ function CourseOfferings() {
 
               <button
                 type="button"
-                className="co-btn sm"
+                className="button secondary sm"
                 onClick={() =>
                   setForm((c) => ({ ...c, slots: [...c.slots, emptySlotFor(selectedCourse)] }))
                 }
@@ -1811,7 +1814,7 @@ function CourseOfferings() {
 
               <button
                 type="button"
-                className="co-btn primary"
+                className="button primary"
                 disabled={busy === `publish:${managed._id}`}
                 onClick={() => handlePublication(managed)}
               >
@@ -1834,12 +1837,12 @@ function CourseOfferings() {
 
                 {draft ? (
                   <div style={{ display: "flex", gap: "8px" }}>
-                    <button type="button" className="co-btn sm" onClick={() => setDraft(null)}>
+                    <button type="button" className="button secondary sm" onClick={() => setDraft(null)}>
                       Cancel
                     </button>
                     <button
                       type="button"
-                      className="co-btn sm primary"
+                      className="button primary sm"
                       disabled={busy === "edit-offering"}
                       onClick={() => saveDetails(managed)}
                     >
@@ -1849,7 +1852,7 @@ function CourseOfferings() {
                 ) : (
                   <button
                     type="button"
-                    className="co-btn sm"
+                    className="button secondary sm"
                     onClick={() => startEditDetails(managed)}
                   >
                     <Pencil size={13} /> Edit
@@ -1930,7 +1933,7 @@ function CourseOfferings() {
 
                 <button
                   type="button"
-                  className="co-btn danger"
+                  className="button reject"
                   disabled={busy === `offering:${managed._id}`}
                   onClick={() => askDeleteOffering(managed)}
                 >
@@ -1951,7 +1954,7 @@ function CourseOfferings() {
 
               <button
                 type="button"
-                className="co-btn sm"
+                className="button secondary sm"
                 onClick={() => (addingSlot ? setAddingSlot(false) : startAddSlot(managed))}
               >
                 <Plus size={14} /> {addingSlot ? "Cancel" : "Add slot"}
@@ -1973,7 +1976,7 @@ function CourseOfferings() {
                   <div className="actions">
                     <button
                       type="button"
-                      className="co-btn sm primary"
+                      className="button primary sm"
                       disabled={busy === "add-slot"}
                       onClick={() => saveNewSlot(managed)}
                     >
@@ -2081,7 +2084,7 @@ function CourseOfferings() {
                             <div className="actions">
                               <button
                                 type="button"
-                                className="co-btn sm primary"
+                                className="button primary sm"
                                 disabled={busy === "edit-slot"}
                                 onClick={() => saveSlot(managed, slot)}
                               >
@@ -2090,7 +2093,7 @@ function CourseOfferings() {
 
                               <button
                                 type="button"
-                                className="co-btn sm"
+                                className="button secondary sm"
                                 onClick={() => setEditingSlotId(null)}
                               >
                                 Cancel

@@ -256,6 +256,7 @@ function ExtraHoursRequests() {
       <>
       <div className="student-directory-header">
         <div>
+          <p className="eyebrow">COORDINATOR</p>
           <h1>Extra-Hours Requests</h1>
           <p>All extra credit-hour requests submitted by advisors.</p>
         </div>
@@ -280,7 +281,7 @@ function ExtraHoursRequests() {
           <button type="submit">Search</button>
 
           {hasActiveFilters && (
-            <button type="button" onClick={clearFilters} className="secondary-button">
+            <button type="button" onClick={clearFilters} className="button secondary">
               <X size={16} /> Clear
             </button>
           )}

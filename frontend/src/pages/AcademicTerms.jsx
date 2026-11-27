@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useConfirm } from "../components/feedbackContext.js";
+import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { getTerms, createTerm, updateTerm } from "../services/termsService";
 
 const SEASONS = ["Winter", "Spring", "Summer"];
@@ -45,6 +45,10 @@ function formatShortDate(isoString) {
 
 export default function Terms() {
   const confirm = useConfirm();
+  const toast = useToast();
+  const announce = (text) => {
+    if (text) toast.success(text);
+  };
   const formRef = useRef(null);
 
   const [terms, setTerms] = useState([]);
@@ -53,7 +57,6 @@ export default function Terms() {
   // One job at a time, like the course catalogue: browse the terms or add/edit one
   const [view, setView] = useState("list");
 
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   async function loadData() {
@@ -83,7 +86,7 @@ export default function Terms() {
       advisingDeadline: toDateInputValue(term.advisingDeadline),
       swapDeadline: toDateInputValue(term.swapDeadline),
     });
-    setMessage("");
+    announce("");
     setError("");
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -111,7 +114,7 @@ export default function Terms() {
 
     try {
       setError("");
-      setMessage("");
+      announce("");
 
       if (editingId) {
         // academicYear/season aren't editable — only the six dates go out.
@@ -125,12 +128,12 @@ export default function Terms() {
         };
 
         const result = await updateTerm(editingId, payload);
-        setMessage(`${result.term.season} ${result.term.academicYear} was updated successfully.`);
+        announce(`${result.term.season} ${result.term.academicYear} was updated successfully.`);
 
         setTerms((prev) => prev.map((t) => (t._id === result.term._id ? result.term : t)));
       } else {
         const result = await createTerm(form);
-        setMessage(`${result.term.season} ${result.term.academicYear} was created successfully.`);
+        announce(`${result.term.season} ${result.term.academicYear} was created successfully.`);
         setTerms((prev) => [...prev, result.term]);
       }
 
@@ -153,7 +156,6 @@ export default function Terms() {
         </div>
       </div>
 
-      {message && <div className="assign-feedback success">{message}</div>}
       {error && <div className="assign-feedback error">{error}</div>}
 
       {terms.length > 0 && (() => {

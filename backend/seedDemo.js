@@ -20,7 +20,7 @@ import "./models/ExtraHoursFinancialRecord.js";
 import "./models/ScheduleTemplate.js";
 import "./models/SwapRequest.js";
 import "./models/WalletTransaction.js";
-import { seedDatabase } from "./seed.js";
+import { seedDatabase } from "./seed/sprint1/seedSprint1.js";
 import { seedMore } from "./seedDemoMore.js";
 import { assignGroup, getCourseGroups, getDraftOverview } from "./services/advisingSlotService.js";
 import { markReady, processSchedule, reopenSchedule } from "./services/advisingWorkflowService.js";

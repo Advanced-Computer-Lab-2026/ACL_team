@@ -60,7 +60,7 @@ function EligibleSwapGroups() {
   let body;
 
   if (loading) {
-    body = <ScheduleState tone="loading" title="Loading eligible groups…" />;
+    body = <ScheduleState tone="loading" title="Loading eligible groups..." />;
   } else if (error) {
     const state = ERROR_STATES[error.code] ?? ERROR_STATES.SERVER_ERROR;
     const showDevHint = error.code === "UNAUTHENTICATED" && import.meta.env.DEV;

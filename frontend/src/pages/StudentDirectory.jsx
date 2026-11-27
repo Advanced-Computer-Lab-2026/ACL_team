@@ -114,6 +114,7 @@ function StudentDirectory() {
     <div className="student-directory-page">
       <div className="student-directory-header">
         <div>
+          <p className="eyebrow">COORDINATOR / ADMINISTRATOR</p>
           <h1>Student Management</h1>
           <p>
             View, search, and filter all normal and advising students.
@@ -148,7 +149,7 @@ function StudentDirectory() {
           <button
             type="button"
             onClick={() => setShowMore((value) => !value)}
-            className="secondary-button"
+            className="button secondary"
             aria-expanded={showMore}
           >
             <SlidersHorizontal size={16} />
@@ -160,7 +161,7 @@ function StudentDirectory() {
             <button
               type="button"
               onClick={clearFilters}
-              className="secondary-button"
+              className="button secondary"
             >
               <X size={16} /> Clear
             </button>

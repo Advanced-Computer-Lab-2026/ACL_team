@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, CircleAlert, Check, X, AlertTriangle } from "luc
 
 import { getStaffSlotChangeRequest, resolveStaffSlotChangeRequest } from "../services/staffSlotChangeService.js";
 import PersonCard, { FactsGrid } from "../components/PersonCard.jsx";
-import { useConfirm } from "../components/feedbackContext.js";
+import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { slotNumberTitle } from "../utils/slotLabel.js";
 
 const formatDate = (value) =>
@@ -22,6 +22,7 @@ function StaffSlotChangeDetail() {
   const [error, setError] = useState("");
   const [resolving, setResolving] = useState(false);
   const confirm = useConfirm();
+  const toast = useToast();
 
   // No decision is picked until Approve or Reject is clicked; the slots appear only after Approve
   const [resolution, setResolution] = useState({
@@ -55,6 +56,7 @@ function StaffSlotChangeDetail() {
       // Refresh data
       const updated = await getStaffSlotChangeRequest(requestId);
       setRequest(updated);
+      toast.success(resolution.status === "Approved" ? "Request approved. The student was notified." : "Request rejected. The student was notified.");
     } catch (err) {
       // A refused answer (clash, full slot, ...) is shown in a dialog; the page and the choices stay as they were
       const code = err.response?.data?.code;

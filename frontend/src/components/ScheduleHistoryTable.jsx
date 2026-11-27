@@ -23,7 +23,8 @@ function errorMessage(error, fallback) {
   return error?.response?.data?.message || fallback
 }
 
-export default function ScheduleHistoryTable({ studentUserId, embedded = false }) {
+// canExport: an advisor sees one student's history but cannot export it, so the button is not shown to them
+export default function ScheduleHistoryTable({ studentUserId, embedded = false, canExport = true }) {
   const [action, setAction] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
@@ -163,6 +164,7 @@ export default function ScheduleHistoryTable({ studentUserId, embedded = false }
             </button>
           )}
 
+          {canExport && (
           <button
             type="button"
             className="button secondary"
@@ -172,6 +174,7 @@ export default function ScheduleHistoryTable({ studentUserId, embedded = false }
           >
             <Download size={16} aria-hidden="true" /> {exporting ? 'Exporting...' : 'Export CSV'}
           </button>
+          )}
         </div>
       </div>
 

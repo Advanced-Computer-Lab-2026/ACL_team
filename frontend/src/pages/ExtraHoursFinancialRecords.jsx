@@ -475,7 +475,7 @@ function ExtraHoursFinancialRecords() {
           <button type="submit">Search</button>
           <button
             type="button"
-            className="secondary-button"
+            className="button secondary"
             aria-expanded={showMore}
             aria-controls="financial-record-filters"
             onClick={() => setShowMore((open) => !open)}
@@ -490,7 +490,7 @@ function ExtraHoursFinancialRecords() {
           </button>
           <button
             type="button"
-            className="secondary-button"
+            className="button secondary"
             onClick={handleClear}
           >
             Clear all

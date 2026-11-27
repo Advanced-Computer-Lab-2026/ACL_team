@@ -7,6 +7,8 @@
     "dev": "nodemon server.js",
     "start": "node server.js",
     "seed": "node seed.js",
+    "seed:sprint1": "node seed/sprint1/seedSprint1.js",
+    "export:snapshot": "node tools/exportEvaluationSnapshot.js",
     "seed:notifications": "node seedNotifications.js",
     "seed:financial-records": "node seedFinancialRecords.js",
     "seed:slot-change": "node seedSlotChangeDemo.js",

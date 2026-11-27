@@ -112,7 +112,7 @@ export default function Notifications() {
             {error} <button type="button" className="notif-retry" onClick={load}>Try again</button>
           </p>
         )}
-        {status === "loading" && <p className="courses-message">Loading notifications…</p>}
+        {status === "loading" && <p className="courses-message">Loading notifications...</p>}
 
         {status === "ready" && items.length === 0 && (
           <p className="notif-empty">

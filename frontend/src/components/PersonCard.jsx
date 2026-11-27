@@ -49,6 +49,7 @@ export default function PersonCard({ name, email, line, side, facts = [], factsT
         {side && <div className="sd-head-side">{side}</div>}
       </header>
 
+      {(hasFacts || children) && (
       <div className="sd-body">
         {hasFacts && (
           <div className="sd-section">
@@ -59,6 +60,7 @@ export default function PersonCard({ name, email, line, side, facts = [], factsT
 
         {children}
       </div>
+      )}
     </section>
   );
 }

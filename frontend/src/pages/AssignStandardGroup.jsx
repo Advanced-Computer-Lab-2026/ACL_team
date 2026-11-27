@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useConfirm } from "../components/feedbackContext.js";
+import { useConfirm, useToast } from "../components/feedbackContext.js";
 
 import ScheduleState from "../components/ScheduleState";
 import StudentSelect from "../components/StudentSelect";
@@ -63,6 +63,7 @@ function fullSlots(group) {
 
 function AssignStandardGroup() {
   const confirm = useConfirm();
+  const toast = useToast();
   // Which term to work in. Empty = the next term that has not started yet.
   const [terms, setTerms] = useState([]);
   const [termId, setTermId] = useState("");
@@ -196,13 +197,11 @@ function AssignStandardGroup() {
       const refreshed = await getStandardGroup(assignment.student.studentId, termId);
       setAssignment(refreshed);
       setSelectedTemplateId(result.templateId);
-      setFeedback({
-        tone: "success",
-        message:
-          previousId === result.templateId
-            ? `${refreshed.student.fullName} is already in lecture group ${result.groupNumber}.`
-            : `${refreshed.student.fullName} is now in lecture group ${result.groupNumber}.`,
-      });
+      toast.success(
+        previousId === result.templateId
+          ? `${refreshed.student.fullName} is already in lecture group ${result.groupNumber}.`
+          : `${refreshed.student.fullName} is now in lecture group ${result.groupNumber}.`
+      );
     } catch (error) {
       setFeedback({
         tone: "error",

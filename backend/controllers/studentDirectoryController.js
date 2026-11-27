@@ -38,7 +38,9 @@ export async function listStudents(req, res) {
 export async function getStudentDetails(req, res) {
   try {
     const result = await getStudentDirectoryDetails(
-      req.params.studentId
+      req.params.studentId,
+      new Date(),
+      req.user
     );
 
     return res.status(200).json(result);

@@ -17,9 +17,10 @@ router.get(
   listStudents
 );
 
+// An advisor may open any advising student (Req 53); the service refuses normal students
 router.get(
   "/students/:studentId",
-  requireRole("coordinator", "administrator"),
+  requireRole("coordinator", "administrator", "advisor"),
   getStudentDetails
 );
 

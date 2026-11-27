@@ -2068,3 +2068,121 @@ button.bsg-option.preview:hover:not(:disabled) {
 .pw-group-mini em.ok {
   color: var(--muted);
 }
+
+/* ------------------------------------------------------------ information architecture: no half-empty pages */
+
+/* Quick actions: the cards split into equal rows (4 in one row, 6 as 3 + 3), so there is never a lone card on its own row */
+.dash-quick-strip {
+  display: grid !important;
+  grid-template-columns: repeat(var(--qcols, 4), minmax(0, 1fr)) !important;
+  gap: 14px;
+}
+
+@media (max-width: 900px) {
+  .dash-quick-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Dashboard panels stack in two columns, each as tall as its content, so a short panel never leaves a blank gap beside or under it */
+.dash-grid {
+  display: block !important;
+  columns: 2 340px;
+  column-gap: 18px;
+}
+
+.dash-grid > .dash-panel {
+  break-inside: avoid;
+  margin: 0 0 18px;
+  width: 100%;
+}
+
+/* An empty list is a roomy, centred card that says what to do next, the same on every page */
+.wallet-message,
+.template-empty,
+.acad-empty.acad-card,
+.schedule-state.locked,
+.gp-banner[role="status"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 220px;
+  text-align: center;
+}
+
+.schedule-state.locked > div {
+  max-width: 460px;
+}
+
+/* pending work: one slim filter bar instead of big group cards */
+.pw-filterbar {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.pw-filterbar label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 190px;
+  flex: 1 1 190px;
+}
+
+.pw-filterbar label span {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.pw-filterbar select {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+/* every table: the column heading is the biggest and boldest thing in its column, never smaller than its values */
+.main-content table thead th,
+.main-content table th {
+  font-size: 1rem !important;
+  font-weight: 800 !important;
+}
+
+.main-content table td,
+.main-content table td strong,
+.main-content table td .student-name,
+.main-content table td .pw-request,
+.main-content table td .student-cell strong {
+  font-size: 0.92rem !important;
+}
+
+.main-content table td strong,
+.main-content table td .student-name,
+.main-content table td .pw-request {
+  font-weight: 700;
+}
+
+.main-content table td small,
+.main-content table td .student-email,
+.main-content table td .pw-step {
+  font-size: 0.82rem !important;
+}
+
+/* every button lines up an icon and its text the same way */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
