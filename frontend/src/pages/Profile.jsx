@@ -79,19 +79,16 @@ function Profile() {
             <strong>{currentTerm ? currentTerm.label : "No term in progress"}</strong>
           </div>
         }
+        // The line under the name already says the role, type, major and semester, so they are not repeated here
         facts={[
-          ["Role", ROLE_LABELS[profile.role]],
           student && ["Student ID", student.studentId],
-          student && ["Student type", STUDENT_TYPE_LABELS[student.studentType]],
-          student && ["Major", student.major],
-          student && ["Semester", student.currentSemester],
           student && ["Academic standing", student.academicStanding],
           student?.studentType === "advising" && [
             "Assigned advisor",
             student.assignedAdvisor ? student.assignedAdvisor.fullName : "Not assigned yet",
             student.assignedAdvisor?.email,
           ],
-          student && [currentTerm ? `Schedule status (${currentTerm.label})` : "Schedule status", student.scheduleStatus ?? "No current term"],
+          student && ["Schedule status", student.scheduleStatus ?? "No current term"],
         ].filter(Boolean)}
       />
     </div>

@@ -72,7 +72,7 @@ export default function StudentPreferencesList() {
           </div>
         </div>
 
-        {status === "loading" && <p className="courses-message">Loading students…</p>}
+        {status === "loading" && <p className="courses-message">Loading students...</p>}
         {status === "error" && <p className="courses-message courses-error" role="alert">{error}</p>}
 
         {status === "ready" && visible.length === 0 && (

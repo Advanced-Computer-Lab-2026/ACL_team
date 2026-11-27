@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { useConfirm } from "../components/feedbackContext.js";
+import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
 import AdvisingSummary from "../components/AdvisingSummary.jsx";
 import ScheduleHistoryTable from "../components/ScheduleHistoryTable.jsx";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import StudentAdvisingDetails from "./StudentAdvisingDetails.jsx";
 import Schedule from "./Schedule.jsx";
 import StudentPreferences from "./StudentPreferences.jsx";
@@ -15,9 +15,11 @@ import {
 
 function StudentDetails() {
   const confirm = useConfirm();
+  const toast = useToast();
   const { user } = useAuth();
   const { studentId } = useParams();
   const [tab, setTab] = useState("overview");
+  const navigate = useNavigate();
 
   const [student, setStudent] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -76,6 +78,7 @@ function StudentDetails() {
         ...current,
         accountStatus: newStatus ? "active" : "inactive",
       }));
+      toast.success(newStatus ? "Account activated." : "Account deactivated.");
     } catch (err) {
       setError(
         err.message || "Failed to update account status."
@@ -127,6 +130,8 @@ function StudentDetails() {
   ]
     .filter(Boolean)
     .join("  ·  ");
+  // The advisor and the coordinator get the same page; the mode decides which actions the tabs offer
+  const staffMode = user?.role === "advisor" ? "advisor" : "coordinator";
   const previousAdvisors = (student.advisorHistory || []).filter((entry) => entry.unassignedAt);
 
   return (
@@ -142,15 +147,11 @@ function StudentDetails() {
         <nav className="sd-tabs" role="tablist" aria-label="Student sections">
           {[
             ["overview", "Overview"],
-            ...(user?.role === "coordinator"
-              ? [
-                  ["academic", "Academic history"],
-                  ["transcript", "Transcript"],
-                  ["mandatory", "Mandatory courses"],
-                  ["extraHours", "Extra hours"],
-                  ["schedule", "Schedule"],
-                ]
-              : []),
+            ["academic", "Academic history"],
+            ["transcript", "Transcript"],
+            ["mandatory", "Mandatory courses"],
+            ["extraHours", "Extra hours"],
+            ["schedule", "Schedule"],
             ["preferences", "Preferences"],
           ].map(([id, label]) => (
             <button
@@ -168,16 +169,16 @@ function StudentDetails() {
       )}
 
       {tab === "academic" && (
-        <StudentAdvisingDetails key="academic" mode="coordinator" studentId={student.id} embeddedTabs={["history"]} />
+        <StudentAdvisingDetails key="academic" mode={staffMode} studentId={student.id} embeddedTabs={["history"]} />
       )}
       {tab === "transcript" && (
-        <StudentAdvisingDetails key="transcript" mode="coordinator" studentId={student.id} embeddedTabs={["transcript"]} />
+        <StudentAdvisingDetails key="transcript" mode={staffMode} studentId={student.id} embeddedTabs={["transcript"]} />
       )}
       {tab === "mandatory" && (
-        <StudentAdvisingDetails key="mandatory" mode="coordinator" studentId={student.id} embeddedTabs={["mandatory"]} />
+        <StudentAdvisingDetails key="mandatory" mode={staffMode} studentId={student.id} embeddedTabs={["mandatory"]} />
       )}
       {tab === "extraHours" && (
-        <StudentAdvisingDetails key="extra" mode="coordinator" studentId={student.id} embeddedTabs={["extraHours"]} />
+        <StudentAdvisingDetails key="extra" mode={staffMode} studentId={student.id} embeddedTabs={["extraHours"]} />
       )}
       {tab === "schedule" && <Schedule studentId={student.studentId} embedded />}
       {tab === "preferences" && <StudentPreferences studentId={student.id} embedded />}
@@ -198,11 +199,21 @@ function StudentDetails() {
           <div className="sd-head-side">
             <span className={`status-badge ${student.accountStatus}`}>{student.accountStatus}</span>
 
+            {["advisor", "coordinator"].includes(user?.role) && isAdvising && (
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => navigate(`/students/${student.id}/draft`, { state: { backTo: `/students/${studentId}` } })}
+              >
+                Choose courses
+              </button>
+            )}
+
             {user?.role === "administrator" && (
               <button
                 type="button"
                 onClick={handleAccountStatusChange}
-                className={student.accountStatus === "active" ? "danger-button" : "success-button"}
+                className={student.accountStatus === "active" ? "button reject" : "button approve"}
               >
                 {student.accountStatus === "active" ? "Deactivate Account" : "Activate Account"}
               </button>
@@ -232,7 +243,7 @@ function StudentDetails() {
 
           {/* Req 59: Coordinators and Administrators see the advising summary here, always open.
               Advisors see it on the academic page instead. */}
-          {["coordinator", "administrator"].includes(user?.role) && isAdvising && (
+          {["advisor", "coordinator", "administrator"].includes(user?.role) && isAdvising && (
             <AdvisingSummary studentId={student.id} flat />
           )}
 
@@ -256,12 +267,12 @@ function StudentDetails() {
           )}
 
           {/* Req 123: this student's own history of processing and reopening */}
-          {["coordinator", "administrator"].includes(user?.role) && isAdvising && (
+          {["advisor", "coordinator", "administrator"].includes(user?.role) && isAdvising && (
             <div className="sd-section">
               <h2>Schedule history</h2>
               <p className="sd-sub">Each time this student's schedule was processed or reopened</p>
 
-              <ScheduleHistoryTable studentUserId={student.id} embedded />
+              <ScheduleHistoryTable studentUserId={student.id} embedded canExport={user?.role !== "advisor"} />
             </div>
           )}
 

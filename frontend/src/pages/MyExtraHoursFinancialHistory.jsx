@@ -117,11 +117,11 @@ function DocumentPreview({ preview, onClose }) {
         )}
 
         <div className="payment-document-actions">
-          <button type="button" className="secondary-button" onClick={onClose}>
+          <button type="button" className="button secondary" onClick={onClose}>
             Close
           </button>
           {paymentDocument && (
-            <button type="button" className="primary-button" onClick={downloadPdf}>
+            <button type="button" className="button primary" onClick={downloadPdf}>
               Download PDF
             </button>
           )}
@@ -298,7 +298,7 @@ function MyExtraHoursFinancialHistory() {
                         {action && (
                           <button
                             type="button"
-                            className="secondary-button"
+                            className="button secondary"
                             onClick={() => openDocument(record.id)}
                           >
                             {action.label}

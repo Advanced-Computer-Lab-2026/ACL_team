@@ -5,25 +5,6 @@ import { CircleAlert, RefreshCw, Search, X } from "lucide-react";
 import { getPendingWork } from "../services/pendingWorkService.js";
 import Pager, { usePaged } from "../components/Pager.jsx";
 
-const GROUPS = [
-  { id: "type", label: "Student type" },
-  { id: "request", label: "Request type" },
-  { id: "advisor", label: "Advisor" },
-];
-
-// Each group card is also a filter: pressing it highlights it and filters the table below
-function GroupCard({ title, total, awaiting, selected, onToggle }) {
-  return (
-    <button type="button" className={`pw-group pw-group-mini${selected ? " selected" : ""}`} aria-pressed={selected} onClick={onToggle}>
-      <strong>{title}</strong>
-      <span>
-        {total} {total === 1 ? "student" : "students"}
-      </span>
-      <em className={awaiting ? "warn" : "ok"}>{awaiting ? `${awaiting} waiting` : "All clear"}</em>
-    </button>
-  );
-}
-
 // Requirement 122: where every student is stuck and who has to act next. Read only.
 function PendingWork() {
   const navigate = useNavigate();
@@ -32,8 +13,8 @@ function PendingWork() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [group, setGroup] = useState("type");
-  const [filter, setFilter] = useState(null); // { key, label, test(row) }
+  // Each filter narrows the table; they combine. "" means no filter.
+  const [filters, setFilters] = useState({ type: "", request: "", advisor: "" });
   const [onlyWaiting, setOnlyWaiting] = useState(false);
   const [search, setSearch] = useState("");
 
@@ -61,78 +42,36 @@ function PendingWork() {
 
     return data.rows.filter(
       (row) =>
-        (!filter || filter.test(row)) &&
+        (!filters.type || row.studentType === filters.type) &&
+        (!filters.request || row.requestType === filters.request) &&
+        (!filters.advisor || (row.studentType === "advising" && (row.advisor?.id ?? "none") === filters.advisor)) &&
         (!onlyWaiting || row.awaitingAction) &&
         (!needle ||
           `${row.fullName} ${row.studentId} ${row.workflowStatus} ${row.requestType} ${row.advisor?.fullName ?? ""}`
             .toLowerCase()
             .includes(needle))
     );
-  }, [data, filter, onlyWaiting, search]);
+  }, [data, filters, onlyWaiting, search]);
 
   // A page at a time; a new filter or search starts again at page 1
   const paged = usePaged(rows, 10, rows);
 
-  const waitingByOwner = useMemo(() => {
-    if (!data) return [];
+  // The choices of each filter
+  const options = useMemo(() => {
+    if (!data) return { type: [], request: [], advisor: [] };
 
-    const counts = new Map();
+    const entry = (value, label) => ({ value, label });
 
-    for (const row of data.rows) {
-      if (row.awaitingAction && row.waitingOn) counts.set(row.waitingOn, (counts.get(row.waitingOn) ?? 0) + 1);
-    }
-
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    return {
+      type: data.byStudentType.map((g) => entry(g.type, g.label, g)),
+      request: data.byRequestType.map((g) => entry(g.requestType, g.requestType, g)),
+      advisor: data.byAdvisor.map((g) => entry(g.advisor?.id ?? "none", g.advisor?.fullName ?? "No advisor assigned", g)),
+    };
   }, [data]);
 
-  const cards = useMemo(() => {
-    if (!data) return [];
-
-    if (group === "type") {
-      return data.byStudentType.map((g) => ({
-        key: `type:${g.type}`,
-        title: g.label,
-        subtitle: `${g.total} student${g.total === 1 ? "" : "s"}`,
-        total: g.total,
-        awaiting: g.awaiting,
-        statuses: g.statuses,
-        test: (r) => r.studentType === g.type,
-      }));
-    }
-
-    if (group === "request") {
-      return data.byRequestType.map((g) => ({
-        key: `request:${g.requestType}`,
-        title: g.requestType,
-        subtitle: `${g.total} student${g.total === 1 ? "" : "s"}`,
-        total: g.total,
-        awaiting: g.awaiting,
-        statuses: g.statuses,
-        waitingOn: g.waitingOn,
-        test: (r) => r.requestType === g.requestType,
-      }));
-    }
-
-    return data.byAdvisor.map((g) => ({
-      key: `advisor:${g.advisor?.id ?? "none"}`,
-      title: g.advisor?.fullName ?? "No advisor assigned",
-      subtitle: g.advisor?.email ?? `${g.total} advising student${g.total === 1 ? "" : "s"}`,
-      total: g.total,
-      awaiting: g.awaiting,
-      statuses: g.statuses,
-      test: (r) => r.studentType === "advising" && (r.advisor?.id ?? "none") === (g.advisor?.id ?? "none"),
-    }));
-  }, [data, group]);
-
-  function toggleCard(card) {
-    // Pressing the selected card again clears the filter
-    setFilter((current) => (current?.key === card.key ? null : { key: card.key, label: card.title, test: card.test }));
-  }
-
-  function chooseGroup(id) {
-    setGroup(id);
-    setFilter(null);
-  }
+  const activeFilters = Object.values(filters).filter(Boolean).length;
+  const setOne = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
+  const clearFilters = () => setFilters({ type: "", request: "", advisor: "" });
 
   return (
     <div className="pw-page">
@@ -167,56 +106,34 @@ function PendingWork() {
             <strong>
               {data.totals.awaitingAction} of {data.totals.students} students are awaiting action
             </strong>
-
-            {waitingByOwner.map(([owner, count]) => {
-              const key = `owner:${owner}`;
-              const selected = filter?.key === key;
-
-              return (
-                <button
-                  key={owner}
-                  type="button"
-                  aria-pressed={selected}
-                  className={`pw-owner${selected ? " selected" : ""}`}
-                  onClick={() => setFilter(selected ? null : { key, label: `Waiting on ${owner}`, test: (r) => r.awaitingAction && r.waitingOn === owner })}
-                >
-                  {owner} <b>{count}</b>
-                </button>
-              );
-            })}
           </div>
 
-          {/* 2. Requirement 122: grouped by student type, request type and Advisor */}
-          <section className="pw-section">
-            <div className="pw-section-head">
-              <div>
-                <h2>Group by</h2>
-              </div>
+          {/* 2. Requirement 122: grouped by student type, request type and Advisor: three filters that combine */}
+          <div className="pw-filterbar">
+            {[
+              ["type", "Student type", "All student types"],
+              ["request", "Request type", "All request types"],
+              ["advisor", "Advisor", "All advisors"],
+            ].map(([key, label, all]) => (
+              <label key={key}>
+                <span>{label}</span>
+                <select value={filters[key]} onChange={(e) => setOne(key, e.target.value)}>
+                  <option value="">{all}</option>
+                  {options[key].map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
 
-              <div className="acad-switch" role="tablist" aria-label="Group by">
-                {GROUPS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={group === item.id}
-                    className={group === item.id ? "active" : ""}
-                    onClick={() => chooseGroup(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="pw-groups">
-              {cards.map((card) => (
-                <GroupCard key={card.key} {...card} selected={filter?.key === card.key} onToggle={() => toggleCard(card)} />
-              ))}
-
-              {cards.length === 0 && <p className="pw-empty">Nothing to group yet.</p>}
-            </div>
-          </section>
+            {activeFilters > 0 && (
+              <button type="button" className="pw-filter" onClick={clearFilters}>
+                Clear filters <X size={14} />
+              </button>
+            )}
+          </div>
 
           {/* 3. Requirement 122: every student's workflow status, blocking step and request awaiting action */}
           <section className="pw-table-card">
@@ -225,7 +142,6 @@ function PendingWork() {
                 <h2>All students</h2>
                 <p>
                   {rows.length} of {data.rows.length}
-                  {filter ? ` · ${filter.label}` : ""}
                 </p>
               </div>
             </div>
@@ -245,11 +161,6 @@ function PendingWork() {
                 Only awaiting action
               </button>
 
-              {filter && (
-                <button type="button" className="pw-filter" onClick={() => setFilter(null)}>
-                  {filter.label} <X size={14} />
-                </button>
-              )}
             </div>
 
             <div className="pw-table">

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Eye, EyeOff, Pencil, Trash2 } from "lucide-react";
-import { useConfirm } from "../components/feedbackContext.js";
+import { useConfirm, useToast } from "../components/feedbackContext.js";
 
 import {
   getScheduleTemplates,
@@ -352,9 +352,14 @@ function WeeklyGrid({ requirements, picks, onPick }) {
 
 export default function ScheduleTemplate() {
   const confirm = useConfirm();
+  const toast = useToast();
+  const announce = (text) => {
+    if (text) toast.success(text);
+  };
   const [terms, setTerms] = useState([]);
   const [offerings, setOfferings] = useState([]);
   const [templates, setTemplates] = useState([]);
+  const [templatesLoaded, setTemplatesLoaded] = useState(false);
   // A page at a time. The page is kept when a template is edited or the list is refreshed.
   const paged = usePaged(templates, 10, "");
 
@@ -362,7 +367,6 @@ export default function ScheduleTemplate() {
   const [loadingOfferings, setLoadingOfferings] = useState(false);
 
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
 
   const [selectedTerm, setSelectedTerm] = useState("");
   const [selectedMajor, setSelectedMajor] = useState("");
@@ -456,6 +460,7 @@ export default function ScheduleTemplate() {
       const data = await getScheduleTemplates();
 
       setTemplates(data.templates || []);
+      setTemplatesLoaded(true);
     } catch (err) {
       console.error(err);
 
@@ -796,7 +801,7 @@ export default function ScheduleTemplate() {
 
       await loadOfferings(selectedTerm);
 
-      setSuccess(`New ${slotNumberLabel(type, nextGroupNumber)} created and selected.`);
+      announce(`New ${slotNumberLabel(type, nextGroupNumber)} created and selected.`);
     } catch (err) {
       console.error(err);
 
@@ -859,7 +864,7 @@ export default function ScheduleTemplate() {
   async function handleCreate() {
     try {
       setError("");
-      setSuccess("");
+      announce("");
 
       if (!selectedTerm) {
         setError("Please select an academic term.");
@@ -898,7 +903,7 @@ export default function ScheduleTemplate() {
         published,
       });
 
-      setSuccess(
+      announce(
         "Standard schedule template created successfully."
       );
 
@@ -946,7 +951,7 @@ export default function ScheduleTemplate() {
     setPublished(Boolean(template.published));
 
     setError("");
-    setSuccess("");
+    announce("");
 
     window.scrollTo({
       top: 0,
@@ -961,7 +966,7 @@ export default function ScheduleTemplate() {
   async function handleUpdate() {
     try {
       setError("");
-      setSuccess("");
+      announce("");
 
       if (!editingTemplate) {
         return;
@@ -986,7 +991,7 @@ export default function ScheduleTemplate() {
         published,
       });
 
-      setSuccess(
+      announce(
         "Standard schedule template updated successfully."
       );
 
@@ -1025,7 +1030,7 @@ export default function ScheduleTemplate() {
 
     try {
       setError("");
-      setSuccess("");
+      announce("");
       setDeletingId(template._id);
 
       await deleteScheduleTemplate(template._id);
@@ -1034,7 +1039,7 @@ export default function ScheduleTemplate() {
       if (editingTemplate?._id === template._id) resetForm();
       if (viewingTemplateId === template._id) setViewingTemplateId("");
 
-      setSuccess(`Schedule template for ${label} deleted successfully.`);
+      announce(`Schedule template for ${label} deleted successfully.`);
 
       await loadTemplates();
     } catch (err) {
@@ -1087,11 +1092,6 @@ export default function ScheduleTemplate() {
         </div>
       )}
 
-      {success && (
-        <div className="schedule-template-alert success">
-          {success}
-        </div>
-      )}
 
       <div className="template-tabs" role="tablist">
         <button
@@ -1101,7 +1101,7 @@ export default function ScheduleTemplate() {
           className={view === "existing" ? "active" : ""}
           onClick={() => setView("existing")}
         >
-          Existing templates <span>{templates.length}</span>
+          Existing templates {templatesLoaded && <span>{templates.length}</span>}
         </button>
 
         <button
@@ -1140,7 +1140,7 @@ export default function ScheduleTemplate() {
           {editingTemplate && (
             <button
               type="button"
-              className="secondary-button"
+              className="button secondary"
               onClick={resetForm}
             >
               Cancel Edit
@@ -1360,7 +1360,7 @@ export default function ScheduleTemplate() {
 
           <button
             type="button"
-            className="primary-button"
+            className="button primary"
             disabled={loading}
             onClick={
               editingTemplate
@@ -1377,7 +1377,7 @@ export default function ScheduleTemplate() {
 
           <button
             type="button"
-            className="secondary-button"
+            className="button secondary"
             onClick={resetForm}
           >
             Clear
@@ -1408,14 +1408,16 @@ export default function ScheduleTemplate() {
 
           <button
             type="button"
-            className="secondary-button"
+            className="button secondary"
             onClick={loadTemplates}
           >
             Refresh
           </button>
         </div>
 
-        {templates.length === 0 ? (
+        {!templatesLoaded ? (
+          <div className="template-empty">Loading schedule templates...</div>
+        ) : templates.length === 0 ? (
           <div className="template-empty">
             No schedule templates have been created yet.
           </div>

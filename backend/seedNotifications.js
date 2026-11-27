@@ -1,7 +1,7 @@
 import "dotenv/config";
 import dns from "node:dns";
 import mongoose from "mongoose";
-import { seedNotificationFixtures } from "./seed.js";
+import { seedNotificationFixtures } from "./seed/sprint1/seedSprint1.js";
 
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
 

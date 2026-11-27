@@ -274,7 +274,9 @@ export async function getDirectoryStudents(query = {}, now = new Date()) {
   };
 }
 
-export async function getStudentDirectoryDetails(studentId, now = new Date()) {
+// viewer (optional): an advisor may open any advising student, including one assigned to another advisor (Req 50 and 53),
+// but a normal student is not part of the advising system, so to an advisor that student does not exist
+export async function getStudentDirectoryDetails(studentId, now = new Date(), viewer = null) {
   const cleanStudentId = cleanText(studentId);
 
   if (!cleanStudentId) {
@@ -312,6 +314,10 @@ export async function getStudentDirectoryDetails(studentId, now = new Date()) {
       "STUDENT_NOT_FOUND",
       `No student with ID ${cleanStudentId} was found.`
     );
+  }
+
+  if (viewer?.role === "advisor" && student.studentType !== "advising") {
+    throw new StudentDirectoryError(404, "STUDENT_NOT_FOUND", `No student with ID ${cleanStudentId} was found.`);
   }
 
   const term = await findCurrentTerm(now);

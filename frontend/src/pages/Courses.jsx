@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useConfirm } from "../components/feedbackContext.js";
+import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { Search } from "lucide-react";
 import {
   getCourses,
@@ -49,6 +49,10 @@ function curriculumToString(curriculum = []) {
 
 export default function Courses() {
   const confirm = useConfirm();
+  const toast = useToast();
+  const announce = (text) => {
+    if (text) toast.success(text);
+  };
   // One job at a time: browse the catalogue, add/edit a course, or import a CSV
   const [view, setView] = useState("list");
   const [search, setSearch] = useState("");
@@ -59,7 +63,6 @@ export default function Courses() {
   const [importFile, setImportFile] = useState(null);
   const [rowErrors, setRowErrors] = useState([]);
 
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const formRef = useRef(null);
 const feedbackRef = useRef(null);
@@ -103,7 +106,7 @@ const feedbackRef = useRef(null);
       offeringSeason: course.offeringSeason,
       prerequisites: (course.prerequisites || []).join(";"),
     });
-    setMessage("");
+    announce("");
     setError("");
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -118,7 +121,7 @@ const feedbackRef = useRef(null);
 
     try {
       setError("");
-      setMessage("");
+      announce("");
 
       const curriculum = parseCurriculum(form.curriculum);
 
@@ -146,13 +149,13 @@ const feedbackRef = useRef(null);
 
       if (editingId) {
         const result = await updateCourse(editingId, payload);
-        setMessage(`"${result.course.code}" was updated successfully.`);
+        announce(`"${result.course.code}" was updated successfully.`);
         setCourses((prev) =>
         prev.map((c) => (c._id === result.course._id ? result.course : c))
       );
       } else {
         const result = await createCourse(payload);
-        setMessage(`"${result.course.code}" was created successfully.`);
+        announce(`"${result.course.code}" was created successfully.`);
         setCourses((prev) => [...prev, result.course]);
       }
 
@@ -176,10 +179,10 @@ const feedbackRef = useRef(null);
 
     try {
       setError("");
-      setMessage("");
+      announce("");
 
       await deleteCourse(course._id);
-      setMessage(`"${course.code}" was deleted.`);
+      announce(`"${course.code}" was deleted.`);
       setCourses((prev) => prev.filter((c) => c._id !== course._id));
       if (editingId === course._id) cancelEdit();
       await loadData();
@@ -218,12 +221,12 @@ const feedbackRef = useRef(null);
 
   try {
     setError("");
-    setMessage("");
+    announce("");
     setRowErrors([]);
 
     const result = await importCourses(importFile);
 
-    setMessage(
+    announce(
       `${result.message} (${result.created} created, ${result.updated} updated, ${result.totalRows} rows)`
     );
     setImportFile(null);
@@ -263,7 +266,6 @@ const feedbackRef = useRef(null);
       </div>
 
       <div ref={feedbackRef}>
-  {message && <div className="assign-feedback success">{message}</div>}
   {error && <div className="assign-feedback error">{error}</div>}
 </div>
 

@@ -41,7 +41,7 @@ export default function StudentPreferences({ studentId: idProp, termId: termProp
       )}
 
       <section className="courses-panel">
-        {state.status === "loading" && <p className="courses-message">Loading preferences…</p>}
+        {state.status === "loading" && <p className="courses-message">Loading preferences...</p>}
         {state.status === "error" && <p className="courses-message courses-error">{state.message}</p>}
 
         {state.status === "ready" && !prefs && (

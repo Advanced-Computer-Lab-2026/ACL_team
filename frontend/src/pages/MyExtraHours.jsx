@@ -757,9 +757,11 @@ function MyExtraHours() {
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1>My Extra Hours</h1>
-        <p>Your approved extra-hours requests and how to settle them.</p>
+      <div className="page-heading">
+        <div>
+          <h1>My Extra Hours</h1>
+          <p>Your approved extra-hours requests and how to settle them.</p>
+        </div>
       </div>
 
       {loading && <p className="acad-empty acad-card">Loading your requests...</p>}
@@ -1046,8 +1048,10 @@ export function ExtraHoursPaymentReturn() {
 
   return (
     <div className="page-container">
-      <div className="page-header">
-        <h1>Card payment</h1>
+      <div className="page-heading">
+        <div>
+          <h1>Card payment</h1>
+        </div>
       </div>
       <section className="acad-card">
         <p className={alert ? "error-message" : "payment-note"} role={alert ? "alert" : "status"}>

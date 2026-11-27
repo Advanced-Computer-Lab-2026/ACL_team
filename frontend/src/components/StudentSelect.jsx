@@ -73,11 +73,12 @@ function StudentRow({ student, active, onPick, onHover }) {
 | A search box for students. Nothing is listed until something is typed; then the best few matches
 | appear, and the rest are reached by typing more. `onPick` gets the chosen student.
 */
-export function StudentSearchBox({ students, onPick, placeholder, status = "ready", inputProps = {} }) {
+export function StudentSearchBox({ students, onPick, placeholder, status = "ready", inputProps = {}, alwaysList = false }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const [browsing, setBrowsing] = useState(false);
+  // alwaysList: the list is open from the start and there is no Show/Hide button
+  const [browsing, setBrowsing] = useState(alwaysList);
   const [page, setPage] = useState(0);
 
   const matches = useMemo(() => findMatches(students, query), [students, query]);
@@ -144,6 +145,7 @@ export function StudentSearchBox({ students, onPick, placeholder, status = "read
           />
         </div>
 
+        {!alwaysList && (
         <button
           type="button"
           className="button secondary picker-show"
@@ -157,6 +159,7 @@ export function StudentSearchBox({ students, onPick, placeholder, status = "read
         >
           <Users size={16} aria-hidden="true" /> {browsing ? "Hide students" : "Show students"}
         </button>
+        )}
       </div>
 
       {open && hasQuery && !browsing && status === "ready" && (

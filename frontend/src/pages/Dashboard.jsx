@@ -118,7 +118,11 @@ function QuickActions({ actions }) {
   return (
     <>
     <h2 className="dash-section-title">Quick actions</h2>
-    <nav className="dash-quick-strip" aria-label="Quick actions">
+    <nav
+      className="dash-quick-strip"
+      aria-label="Quick actions"
+      style={{ "--qcols": actions.length <= 5 ? actions.length : Math.ceil(actions.length / 2) }}
+    >
       {actions.map(({ to, label, hint, icon: Icon }) => (
         <Link key={to + label} to={to} className="dash-quick-item" title={hint}>
           <Icon size={18} />
@@ -284,7 +288,7 @@ function CoordinatorView({ data }) {
             { to: "/schedule-templates", label: "Schedule templates", hint: "Build and publish templates", icon: CalendarDays },
             { to: "/students", label: "Student directory", hint: "Search and open students", icon: GraduationCap },
             { to: "/advising", label: "Advisors", hint: "Assign advisors", icon: UserCog },
-            { to: "/coordinator/mandatory-removals", label: "Mandatory courseremovals", hint: "Review and approve removal requests", icon: ClipboardList },
+            { to: "/coordinator/mandatory-removals", label: "Removal requests", hint: "Review and approve removal requests", icon: ClipboardList },
           ]}
       />
 

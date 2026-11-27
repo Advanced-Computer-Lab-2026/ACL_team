@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Download, Printer, Search } from "lucide-react";
+import { useNavigate, useParams } from "react-router-dom";
+import { Download, Printer, Search } from "lucide-react";
 
 import { useAuth } from "../context/useAuth.js";
 
@@ -92,7 +92,7 @@ function StudentBrowser() {
         <p>
           {status === "error"
             ? "The student list could not be loaded."
-            : `Type a name, ID or major to find a student among ${students.length || "all"} students, then choose their name to open their week.`}
+            : `Choose a student to open their week, or search by name, ID or major (${students.length || "all"} students).`}
         </p>
       </div>
 
@@ -100,6 +100,7 @@ function StudentBrowser() {
         students={students}
         status={status}
         placeholder="Search by name, ID or major"
+        alwaysList
         onPick={(student) => navigate(`/students/${student.studentId}/schedule`)}
         inputProps={{ "aria-label": "Search students" }}
       />
@@ -169,7 +170,7 @@ function Schedule({ studentId: idProp, embedded = false }) {
   let body;
 
   if (loading) {
-    body = <ScheduleState tone="loading" title="Loading schedule…" />;
+    body = <ScheduleState tone="loading" title="Loading schedule..." />;
   } else if (isLookup) {
     body = <StudentLookup />;
   } else if (error) {
@@ -257,13 +258,6 @@ function Schedule({ studentId: idProp, embedded = false }) {
 
   return (
     <div>
-      {isStaffView && (
-        <Link to="/" className="back-link">
-          <ArrowLeft size={16} aria-hidden="true" />
-          Look up another student
-        </Link>
-      )}
-
       <div className="page-heading">
         <div>
           <p className="eyebrow">{data ? data.term.label.toUpperCase() : "WEEKLY SCHEDULE"}</p>

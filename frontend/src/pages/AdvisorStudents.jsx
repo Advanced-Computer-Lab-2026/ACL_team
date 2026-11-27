@@ -153,7 +153,7 @@ function AdvisorStudents() {
 
   function openStudent(student) {
     const current = searchParams.toString();
-    navigate(`/students/${student._id}/advising`, {
+    navigate(`/students/${student.studentId}`, {
       state: { backTo: `/advisor/students${current ? `?${current}` : ""}` },
     });
   }
@@ -162,8 +162,10 @@ function AdvisorStudents() {
   if (!isAdvisor) {
     return (
       <div className="page-container">
-        <div className="page-header">
-          <h1>Advising Students</h1>
+        <div className="page-heading">
+          <div>
+            <h1>Advising Students</h1>
+          </div>
         </div>
         <p className="error-message">This page is only available to advisors.</p>
       </div>
@@ -176,6 +178,7 @@ function AdvisorStudents() {
     <div className="student-directory-page">
       <div className="student-directory-header">
         <div>
+          <p className="eyebrow">ADVISOR</p>
           <h1>Advising Students</h1>
           <p>All advising students, including students assigned to other advisors.</p>
         </div>
@@ -207,14 +210,14 @@ function AdvisorStudents() {
 
           <button type="submit">Search</button>
 
-          <button type="button" onClick={() => setShowMore((value) => !value)} className="secondary-button" aria-expanded={showMore}>
+          <button type="button" onClick={() => setShowMore((value) => !value)} className="button secondary" aria-expanded={showMore}>
             <SlidersHorizontal size={16} />
             {showMore ? "Fewer filters" : "More filters"}
             <ChevronDown size={16} className={showMore ? "flip" : ""} />
           </button>
 
           {hasActiveFilters && (
-            <button type="button" onClick={clearFilters} className="secondary-button">
+            <button type="button" onClick={clearFilters} className="button secondary">
               <X size={16} /> Clear
             </button>
           )}
@@ -338,7 +341,7 @@ function AdvisorStudents() {
                         >
                           <Eye size={16} aria-hidden="true" />
                         </button>
-                        <button type="button" className="secondary-button" onClick={() => navigate(`/advising-schedules/${student.studentId}`)}>
+                        <button type="button" className="button secondary" onClick={() => navigate(`/advising-schedules/${student.studentId}`)}>
                           Build schedule
                         </button>
                       </div>

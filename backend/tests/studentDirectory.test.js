@@ -217,6 +217,38 @@ describe("Student Directory API - Requirements 6 to 10", { concurrency: false },
       assert.equal(response.body.error.code, "FORBIDDEN");
     });
 
+    test("an advisor may open the details of an advising student, but not of a normal student", async () => {
+      const own = await request("GET", "/api/student-management/students/64-12356", { asEmail: fixtures.advisor.email });
+
+      assert.equal(own.status, 200);
+      assert.equal(own.body.student.studentId, "64-12356");
+
+      // a normal student is not an advising student, so to an advisor the student does not exist
+      const normal = await request("GET", "/api/student-management/students/64-12355", { asEmail: fixtures.advisor.email });
+
+      assert.equal(normal.status, 404);
+      assert.equal(normal.body.error.code, "STUDENT_NOT_FOUND");
+    });
+
+    test("an advisor may open an advising student assigned to another advisor", async () => {
+      const other = await User.create({
+        fullName: "Other Advisor",
+        email: "other.advisor@guc.edu.eg",
+        password: "x",
+        role: "advisor",
+        active: true,
+      });
+
+      await User.updateOne({ studentId: "64-12356" }, { $set: { assignedAdvisor: other._id } });
+
+      const response = await request("GET", "/api/student-management/students/64-12356", { asEmail: fixtures.advisor.email });
+
+      assert.equal(response.status, 200);
+      assert.equal(response.body.student.studentId, "64-12356");
+
+      await User.updateOne({ studentId: "64-12356" }, { $set: { assignedAdvisor: fixtures.advisor._id } });
+    });
+
     test("signed-out user cannot access the directory", async () => {
       const response = await request(
         "GET",
