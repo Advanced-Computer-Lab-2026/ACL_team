@@ -13,6 +13,8 @@
 |   - on a database that already has the data it adds nothing, and only the top-ups below can change it
 |
 | Top-ups (each one only acts when the evaluation needs it):
+|   0. two empty future terms (Winter 2028/2029 and Spring 2027/2028) are added when missing, so "duplicate offerings"
+|      (which only copies between terms of the same season) has a real target to copy into
 |   1. the Winter 2026/2027 advising and swap deadlines are moved forward when they are about to close
 |      (advising is kept 2 to 7 days away, inside the reminder window, so the deadline reminder shows on the dashboard)
 |   2. at least two graduation plans are Submitted, so the coordinator has something to review
@@ -136,6 +138,43 @@ async function load(db) {
 // ---------------------------------------------------------------------------------------------- top-ups
 
 const note = (text) => console.log(`  ${dryRun ? "would: " : ""}${text}`);
+
+// 0. An empty target for "duplicate offerings". Copies only go between terms of the same season, and every existing
+//    Winter and Spring term already has offerings, so two empty future terms are added (dates one year after a sibling).
+async function addEmptyTerms(db) {
+  const terms = db.collection("academicterms");
+  const wanted = [
+    { season: "Winter", academicYear: "2028/2029", like: { season: "Winter", academicYear: "2027/2028" } },
+    { season: "Spring", academicYear: "2027/2028", like: { season: "Spring", academicYear: "2026/2027" } },
+  ];
+
+  for (const { season, academicYear, like } of wanted) {
+    if (await terms.findOne({ season, academicYear })) { note(`${season} ${academicYear} already exists`); continue; }
+
+    const sibling = await terms.findOne(like);
+    if (!sibling) { note(`${like.season} ${like.academicYear} is missing, so ${season} ${academicYear} was not added`); continue; }
+
+    const shift = (date) => { const d = new Date(date); d.setUTCFullYear(d.getUTCFullYear() + 1); return d; };
+    const now = new Date();
+
+    note(`term ${season} ${academicYear} added (empty)`);
+    if (!dryRun) {
+      await terms.insertOne({
+        _id: new ObjectId(),
+        academicYear,
+        season,
+        termStart: shift(sibling.termStart),
+        termEnd: shift(sibling.termEnd),
+        teachingStart: shift(sibling.teachingStart),
+        teachingEnd: shift(sibling.teachingEnd),
+        advisingDeadline: shift(sibling.advisingDeadline),
+        swapDeadline: shift(sibling.swapDeadline),
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  }
+}
 
 // 1. The deadlines of the term in progress must still be open on the day of the evaluation
 async function openDeadlines(db) {
@@ -391,6 +430,7 @@ async function main() {
   await load(db);
 
   console.log("\nTop-ups");
+  await addEmptyTerms(db);
   await openDeadlines(db);
   await submitPlans(db);
   await releaseAwaitingPayment(db);
