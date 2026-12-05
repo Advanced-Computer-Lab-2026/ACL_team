@@ -14,6 +14,7 @@ import {
 } from "../services/courseProjectService.js";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
+import GroupWorkspace from "../components/GroupWorkspace.jsx";
 import "../styles/course-projects.css";
 
 /*
@@ -209,6 +210,7 @@ function ProjectCard({ project, canEdit, student, onChange, onExpire }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [group, setGroup] = useState(false);
 
   async function run(work, done) {
     setBusy(true);
@@ -276,7 +278,20 @@ function ProjectCard({ project, canEdit, student, onChange, onExpire }) {
 
       {project.status === "Scheduled" && <Countdown deadline={project.formationOpensAt} label="opens in" onExpire={onExpire} />}
       {project.status === "Open" && <Countdown deadline={project.formationDeadline} onExpire={onExpire} />}
-      {student && project.status === "Open" && <p className="cp-note">Team formation is open. You will create or join a group here.</p>}
+      {student && project.myGroup && (
+        <p className="cp-mygroup">
+          <Users size={14} aria-hidden="true" /> {project.myGroup.name} · {project.myGroup.memberCount} of {project.maxTeamSize} · {project.myGroup.role === "leader" ? "you lead" : "member"}
+        </p>
+      )}
+      {student && project.status === "Open" && (
+        <footer>
+          <button type="button" className="button primary" onClick={() => setGroup(true)}>
+            {project.myGroup ? "Open my group" : "Form or join a group"}
+            {project.pendingInvitations > 0 && <span className="cp-badge">{project.pendingInvitations}</span>}
+          </button>
+        </footer>
+      )}
+      {group && <GroupWorkspace project={project} onClose={() => setGroup(false)} onChanged={onChange} />}
       {project.status === "Closed" && (
         <p className="cp-closed">
           <Lock size={14} aria-hidden="true" /> {project.closedBy === "deadline" ? "Closed by itself at the deadline" : "Closed by the Coordinator"}

@@ -42,3 +42,35 @@ export async function closeProject(projectId) {
   const response = await api.post(`/course-projects/${projectId}/close`);
   return response.data.project;
 }
+
+/* ----------------------------------------------------------------- students forming groups (step 2) */
+
+export async function getWorkspace(projectId) {
+  const response = await api.get(`/course-projects/${projectId}/mine`);
+  return response.data;
+}
+
+export async function getClassmates(projectId, q = "") {
+  const response = await api.get(`/course-projects/${projectId}/classmates`, { params: { q } });
+  return response.data.students;
+}
+
+export async function createGroup(projectId, name) {
+  const response = await api.post(`/course-projects/${projectId}/groups`, { name });
+  return response.data;
+}
+
+export async function inviteStudent(groupId, studentUserId) {
+  const response = await api.post(`/course-projects/groups/${groupId}/invitations`, { studentUserId });
+  return response.data;
+}
+
+export async function leaveGroup(groupId) {
+  const response = await api.post(`/course-projects/groups/${groupId}/leave`);
+  return response.data;
+}
+
+export async function answerInvitation(invitationId, action) {
+  const response = await api.post(`/course-projects/invitations/${invitationId}/${action}`);
+  return response.data;
+}

@@ -4,6 +4,8 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import Course from "../models/Course.js";
 import CourseProject, { MAX_TEAM_LIMIT } from "../models/CourseProject.js";
 import GroupAuditLog from "../models/GroupAuditLog.js";
+import GroupInvitation from "../models/GroupInvitation.js";
+import GroupMember from "../models/GroupMember.js";
 import Slot from "../models/Slot.js"; // registers the model that a schedule's slots are populated from
 import StudentSchedule from "../models/StudentSchedule.js";
 
@@ -136,7 +138,19 @@ export async function listMyProjects(student) {
     taking.set(String(schedule.term), set);
   }
 
-  return projects.filter((p) => taking.get(String(p.term?._id))?.has(String(p.course?._id))).map((p) => projectView(p));
+  const mine = projects.filter((p) => taking.get(String(p.term?._id))?.has(String(p.course?._id)));
+  const ids = mine.map((p) => p._id);
+
+  // where the student stands in each project: their group, and the invitations waiting for an answer
+  const [memberships, invitations] = await Promise.all([
+    GroupMember.find({ project: { $in: ids }, student: student._id, membershipStatus: "Active" }).populate("group", "name memberCount").lean(),
+    GroupInvitation.find({ project: { $in: ids }, invitedStudent: student._id, status: "Pending" }).select("project").lean(),
+  ]);
+  const groupOf = new Map(memberships.map((m) => [String(m.project), { name: m.group?.name, role: m.role, memberCount: m.group?.memberCount ?? 0 }]));
+  const invitedIn = new Map();
+  for (const i of invitations) invitedIn.set(String(i.project), (invitedIn.get(String(i.project)) ?? 0) + 1);
+
+  return mine.map((p) => ({ ...projectView(p), myGroup: groupOf.get(String(p._id)) ?? null, pendingInvitations: invitedIn.get(String(p._id)) ?? 0 }));
 }
 
 // The courses a project can be created for, and whether they already have one this term

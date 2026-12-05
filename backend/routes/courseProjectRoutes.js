@@ -1,12 +1,20 @@
 import { Router } from "express";
 
 import {
+  acceptInvitation,
+  cancelInvitation,
+  classmates,
   closeProject,
+  createGroup,
   createProject,
+  declineInvitation,
+  invite,
+  leaveGroup,
   listAudit,
   listCourses,
   listMyProjects,
   listProjects,
+  myWorkspace,
   openProject,
   updateProject,
 } from "../controllers/courseProjectController.js";
@@ -29,6 +37,18 @@ router.use((req, res, next) => {
 router.get("/", readers, listProjects);
 router.get("/my", requireRole("student"), listMyProjects);
 router.get("/courses", readers, listCourses);
+
+// Students forming groups (step 2)
+const student = requireRole("student");
+router.get("/:id/mine", student, myWorkspace);
+router.get("/:id/classmates", student, classmates);
+router.post("/:id/groups", student, createGroup);
+router.post("/groups/:groupId/invitations", student, invite);
+router.post("/groups/:groupId/leave", student, leaveGroup);
+router.post("/invitations/:invitationId/cancel", student, cancelInvitation);
+router.post("/invitations/:invitationId/accept", student, acceptInvitation);
+router.post("/invitations/:invitationId/decline", student, declineInvitation);
+
 router.get("/audit", readers, listAudit);
 router.post("/", coordinator, createProject);
 router.patch("/:id", coordinator, updateProject);

@@ -1,4 +1,5 @@
 import * as service from "../services/courseProjectService.js";
+import * as groups from "../services/groupService.js";
 
 function handleError(res, error) {
   if (error instanceof service.CourseProjectError) {
@@ -19,6 +20,14 @@ const handle = (work, status = 200) => async (req, res) => {
 
 export const listProjects = handle(async (req) => ({ projects: await service.listProjects(req.query) }));
 export const listMyProjects = handle(async (req) => ({ projects: await service.listMyProjects(req.user) }));
+export const myWorkspace = handle(async (req) => groups.getMyWorkspace(req.user, req.params.id));
+export const classmates = handle(async (req) => ({ students: await groups.listClassmates(req.user, req.params.id, req.query) }));
+export const createGroup = handle(async (req) => groups.createGroup(req.user, req.params.id, req.body), 201);
+export const invite = handle(async (req) => groups.invite(req.user, req.params.groupId, req.body), 201);
+export const leaveGroup = handle(async (req) => groups.leaveGroup(req.user, req.params.groupId));
+export const cancelInvitation = handle(async (req) => groups.cancelInvitation(req.user, req.params.invitationId));
+export const acceptInvitation = handle(async (req) => groups.acceptInvitation(req.user, req.params.invitationId));
+export const declineInvitation = handle(async (req) => groups.declineInvitation(req.user, req.params.invitationId));
 export const listCourses = handle(async () => ({ courses: await service.listCourses() }));
 export const listAudit = handle(async (req) => ({ entries: await service.listAudit({ projectId: req.query.project, limit: req.query.limit }) }));
 export const createProject = handle(async (req) => ({ project: await service.createProject(req.user, req.body) }), 201);
