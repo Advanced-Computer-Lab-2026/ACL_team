@@ -123,18 +123,18 @@ describe("Project allocation - rounds and the topic catalogue", { concurrency: f
       assert.equal((await coordinator("POST", "/rounds", { name: "X", opensAt: later(), closesAt: soon() })).body.error.code, "INVALID_DATES");
     });
 
-    test("choices must be between 1 and 10 and the policy must be one we have", async () => {
+    test("choices must be between 1 and 10", async () => {
       assert.equal((await coordinator("POST", "/rounds", { name: "X", opensAt: soon(), closesAt: later(), maxChoices: 11 })).body.error.code, "INVALID_CHOICES");
-      assert.equal((await coordinator("POST", "/rounds", { name: "X", opensAt: soon(), closesAt: later(), policy: "by-hair-colour" })).body.error.code, "INVALID_POLICY");
+      assert.equal((await coordinator("POST", "/rounds", { name: "X", opensAt: soon(), closesAt: later(), maxChoices: 0 })).body.error.code, "INVALID_CHOICES");
     });
 
-    test("a valid round is created as a Draft with 5 choices and the GPA policy by default, and logged", async () => {
+    test("a valid round is created as a Draft with 5 choices and the one hybrid policy, and logged", async () => {
       const response = await coordinator("POST", "/rounds", { name: "Bachelor Projects 2026/2027", opensAt: soon(), closesAt: later() });
 
       assert.equal(response.status, 201);
       assert.equal(response.body.round.status, "Draft");
       assert.equal(response.body.round.maxChoices, 5);
-      assert.equal(response.body.round.policy, "gpa-serial");
+      assert.equal(response.body.round.policy, "hybrid");
       assert.equal(await ProjectAuditLog.countDocuments({ action: "Round created" }), 1);
 
       const current = await coordinator("GET", "/rounds/current");
@@ -152,11 +152,18 @@ describe("Project allocation - rounds and the topic catalogue", { concurrency: f
 
     test("a Draft round can be edited", async () => {
       const current = (await coordinator("GET", "/rounds/current")).body.round;
-      const response = await coordinator("PATCH", `/rounds/${current.id}`, { maxChoices: 3, policy: "lottery" });
+      const response = await coordinator("PATCH", `/rounds/${current.id}`, { maxChoices: 3 });
 
       assert.equal(response.status, 200);
       assert.equal(response.body.round.maxChoices, 3);
-      assert.equal(response.body.round.policy, "lottery");
+    });
+
+    test("the policy cannot be chosen: a policy sent with a round is ignored", async () => {
+      const current = (await coordinator("GET", "/rounds/current")).body.round;
+      const response = await coordinator("PATCH", `/rounds/${current.id}`, { policy: "lottery" });
+
+      assert.equal(response.status, 200);
+      assert.equal(response.body.round.policy, "hybrid");
     });
   });
 
@@ -285,11 +292,12 @@ describe("Project allocation - rounds and the topic catalogue", { concurrency: f
       assert.equal(refused.body.error.code, "ROUND_IN_PROGRESS");
     });
 
-    test("while a round is open only its closing date and policy can change", async () => {
+    test("while a round is open only its closing date can change", async () => {
       const current = (await coordinator("GET", "/rounds/current")).body.round;
 
       assert.equal((await coordinator("PATCH", `/rounds/${current.id}`, { maxChoices: 2 })).body.error.code, "ROUND_OPEN");
-      assert.equal((await coordinator("PATCH", `/rounds/${current.id}`, { policy: "max-satisfaction" })).status, 200);
+      assert.equal((await coordinator("PATCH", `/rounds/${current.id}`, { requireBachelorEligible: false })).body.error.code, "ROUND_OPEN");
+      assert.equal((await coordinator("PATCH", `/rounds/${current.id}`, { closesAt: new Date(Date.now() + 20 * day).toISOString() })).status, 200);
     });
 
     test("closing the round locks its topics", async () => {

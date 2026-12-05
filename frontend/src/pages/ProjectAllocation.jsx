@@ -27,10 +27,12 @@ const ROUND_STEPS = ["Draft", "Open", "Closed", "Allocated", "Published"];
 const GRADES = ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D"];
 const PROGRAMS = ["CS", "DMET"];
 
-const POLICIES = [
-  { id: "gpa-serial", title: "Serial by GPA", text: "Highest GPA chooses first. Simple and quick, but it favours strong students." },
-  { id: "lottery", title: "Seeded lottery", text: "A random order from a stored seed. Repeatable, and the same chance for everyone." },
-  { id: "max-satisfaction", title: "Maximum satisfaction", text: "Finds the placement with the best total of everyone's choices." },
+// There is one way students are placed, so there is nothing to choose: the best total of everyone's rankings,
+// with a higher GPA giving a student more weight when two of them compete for the last seat
+const METHOD = [
+  ["Rankings become points", "A first choice is worth the most points, the last choice the fewest."],
+  ["Best total wins", "The engine finds the placement where everyone together gets the most points, not just the first students in line."],
+  ["GPA breaks the competition", "When two students compete for the last seat, the higher GPA counts for more. A tie goes to the earlier ranking."],
 ];
 
 // One colour per area, picked from the name so an area is the same colour everywhere
@@ -61,13 +63,12 @@ const formatDate = (iso) =>
 function RoundForm({ round, onSaved, onCancel }) {
   const toast = useToast();
   const editing = Boolean(round);
-  const locked = round?.status === "Open"; // while students rank, only the closing date and the policy can change
+  const locked = round?.status === "Open"; // while students rank, only the closing date can change
 
   const [name, setName] = useState(round?.name ?? "Bachelor Projects 2026/2027");
   const [opensAt, setOpensAt] = useState(round ? toLocalInput(round.opensAt) : dayAfter(1, 9));
   const [closesAt, setClosesAt] = useState(round ? toLocalInput(round.closesAt) : dayAfter(15, 23));
   const [maxChoices, setMaxChoices] = useState(round?.maxChoices ?? 5);
-  const [policy, setPolicy] = useState(round?.policy ?? "gpa-serial");
   const [programs, setPrograms] = useState(round?.eligibility.programs ?? PROGRAMS);
   const [requireBachelorEligible, setRequire] = useState(round?.eligibility.requireBachelorEligible ?? true);
   const [busy, setBusy] = useState(false);
@@ -83,14 +84,13 @@ function RoundForm({ round, onSaved, onCancel }) {
       opensAt: new Date(opensAt).toISOString(),
       closesAt: new Date(closesAt).toISOString(),
       maxChoices: Number(maxChoices),
-      policy,
       programs,
       requireBachelorEligible,
     };
 
     try {
       const saved = editing
-        ? await updateRound(round.id, locked ? { closesAt: data.closesAt, policy } : data)
+        ? await updateRound(round.id, locked ? { closesAt: data.closesAt } : data)
         : await createRound(data);
       toast.success(editing ? "Round updated." : "Round created. Now open the topics students can rank.");
       onSaved(saved);
@@ -127,17 +127,6 @@ function RoundForm({ round, onSaved, onCancel }) {
           </select>
         </label>
       </div>
-
-      <fieldset className="pa-policies">
-        <legend>Allocation policy</legend>
-        {POLICIES.map((p) => (
-          <label key={p.id} className={`pa-policy${policy === p.id ? " on" : ""}`}>
-            <input type="radio" name="policy" value={p.id} checked={policy === p.id} onChange={() => setPolicy(p.id)} />
-            <strong>{p.title}</strong>
-            <small>{p.text}</small>
-          </label>
-        ))}
-      </fieldset>
 
       <div className="pa-who">
         <span>Who can take part</span>
@@ -184,7 +173,6 @@ function RoundPanel({ round, canEdit, onChange }) {
   }
 
   const step = ROUND_STEPS.indexOf(round.status);
-  const policy = POLICIES.find((p) => p.id === round.policy);
 
   async function toggle() {
     const opening = round.status === "Draft";
@@ -265,8 +253,8 @@ function RoundPanel({ round, canEdit, onChange }) {
               <dd>{round.maxChoices}</dd>
             </div>
             <div>
-              <dt>Policy</dt>
-              <dd>{policy?.title ?? round.policy}</dd>
+              <dt>How students are placed</dt>
+              <dd>GPA-weighted best match</dd>
             </div>
             <div>
               <dt>Open topics</dt>
@@ -280,6 +268,18 @@ function RoundPanel({ round, canEdit, onChange }) {
               </dd>
             </div>
           </dl>
+
+          <ol className="pa-method" aria-label="How the allocation works">
+            {METHOD.map(([title, text], i) => (
+              <li key={title}>
+                <span>{i + 1}</span>
+                <div>
+                  <strong>{title}</strong>
+                  <small>{text}</small>
+                </div>
+              </li>
+            ))}
+          </ol>
 
           {round.status === "Draft" && round.openTopics === 0 && canEdit && <p className="pa-hint">Open at least one topic below, then open the round to students.</p>}
         </>

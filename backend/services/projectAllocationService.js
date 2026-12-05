@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-import AllocationRound, { ALLOCATION_POLICIES } from "../models/AllocationRound.js";
+import AllocationRound from "../models/AllocationRound.js";
 import Course from "../models/Course.js";
 import ProjectAuditLog from "../models/ProjectAuditLog.js";
 import ProjectTopic, { GRADES } from "../models/ProjectTopic.js";
@@ -78,7 +78,7 @@ function roundView(round) {
   };
 }
 
-function checkRoundFields({ name, opensAt, closesAt, maxChoices, policy, programs }) {
+function checkRoundFields({ name, opensAt, closesAt, maxChoices, programs }) {
   const clean = {};
 
   if (name !== undefined) {
@@ -95,12 +95,6 @@ function checkRoundFields({ name, opensAt, closesAt, maxChoices, policy, program
       throw new ProjectAllocationError(400, "INVALID_CHOICES", "A student can rank between 1 and 10 topics.");
     }
     clean.maxChoices = n;
-  }
-  if (policy !== undefined) {
-    if (!ALLOCATION_POLICIES.includes(policy)) {
-      throw new ProjectAllocationError(400, "INVALID_POLICY", `The policy must be one of: ${ALLOCATION_POLICIES.join(", ")}.`);
-    }
-    clean.policy = policy;
   }
   if (programs !== undefined) {
     if (!Array.isArray(programs) || programs.length === 0 || programs.some((p) => !PROGRAMS.includes(p))) {
@@ -131,7 +125,6 @@ export async function createRound(user, body = {}) {
     opensAt: clean.opensAt,
     closesAt: clean.closesAt,
     maxChoices: clean.maxChoices ?? 5,
-    policy: clean.policy ?? "gpa-serial",
     eligibility: { programs: clean.programs ?? PROGRAMS, requireBachelorEligible: body.requireBachelorEligible !== false },
     createdBy: user._id,
   });
@@ -171,11 +164,11 @@ export async function updateRound(user, roundId, body = {}) {
 
   const clean = checkRoundFields(body);
 
-  // Once students are ranking, only the closing date and the policy may change
+  // Once students are ranking, only the closing date may change
   if (round.status === "Open") {
-    const locked = ["name", "opensAt", "maxChoices", "programs"].filter((f) => clean[f] !== undefined);
+    const locked = ["name", "opensAt", "maxChoices", "programs", "requireBachelorEligible"].filter((f) => (f === "requireBachelorEligible" ? body[f] : clean[f]) !== undefined);
     if (locked.length) {
-      throw new ProjectAllocationError(409, "ROUND_OPEN", "While a round is open only its closing date and policy can change.");
+      throw new ProjectAllocationError(409, "ROUND_OPEN", "While a round is open only its closing date can change.");
     }
   }
 
@@ -185,7 +178,6 @@ export async function updateRound(user, roundId, body = {}) {
   if (clean.opensAt !== undefined) round.opensAt = clean.opensAt;
   if (clean.closesAt !== undefined) round.closesAt = clean.closesAt;
   if (clean.maxChoices !== undefined) round.maxChoices = clean.maxChoices;
-  if (clean.policy !== undefined) round.policy = clean.policy;
   if (clean.programs !== undefined) round.eligibility.programs = clean.programs;
   if (body.requireBachelorEligible !== undefined) round.eligibility.requireBachelorEligible = Boolean(body.requireBachelorEligible);
 
