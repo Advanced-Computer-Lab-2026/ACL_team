@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import {
   acceptInvitation,
+  acceptMerge,
   acceptRequest,
   cancelInvitation,
   classmates,
@@ -9,6 +10,7 @@ import {
   createGroup,
   createProject,
   declineInvitation,
+  declineMerge,
   finder,
   invite,
   leaveGroup,
@@ -17,8 +19,10 @@ import {
   listMyProjects,
   listProjects,
   myWorkspace,
+  proposeMerge,
   rejectRequest,
   requestToJoin,
+  withdrawMerge,
   withdrawRequest,
   openProject,
   updateProject,
@@ -60,6 +64,12 @@ router.post("/groups/:groupId/join", student, requestToJoin);
 router.post("/requests/:requestId/withdraw", student, withdrawRequest);
 router.post("/requests/:requestId/accept", student, acceptRequest);
 router.post("/requests/:requestId/reject", student, rejectRequest);
+
+// Merging two groups that fit together
+router.post("/groups/:groupId/merge-proposals", student, proposeMerge);
+router.post("/merge-proposals/:proposalId/withdraw", student, withdrawMerge);
+router.post("/merge-proposals/:proposalId/accept", student, acceptMerge);
+router.post("/merge-proposals/:proposalId/decline", student, declineMerge);
 
 router.get("/audit", readers, listAudit);
 router.post("/", coordinator, createProject);

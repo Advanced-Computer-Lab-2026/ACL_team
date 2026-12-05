@@ -277,9 +277,9 @@ function ProjectCard({ project, canEdit, student, onChange, onExpire }) {
 
       {project.status === "Scheduled" && <Countdown deadline={project.formationOpensAt} label="opens in" onExpire={onExpire} />}
       {project.status === "Open" && <Countdown deadline={project.formationDeadline} onExpire={onExpire} />}
-      {student && project.pendingInvitations > 0 && !project.myGroup && (
+      {student && project.pendingInvitations > 0 && (
         <p className="cp-invited">
-          <Mail size={14} aria-hidden="true" /> {project.pendingInvitations === 1 ? "A classmate invited you to join a group" : `${project.pendingInvitations} classmates invited you to join their groups`}
+          <Mail size={14} aria-hidden="true" /> {project.pendingInvitations === 1 ? (project.myGroup ? "You also have an invitation from another group" : "A classmate invited you to join a group") : `${project.pendingInvitations} classmates invited you to join their groups`}
         </p>
       )}
       {student && project.myRequestTo && !project.myGroup && (
@@ -403,9 +403,9 @@ function CourseProjects() {
   }, [reload]);
 
   const count = (status) => projects?.filter((p) => p.status === status).length ?? 0;
-  const invitations = projects?.reduce((sum, p) => sum + (p.myGroup ? 0 : p.pendingInvitations ?? 0), 0) ?? 0;
+  const invitations = projects?.reduce((sum, p) => sum + (p.pendingInvitations ?? 0), 0) ?? 0;
   // for a student, the projects with an invitation waiting come first
-  const shown = student && projects ? [...projects].sort((a, b) => Number(!b.myGroup && b.pendingInvitations > 0) - Number(!a.myGroup && a.pendingInvitations > 0)) : projects;
+  const shown = student && projects ? [...projects].sort((a, b) => Number(b.pendingInvitations > 0) - Number(a.pendingInvitations > 0)) : projects;
 
   return (
     <div className="cp-page">

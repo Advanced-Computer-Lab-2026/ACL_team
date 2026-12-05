@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarClock, Search, ShieldCheck, Sparkles, Users, Zap } from "lucide-react";
+import { CalendarClock, Crown, GitMerge, Search, ShieldCheck, Sparkles, Users, Zap } from "lucide-react";
 
-import { getFinder, requestToJoin, withdrawRequest } from "../services/courseProjectService.js";
+import { answerMerge, getFinder, proposeMerge, requestToJoin, withdrawMerge as withdrawMergeProposal, withdrawRequest } from "../services/courseProjectService.js";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import "../styles/course-projects.css";
 
@@ -21,6 +21,122 @@ function SeatDots({ group }) {
         <span key={i} className={`gw-seat${i < group.memberCount ? " taken" : ""}${i + 1 === group.minTeamSize ? " min" : ""}`} />
       ))}
     </span>
+  );
+}
+
+// The people in a group: name and student ID, the leader marked
+function Members({ members }) {
+  return (
+    <ul className="gf-members" aria-label="Members">
+      {members.map((m) => (
+        <li key={m.studentId ?? m.fullName}>
+          <span className="gw-avatar">{m.fullName.slice(0, 1)}</span>
+          <span>
+            {m.fullName} <small>{m.studentId}</small>
+          </span>
+          {m.role === "leader" && <Crown size={14} aria-label="Leader" />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Groups of the student's project that fit with theirs, and merge proposals other groups sent
+function MergePanel({ merge, onChanged }) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+
+  async function run(work, done) {
+    setBusy(true);
+    try {
+      await work();
+      toast.success(done);
+    } catch (err) {
+      toast.error(message(err, "That did not work."), "Not done");
+    } finally {
+      setBusy(false);
+      onChanged();
+    }
+  }
+
+  async function propose(s) {
+    const ok = await confirm({
+      title: `Propose a merge with ${s.group.name}?`,
+      message: `If their leader accepts, your group (${merge.myGroup.memberCount}) moves into ${s.group.name} (${s.group.memberCount}) and you become a group of ${s.combined}.`,
+      confirmLabel: "Propose merge",
+    });
+    if (ok) run(() => proposeMerge(s.group.id), "Merge proposal sent.");
+  }
+
+  async function accept(i) {
+    const ok = await confirm({
+      title: `Accept ${i.from.name}?`,
+      message: `${i.from.name} (${i.from.memberCount}) moves into your group and you become a group of ${i.combined}. Their members are told.`,
+      confirmLabel: "Accept merge",
+    });
+    if (ok) run(() => answerMerge(i.id, "accept"), "Groups merged.");
+  }
+
+  return (
+    <section className="gf-merge">
+      <h2>
+        <GitMerge size={18} aria-hidden="true" /> {merge.courseCode}: groups you could merge with
+      </h2>
+      <p className="cp-note">
+        Your group <strong>{merge.myGroup.name}</strong> has {merge.myGroup.memberCount} member{merge.myGroup.memberCount === 1 ? "" : "s"}. A group can have {merge.minTeamSize} to {merge.maxTeamSize}.
+        {!merge.myGroup.isLeader && " Only your group leader can propose or answer a merge."}
+      </p>
+
+      {merge.incoming.map((i) => (
+        <div key={i.id} className="gf-mergecard incoming">
+          <div>
+            <strong>{i.from.name} wants to merge into your group</strong>
+            <small>
+              {i.from.memberCount} member{i.from.memberCount === 1 ? "" : "s"} would join · you would be {i.combined}
+            </small>
+            <Members members={i.from.members} />
+          </div>
+          <div className="gw-btns">
+            <button type="button" className="button primary" disabled={busy || !i.fits} onClick={() => accept(i)}>
+              Accept
+            </button>
+            <button type="button" className="button secondary" disabled={busy} onClick={() => run(() => answerMerge(i.id, "decline"), "Merge declined.")}>
+              Decline
+            </button>
+          </div>
+        </div>
+      ))}
+
+      {merge.suggestions.length === 0 && merge.incoming.length === 0 && <p className="cp-note">No other group is small enough to merge with yours right now.</p>}
+      {merge.suggestions.map((s) => (
+        <div key={s.group.id} className={`gf-mergecard${s.helps ? " helps" : ""}`}>
+          <div>
+            <strong>
+              {s.group.name} <span className="cp-code">{s.group.memberCount} member{s.group.memberCount === 1 ? "" : "s"}</span>
+            </strong>
+            <small>
+              Together: a group of {s.combined}
+              {s.combined >= merge.minTeamSize && (merge.myGroup.memberCount < merge.minTeamSize || s.group.memberCount < merge.minTeamSize) ? " · reaches the minimum" : ""}
+            </small>
+            <Members members={s.group.members} />
+          </div>
+          {merge.myGroup.isLeader &&
+            (s.proposalId ? (
+              <div className="gw-btns">
+                <span className="gf-sent">Proposal sent</span>
+                <button type="button" className="button secondary" disabled={busy} onClick={() => run(() => withdrawMergeProposal(s.proposalId), "Proposal withdrawn.")}>
+                  Withdraw
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="button primary" disabled={busy} onClick={() => propose(s)}>
+                Propose merge
+              </button>
+            ))}
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -78,6 +194,7 @@ function GroupCard({ group, onChanged }) {
 
       <h3>{group.name}</h3>
       <p className="cp-desc">{group.projectTitle}</p>
+      <Members members={group.members} />
 
       <div className="cp-facts">
         <div>
@@ -205,6 +322,10 @@ function GroupFinder() {
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by group name" aria-label="Search by group name" />
             </label>
           </div>
+
+          {data.merges.map((m) => (
+            <MergePanel key={m.projectId} merge={m} onChanged={load} />
+          ))}
 
           {placed.length > 0 && (
             <p className="cp-note">

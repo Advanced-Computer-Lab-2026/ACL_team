@@ -5,6 +5,7 @@ import GroupAuditLog from "../models/GroupAuditLog.js";
 import GroupInvitation from "../models/GroupInvitation.js";
 import GroupMember from "../models/GroupMember.js";
 import JoinRequest from "../models/JoinRequest.js";
+import MergeProposal from "../models/MergeProposal.js";
 import ProjectGroup from "../models/ProjectGroup.js";
 import Slot from "../models/Slot.js";
 import StudentSchedule from "../models/StudentSchedule.js";
@@ -70,6 +71,20 @@ async function openProjectFor(student, projectId) {
 // A student who is placed no longer needs the requests they had waiting
 const cancelRequestsOf = (student, project) =>
   JoinRequest.updateMany({ project: project._id, student: student._id, status: "Pending" }, { status: "Cancelled", decidedAt: new Date(), decisionReason: "The student joined a group." });
+
+// A group whose only member is leaving it is closed down with everything that was waiting on it
+async function disbandSoloGroup(student, group, membership, project) {
+  membership.membershipStatus = "Left";
+  membership.leftAt = new Date();
+  await membership.save();
+  group.status = "Disbanded";
+  group.memberCount = 0;
+  await group.save();
+  await GroupInvitation.updateMany({ group: group._id, status: "Pending" }, { status: "Cancelled", respondedAt: new Date() });
+  await JoinRequest.updateMany({ group: group._id, status: "Pending" }, { status: "Cancelled", decidedAt: new Date(), decisionReason: "The group was disbanded." });
+  await MergeProposal.updateMany({ $or: [{ fromGroup: group._id }, { toGroup: group._id }], status: "Pending" }, { status: "Cancelled", decidedAt: new Date() });
+  await logGroup(student, project, "Group disbanded", `"${group.name}" was disbanded when ${student.fullName} switched to another group.`);
+}
 
 const activeMembership = (projectId, studentId) => GroupMember.findOne({ project: projectId, student: studentId, membershipStatus: "Active" });
 
@@ -261,7 +276,16 @@ export async function acceptInvitation(student, invitationId) {
   const project = await openProjectFor(student, invitation.project);
   const group = await loadGroup(invitation.group);
 
-  if (await activeMembership(project._id, student._id)) fail(409, "ALREADY_IN_GROUP", "You are already in a group for this project. Leave it first.");
+  // A student who made a group of their own but is still alone in it can switch to the group that invited them
+  const existing = await activeMembership(project._id, student._id);
+  if (existing) {
+    const own = await ProjectGroup.findById(existing.group);
+    if (!own || own.memberCount > 1) {
+      fail(409, "ALREADY_IN_GROUP", "You are in a group that has other members. Leave it first, or propose a merge in the Group Finder.");
+    }
+    if (group.memberCount >= project.maxTeamSize) fail(409, "GROUP_FULL", "That group is full.");
+    await disbandSoloGroup(student, own, existing, project);
+  }
 
   await addMember(group, project, student, "member");
 
@@ -306,6 +330,7 @@ export async function leaveGroup(student, groupId) {
     await group.save();
     await GroupInvitation.updateMany({ group: group._id, status: "Pending" }, { status: "Cancelled", respondedAt: new Date() });
     await JoinRequest.updateMany({ group: group._id, status: "Pending" }, { status: "Cancelled", decidedAt: new Date(), decisionReason: "The group was disbanded." });
+    await MergeProposal.updateMany({ $or: [{ fromGroup: group._id }, { toGroup: group._id }], status: "Pending" }, { status: "Cancelled", decidedAt: new Date() });
     await logGroup(student, project, "Group disbanded", `"${group.name}" was disbanded when its last member left.`);
   } else {
     if (membership.role === "leader") {
@@ -345,6 +370,15 @@ export async function listFinder(student, { project: projectId } = {}) {
   const groups = await ProjectGroup.find({ project: { $in: open.map((p) => p._id) }, status: "Active" }).lean();
   const now = Date.now();
 
+  // who is in each group: name and student ID only
+  const memberRows = await GroupMember.find({ group: { $in: groups.map((g) => g._id) }, membershipStatus: "Active" }).sort({ joinedAt: 1 }).populate("student", "fullName studentId").lean();
+  const membersOf = new Map();
+  for (const m of memberRows) {
+    const list = membersOf.get(String(m.group)) ?? [];
+    list.push({ fullName: m.student?.fullName ?? "Student", studentId: m.student?.studentId ?? null, role: m.role });
+    membersOf.set(String(m.group), list);
+  }
+
   const items = groups.map((g) => {
     const p = byProject.get(String(g.project));
     const seatsLeft = Math.max(0, p.maxTeamSize - g.memberCount);
@@ -356,6 +390,7 @@ export async function listFinder(student, { project: projectId } = {}) {
       courseCode: p.courseCode,
       projectTitle: p.title,
       memberCount: g.memberCount,
+      members: membersOf.get(String(g._id)) ?? [],
       minTeamSize: p.minTeamSize,
       maxTeamSize: p.maxTeamSize,
       seatsLeft,
@@ -374,7 +409,161 @@ export async function listFinder(student, { project: projectId } = {}) {
   return {
     projects: eligible.map((p) => ({ id: String(p._id), courseCode: p.courseCode, title: p.title, inGroup: inGroup.has(idOf(p)) })),
     groups: items,
+    merges: await mergeSuggestions(student, wanted.filter((p) => inGroup.has(idOf(p)))),
   };
+}
+
+/* ----------------------------------------------------------------------------------- merging groups */
+
+const memberList = async (groupId) =>
+  (await GroupMember.find({ group: groupId, membershipStatus: "Active" }).sort({ joinedAt: 1 }).populate("student", "fullName studentId").lean()).map((m) => ({ id: idOf(m.student), fullName: m.student?.fullName ?? "Student", studentId: m.student?.studentId ?? null, role: m.role }));
+
+// For a student who is in a group: the other groups of the project they could merge with, because the two
+// together still fit within the maximum. Groups that are below the minimum come first.
+async function mergeSuggestions(student, projects) {
+  const result = [];
+
+  for (const project of projects) {
+    const membership = await activeMembership(project._id, student._id);
+    const mine = membership && (await ProjectGroup.findById(membership.group));
+    if (!mine || mine.status !== "Active") continue;
+
+    const others = await ProjectGroup.find({ project: project._id, status: "Active", _id: { $ne: mine._id }, memberCount: { $gte: 1, $lte: project.maxTeamSize - mine.memberCount } }).lean();
+    const proposals = await MergeProposal.find({ project: project._id, status: "Pending", $or: [{ fromGroup: mine._id }, { toGroup: mine._id }] }).lean();
+    const isLeader = membership.role === "leader";
+
+    const suggestions = [];
+    for (const other of others) {
+      const sent = proposals.find((p) => idOf(p.fromGroup) === idOf(mine) && idOf(p.toGroup) === idOf(other));
+      suggestions.push({
+        group: { id: idOf(other), name: other.name, memberCount: other.memberCount, members: await memberList(other._id) },
+        combined: mine.memberCount + other.memberCount,
+        // together they would reach the minimum, or one of them is below it now
+        helps: mine.memberCount < project.minTeamSize || other.memberCount < project.minTeamSize,
+        proposalId: sent ? idOf(sent) : null,
+      });
+    }
+    suggestions.sort((a, b) => Number(b.helps) - Number(a.helps) || b.combined - a.combined || a.group.name.localeCompare(b.group.name));
+
+    // proposals other groups made to this one
+    const incoming = [];
+    if (isLeader) {
+      for (const proposal of proposals.filter((p) => idOf(p.toGroup) === idOf(mine))) {
+        const from = await ProjectGroup.findById(proposal.fromGroup).lean();
+        if (from && from.status === "Active") incoming.push({ id: idOf(proposal), from: { id: idOf(from), name: from.name, memberCount: from.memberCount, members: await memberList(from._id) }, combined: mine.memberCount + from.memberCount, fits: mine.memberCount + from.memberCount <= project.maxTeamSize });
+      }
+    }
+
+    result.push({
+      projectId: String(project._id),
+      courseCode: project.courseCode,
+      maxTeamSize: project.maxTeamSize,
+      minTeamSize: project.minTeamSize,
+      myGroup: { id: idOf(mine), name: mine.name, memberCount: mine.memberCount, isLeader },
+      suggestions,
+      incoming,
+    });
+  }
+
+  return result;
+}
+
+// The leader of one group asks another group to merge with theirs; the members of the asking group would move over
+export async function proposeMerge(student, targetGroupId) {
+  const target = await loadGroup(targetGroupId);
+  const project = await openProjectFor(student, target.project);
+
+  const membership = await activeMembership(project._id, student._id);
+  if (!membership) fail(403, "NOT_IN_GROUP", "You need a group of your own before you can propose a merge.");
+  if (membership.role !== "leader") fail(403, "NOT_LEADER", "Only the group leader can propose a merge.");
+
+  const mine = await ProjectGroup.findById(membership.group);
+  if (idOf(mine) === idOf(target)) fail(400, "INVALID_MERGE", "That is your own group.");
+  if (mine.memberCount + target.memberCount > project.maxTeamSize) {
+    fail(409, "MERGE_TOO_BIG", `Together the groups would have ${mine.memberCount + target.memberCount} members, and the maximum is ${project.maxTeamSize}.`);
+  }
+  if (await MergeProposal.exists({ status: "Pending", $or: [{ fromGroup: mine._id, toGroup: target._id }, { fromGroup: target._id, toGroup: mine._id }] })) {
+    fail(409, "ALREADY_PROPOSED", "There is already a merge proposal between these two groups.");
+  }
+
+  try {
+    await MergeProposal.create({ project: project._id, fromGroup: mine._id, toGroup: target._id, proposedBy: student._id });
+  } catch (error) {
+    if (isDuplicate(error)) fail(409, "ALREADY_PROPOSED", "There is already a merge proposal between these two groups.");
+    throw error;
+  }
+
+  await createNotification({ recipient: target.leader, title: "A group wants to merge with yours", message: `"${mine.name}" (${mine.memberCount}) proposed to merge into "${target.name}" (${target.memberCount}).`, type: "groupMerge", link: "/group-finder" });
+  return { ok: true };
+}
+
+export async function withdrawMerge(student, proposalId) {
+  if (!mongoose.isValidObjectId(proposalId)) fail(400, "INVALID_ID", "The proposal is not valid.");
+  const proposal = await MergeProposal.findById(proposalId);
+  if (!proposal || idOf(proposal.proposedBy) !== idOf(student)) fail(404, "PROPOSAL_NOT_FOUND", "That proposal does not exist.");
+  if (proposal.status !== "Pending") fail(409, "PROPOSAL_CLOSED", "That proposal has already been answered.");
+
+  proposal.status = "Withdrawn";
+  proposal.decidedAt = new Date();
+  await proposal.save();
+  return { ok: true };
+}
+
+// The leader of the receiving group answers. Accepting moves the other group's members in, if they still fit.
+export async function answerMerge(student, proposalId, action) {
+  if (!mongoose.isValidObjectId(proposalId)) fail(400, "INVALID_ID", "The proposal is not valid.");
+  const proposal = await MergeProposal.findById(proposalId);
+  if (!proposal) fail(404, "PROPOSAL_NOT_FOUND", "That proposal does not exist.");
+
+  const to = await loadGroup(proposal.toGroup);
+  if (idOf(to.leader) !== idOf(student)) fail(403, "NOT_LEADER", "Only the leader of the receiving group can answer.");
+  const project = await openProjectFor(student, to.project);
+  if (proposal.status !== "Pending") fail(409, "PROPOSAL_CLOSED", "That proposal has already been answered or withdrawn.");
+
+  const from = await ProjectGroup.findById(proposal.fromGroup);
+  const close = async (status) => {
+    proposal.status = status;
+    proposal.decidedAt = new Date();
+    await proposal.save();
+  };
+  if (!from || from.status !== "Active") {
+    await close("Cancelled");
+    fail(409, "PROPOSAL_CLOSED", "The proposing group no longer exists.");
+  }
+
+  const movers = await GroupMember.find({ group: from._id, membershipStatus: "Active" });
+  if (action === "decline") {
+    await close("Declined");
+    await createNotification({ recipient: proposal.proposedBy, title: "Merge declined", message: `"${to.name}" declined to merge with "${from.name}".`, type: "groupMerge", link: "/group-finder" });
+    return { ok: true };
+  }
+
+  // the seats are taken in ONE atomic step, so the merged group can never go over the maximum
+  const taken = await ProjectGroup.findOneAndUpdate(
+    { _id: to._id, status: "Active", memberCount: { $lte: project.maxTeamSize - movers.length } },
+    { $inc: { memberCount: movers.length } },
+    { new: true },
+  );
+  if (!taken) {
+    await close("Cancelled");
+    fail(409, "MERGE_TOO_BIG", "The groups no longer fit together within the maximum size.");
+  }
+
+  await GroupMember.updateMany({ _id: { $in: movers.map((m) => m._id) } }, { group: to._id, role: "member" });
+  from.status = "Disbanded";
+  from.memberCount = 0;
+  await from.save();
+  await close("Accepted");
+
+  await GroupInvitation.updateMany({ group: from._id, status: "Pending" }, { status: "Cancelled", respondedAt: new Date() });
+  await JoinRequest.updateMany({ group: from._id, status: "Pending" }, { status: "Cancelled", decidedAt: new Date(), decisionReason: "The group merged into another." });
+  await MergeProposal.updateMany({ _id: { $ne: proposal._id }, status: "Pending", $or: [{ fromGroup: from._id }, { toGroup: from._id }] }, { status: "Cancelled", decidedAt: new Date() });
+
+  for (const m of movers) {
+    await createNotification({ recipient: m.student, title: "Your group merged", message: `"${from.name}" merged into "${to.name}", which now has ${taken.memberCount} members.`, type: "groupMerge", link: `/course-projects/${project._id}` });
+  }
+  await logGroup(student, project, "Groups merged", `"${from.name}" merged into "${to.name}" (${taken.memberCount} members).`);
+  return { ok: true };
 }
 
 // Joins at once when the project lets anyone take a free seat; otherwise sends a request to the group leader

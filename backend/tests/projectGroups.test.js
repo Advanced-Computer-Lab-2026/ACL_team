@@ -184,6 +184,44 @@ describe("Project groups - create, invite, join, leave", { concurrency: false },
     });
   });
 
+  describe("invitations stay after creating a group of your own", () => {
+    test("a student who made a group and is still alone in it keeps the invitation and can switch to the inviting group", async () => {
+      // the invitation arrives first, then the student makes a group of their own
+      await as("ana")("POST", `/groups/${groupId}/invitations`, { studentId: sid("cai") });
+      const invitation = await GroupInvitation.findOne({ invitedStudent: (await User.findOne({ email: "cai@student.guc.edu.eg" }))._id, status: "Pending" });
+      const team = (await as("cai")("POST", `/${project._id}/groups`, { name: "Cai's own" })).body.group;
+
+      // creating the group did not touch the invitation, and the project still counts it
+      assert.equal((await GroupInvitation.findById(invitation._id)).status, "Pending");
+      assert.equal((await as("cai")("GET", "/my")).body.projects.find((p) => p.courseCode === "CSEN 603").pendingInvitations, 1);
+      assert.equal((await as("cai")("GET", `/${project._id}/mine`)).body.invitationsForMe.length, 1);
+
+      const accepted = await as("cai")("POST", `/invitations/${invitation._id}/accept`);
+      assert.equal(accepted.status, 200);
+      assert.equal(accepted.body.group.name, "Team Ana");
+      assert.equal((await ProjectGroup.findById(team.id)).status, "Disbanded");
+
+      // put things back for the tests below: cai leaves Team Ana
+      await as("cai")("POST", `/groups/${groupId}/leave`);
+    });
+
+    test("a student whose own group has other members must leave it first", async () => {
+      await as("ana")("POST", `/groups/${groupId}/invitations`, { studentId: sid("dia") });
+      const invitation = await GroupInvitation.findOne({ invitedStudent: (await User.findOne({ email: "dia@student.guc.edu.eg" }))._id, group: groupId, status: "Pending" });
+      const mine = (await as("dia")("POST", `/${project._id}/groups`, { name: "Dia's own" })).body.group;
+      await as("dia")("POST", `/groups/${mine.id}/invitations`, { studentId: sid("eli") });
+      await as("eli")("POST", `/invitations/${(await GroupInvitation.findOne({ group: mine.id, status: "Pending" }))._id}/accept`);
+
+      assert.equal((await as("dia")("POST", `/invitations/${invitation._id}/accept`)).body.error.code, "ALREADY_IN_GROUP");
+      assert.equal((await GroupInvitation.findById(invitation._id)).status, "Pending");
+
+      // tidy up for the tests below
+      await GroupInvitation.updateOne({ _id: invitation._id }, { status: "Cancelled" });
+      await as("eli")("POST", `/groups/${mine.id}/leave`);
+      await as("dia")("POST", `/groups/${mine.id}/leave`);
+    });
+  });
+
   describe("F3-14 a group never goes over its maximum", () => {
     test("an invitation cannot be sent to a full group, and a full group cannot take another member", async () => {
       await as("ana")("POST", `/groups/${groupId}/invitations`, { studentId: sid("eli") });

@@ -99,7 +99,7 @@ describe("Group Finder - finding a group and asking to join", { concurrency: fal
       assert.deepEqual(none.projects, []);
     });
 
-    test("a group shows its name, size, seats and join rule, and never who is in it", async () => {
+    test("a group shows its name, size, seats, join rule and its members' names and IDs, and nothing else about them", async () => {
       const { groups } = (await as("p3")("GET", "/finder")).body;
       const group = groups.find((g) => g.name === "Alpha");
 
@@ -107,7 +107,9 @@ describe("Group Finder - finding a group and asking to join", { concurrency: fal
       assert.equal(group.memberCount, 1);
       assert.equal(group.requireLeaderApproval, true);
       assert.equal(group.courseCode, "CSEN 603");
-      for (const forbidden of ["members", "leader", "leaderId", "leaderName", "students"]) assert.equal(forbidden in group, false, forbidden);
+      assert.deepEqual(group.members.map((m) => [m.fullName, m.role]), [["P1", "leader"]]);
+      assert.deepEqual(Object.keys(group.members[0]).sort(), ["fullName", "role", "studentId"]);
+      for (const forbidden of ["leader", "leaderId", "leaderName", "students"]) assert.equal(forbidden in group, false, forbidden);
     });
 
     test("the list can be filtered by project, and a student in a group sees no groups of that project", async () => {

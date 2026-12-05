@@ -82,6 +82,16 @@ export async function getFinder(project = "") {
   return response.data;
 }
 
+export async function proposeMerge(groupId) {
+  const response = await api.post(`/course-projects/groups/${groupId}/merge-proposals`);
+  return response.data;
+}
+
+export async function answerMerge(proposalId, action) {
+  const response = await api.post(`/course-projects/merge-proposals/${proposalId}/${action}`);
+  return response.data;
+}
+
 export async function requestToJoin(groupId, message = "") {
   const response = await api.post(`/course-projects/groups/${groupId}/join`, { message });
   return response.data;
@@ -94,5 +104,10 @@ export async function withdrawRequest(requestId) {
 
 export async function decideRequest(requestId, action, reason = "") {
   const response = await api.post(`/course-projects/requests/${requestId}/${action}`, { reason });
+  return response.data;
+}
+
+export async function withdrawMerge(proposalId) {
+  const response = await api.post(`/course-projects/merge-proposals/${proposalId}/withdraw`);
   return response.data;
 }

@@ -33,6 +33,10 @@ export const requestToJoin = handle(async (req) => groups.requestToJoin(req.user
 export const withdrawRequest = handle(async (req) => groups.withdrawRequest(req.user, req.params.requestId));
 export const acceptRequest = handle(async (req) => groups.decideRequest(req.user, req.params.requestId, "accept", req.body));
 export const rejectRequest = handle(async (req) => groups.decideRequest(req.user, req.params.requestId, "reject", req.body));
+export const proposeMerge = handle(async (req) => groups.proposeMerge(req.user, req.params.groupId), 201);
+export const withdrawMerge = handle(async (req) => groups.withdrawMerge(req.user, req.params.proposalId));
+export const acceptMerge = handle(async (req) => groups.answerMerge(req.user, req.params.proposalId, "accept"));
+export const declineMerge = handle(async (req) => groups.answerMerge(req.user, req.params.proposalId, "decline"));
 export const listCourses = handle(async () => ({ courses: await service.listCourses() }));
 export const listAudit = handle(async (req) => ({ entries: await service.listAudit({ projectId: req.query.project, limit: req.query.limit }) }));
 export const createProject = handle(async (req) => ({ project: await service.createProject(req.user, req.body) }), 201);

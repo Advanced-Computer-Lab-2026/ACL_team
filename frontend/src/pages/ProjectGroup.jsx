@@ -163,34 +163,39 @@ function ProjectGroup() {
       <div className="gw-layout">
         {!data && <p className="cp-note">Loading...</p>}
 
+        {data && data.invitationsForMe.length > 0 && (
+          <section className="gw-card">
+            <h4>
+              <Mail size={15} aria-hidden="true" /> Invitations for you
+            </h4>
+            {data.invitationsForMe.map((i) => (
+              <div key={i.id} className="gw-invite">
+                <div>
+                  <strong>{i.groupName}</strong>
+                  <small>
+                    {i.leaderName} invited you · {i.seatsLeft} seat{i.seatsLeft === 1 ? "" : "s"} left
+                  </small>
+                  {group && (
+                    <small className="gw-hint">
+                      {group.memberCount > 1 ? "Leave your group first to accept this, or propose a merge in the Group Finder." : "You are alone in your own group, so accepting replaces it."}
+                    </small>
+                  )}
+                </div>
+                <div className="gw-btns">
+                  <button type="button" className="button primary" disabled={busy || (group && group.memberCount > 1)} title={group && group.memberCount > 1 ? "Leave your group first" : undefined} onClick={() => run(() => answerInvitation(i.id, "accept"), "You joined the group.")}>
+                    Accept
+                  </button>
+                  <button type="button" className="button secondary" disabled={busy} onClick={() => run(() => answerInvitation(i.id, "decline"))}>
+                    Decline
+                  </button>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+
         {data && !group && (
           <>
-            {data.invitationsForMe.length > 0 && (
-              <section className="gw-card">
-                <h4>
-                  <Mail size={15} aria-hidden="true" /> Invitations for you
-                </h4>
-                {data.invitationsForMe.map((i) => (
-                  <div key={i.id} className="gw-invite">
-                    <div>
-                      <strong>{i.groupName}</strong>
-                      <small>
-                        {i.leaderName} invited you · {i.seatsLeft} seat{i.seatsLeft === 1 ? "" : "s"} left
-                      </small>
-                    </div>
-                    <div className="gw-btns">
-                      <button type="button" className="button primary" disabled={busy} onClick={() => run(() => answerInvitation(i.id, "accept"), "You joined the group.")}>
-                        Accept
-                      </button>
-                      <button type="button" className="button secondary" disabled={busy} onClick={() => run(() => answerInvitation(i.id, "decline"))}>
-                        Decline
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </section>
-            )}
-
             {data.myRequest && (
               <section className="gw-card">
                 <h4>
