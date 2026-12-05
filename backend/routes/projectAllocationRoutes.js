@@ -7,6 +7,7 @@ import {
   listRounds,
   listSupervisors,
   listTopics,
+  myRecommendations,
   openRound,
   setTopicStatus,
   showCurrentRound,
@@ -40,6 +41,8 @@ router.post("/rounds/:id/close", coordinator, closeRound);
 router.get("/topics", readers, listTopics);
 router.patch("/topics/:id", coordinator, updateTopic);
 router.post("/topics/:id/status", coordinator, setTopicStatus);
+
+router.get("/my/recommendations", requireRole("student"), myRecommendations);
 
 router.get("/supervisors", readers, listSupervisors);
 router.get("/audit", readers, listAudit);

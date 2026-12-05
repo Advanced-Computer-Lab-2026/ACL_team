@@ -73,6 +73,25 @@ function RoundForm({ round, onSaved, onCancel }) {
   const [requireBachelorEligible, setRequire] = useState(round?.eligibility.requireBachelorEligible ?? true);
   const [busy, setBusy] = useState(false);
 
+  // When a round is created the Coordinator also picks which stored topics are offered in it
+  const [catalogue, setCatalogue] = useState([]);
+  const [picked, setPicked] = useState(new Set());
+  useEffect(() => {
+    if (editing) return;
+    getTopics().then(({ topics }) => {
+      setCatalogue(topics);
+      setPicked(new Set(topics.map((x) => x.id)));
+    }).catch(() => {});
+  }, [editing]);
+
+  const togglePicked = (id) =>
+    setPicked((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
   const toggleProgram = (p) => setPrograms((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));
 
   async function submit(event) {
@@ -92,7 +111,24 @@ function RoundForm({ round, onSaved, onCancel }) {
       const saved = editing
         ? await updateRound(round.id, locked ? { closesAt: data.closesAt } : data)
         : await createRound(data);
-      toast.success(editing ? "Round updated." : "Round created. Now open the topics students can rank.");
+
+      if (editing) {
+        toast.success("Round updated.");
+      } else {
+        // Open the chosen topics for the new round; a supervisor who would go over their maximum is reported
+        let opened = 0;
+        const refused = [];
+        for (const topic of catalogue.filter((x) => picked.has(x.id))) {
+          try {
+            await setTopicStatus(topic.id, "Open");
+            opened += 1;
+          } catch (err) {
+            refused.push(`${topic.title}: ${message(err, "not opened")}`);
+          }
+        }
+        toast.success(`Round created with ${opened} topic${opened === 1 ? "" : "s"} open.`);
+        if (refused.length) toast.error(refused.join(" · "), "Some topics were not opened");
+      }
       onSaved(saved);
     } catch (err) {
       toast.error(message(err, "The round could not be saved."), "Not saved");
@@ -128,6 +164,15 @@ function RoundForm({ round, onSaved, onCancel }) {
         </label>
       </div>
 
+      {!editing && (
+        <ol className="pa-flow" aria-label="How a round works">
+          <li><b>1</b><span>Create the round and pick the topics offered</span></li>
+          <li><b>2</b><span>Open it: students see the topics that fit their grades and rank them</span></li>
+          <li><b>3</b><span>Close it, run the allocation, check the result</span></li>
+          <li><b>4</b><span>Publish: every student sees their project</span></li>
+        </ol>
+      )}
+
       <div className="pa-who">
         <span>Who can take part</span>
         {PROGRAMS.map((p) => (
@@ -139,6 +184,39 @@ function RoundForm({ round, onSaved, onCancel }) {
           {requireBachelorEligible && <Check size={13} aria-hidden="true" />} Bachelor-project eligible only
         </button>
       </div>
+
+      {!editing && (
+        <div className="pa-pick">
+          <div className="pa-pick-head">
+            <span>Topics offered in this round</span>
+            <small>{picked.size} of {catalogue.length} selected</small>
+            <button type="button" className="pa-link" onClick={() => setPicked(new Set(catalogue.map((x) => x.id)))}>All</button>
+            <button type="button" className="pa-link" onClick={() => setPicked(new Set())}>None</button>
+          </div>
+          {Object.entries(
+            catalogue.reduce((groups, topic) => {
+              const key = topic.supervisor?.name ?? "No supervisor";
+              (groups[key] ??= []).push(topic);
+              return groups;
+            }, {}),
+          ).map(([supervisor, items]) => (
+            <div key={supervisor} className="pa-pick-group">
+              <h4>{supervisor}</h4>
+              {items.map((topic) => (
+                <label key={topic.id} className={`pa-pick-item${picked.has(topic.id) ? " on" : ""}`}>
+                  <input type="checkbox" checked={picked.has(topic.id)} onChange={() => togglePicked(topic.id)} />
+                  <div>
+                    <strong>{topic.title}</strong>
+                    <small>{topic.area} · {topic.capacity} seat{topic.capacity === 1 ? "" : "s"} · {topic.difficulty}</small>
+                    <p>{topic.description}</p>
+                  </div>
+                </label>
+              ))}
+            </div>
+          ))}
+          {catalogue.length === 0 && <p className="pa-hint">The topic catalogue is empty. Run <code>npm run seed:projects</code> in the backend.</p>}
+        </div>
+      )}
 
       <div className="pa-formactions">
         {onCancel && (

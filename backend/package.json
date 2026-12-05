@@ -17,6 +17,7 @@
     "fix:term-dates": "node fixTermDates.js",
     "seed:exit-exam-demo": "node seedExitExamDemo.js",
     "seed:unified": "node seed/unified/run.js",
+    "seed:projects": "node seed/projects/run.js",
     "seed:topup": "node seed/topup/run.js",
     "seed:verify": "node seed/topup/verify.js",
     "probation:add": "node seed/probationTestStudent.js",

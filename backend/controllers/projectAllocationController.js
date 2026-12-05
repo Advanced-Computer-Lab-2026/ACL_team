@@ -1,4 +1,5 @@
 import * as service from "../services/projectAllocationService.js";
+import { recommendTopics } from "../services/projectMatchingService.js";
 
 function handleError(res, error) {
   if (error instanceof service.ProjectAllocationError) {
@@ -29,6 +30,9 @@ export const closeRound = handle(async (req) => ({ round: await service.closeRou
 export const listTopics = handle(async (req) => service.listTopics(req.query));
 export const updateTopic = handle(async (req) => ({ topic: await service.updateTopic(req.user, req.params.id, req.body) }));
 export const setTopicStatus = handle(async (req) => ({ topic: await service.setTopicStatus(req.user, req.params.id, req.body) }));
+
+// The topics that suit the signed-in student, best fit first
+export const myRecommendations = handle(async (req) => recommendTopics(req.user));
 
 export const listSupervisors = handle(async () => service.listSupervisors());
 export const listAudit = handle(async (req) => ({ entries: await service.listAudit({ roundId: req.query.round, limit: req.query.limit }) }));
