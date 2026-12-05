@@ -36,8 +36,8 @@ describe("Group Finder - merging groups that fit together", { concurrency: false
     return { status: response.status, body: text ? JSON.parse(text) : null };
   }
   const as = (name) => (method, path, body) => request(method, path, { asEmail: `${name}@student.guc.edu.eg`, body });
+  const names = ["a1", "a2", "b1", "b2", "c1", "d1", "x1", "x2", "x3", "y1", "z1"]; // groups of 3 to 4
   const sid = (name) => `64-7${String(names.indexOf(name) + 1).padStart(4, "0")}`;
-  const names = ["l1", "m1", "l2", "m2", "l3", "m3", "m4", "solo"]; // projects of 2 to 4
   const day = 24 * 60 * 60 * 1000;
 
   // makes a group led by `leader` with the given members, joined through invitations
@@ -70,7 +70,7 @@ describe("Group Finder - merging groups that fit together", { concurrency: false
     });
     for (const n of names) await StudentSchedule.create({ student: (await User.findOne({ email: `${n}@student.guc.edu.eg` }))._id, term: term._id, studentType: "advising", status: "Draft", courses: [course._id] });
     const coordinator = await User.findOne({ email: "coord@guc.edu.eg" });
-    project = await CourseProject.create({ course: course._id, courseCode: "CSEN 603", term: term._id, title: "SE", minTeamSize: 2, maxTeamSize: 4, formationOpensAt: new Date(Date.now() - day), formationDeadline: new Date(Date.now() + 5 * day), status: "Open", requireLeaderApproval: true, createdBy: coordinator._id });
+    project = await CourseProject.create({ course: course._id, courseCode: "CSEN 603", term: term._id, title: "SE", minTeamSize: 3, maxTeamSize: 4, formationOpensAt: new Date(Date.now() - day), formationDeadline: new Date(Date.now() + 5 * day), status: "Open", requireLeaderApproval: true, createdBy: coordinator._id });
 
     server = express().use(express.json()).use(authenticate).use("/api/course-projects", courseProjectRoutes).listen(0);
     await new Promise((resolve) => server.once("listening", resolve));
@@ -83,107 +83,105 @@ describe("Group Finder - merging groups that fit together", { concurrency: false
     await mongo?.stop();
   });
 
-  let g1;
-  let g2;
-  let g3;
+  let gA;
+  let gB;
+  let gC;
+  let gX;
 
-  test("only groups that fit together within the maximum are suggested, smaller ones that help reach the minimum first", async () => {
-    g1 = await team("l1", ["m1"], "One"); // 2 members
-    g2 = await team("l2", ["m2"], "Two"); // 2 members
-    g3 = await team("l3", ["m3", "m4"], "Three"); // 3 members
-    const solo = (await as("solo")("POST", `/${project._id}/groups`, { name: "Solo" })).body.group.id; // 1 member
+  test("a group below the minimum is offered only the groups that would make it a valid size, a complete group none", async () => {
+    gA = await team("a1", ["a2"], "A"); // 2 members, below the minimum of 3
+    gB = await team("b1", ["b2"], "B"); // 2
+    gC = (await as("c1")("POST", `/${project._id}/groups`, { name: "C" })).body.group.id; // 1
+    await as("d1")("POST", `/${project._id}/groups`, { name: "D" }); // 1
+    gX = await team("x1", ["x2", "x3"], "X"); // 3: complete
+    await as("y1")("POST", `/${project._id}/groups`, { name: "Y" }); // 1
+    await as("z1")("POST", `/${project._id}/groups`, { name: "Z" }); // 1
 
-    const merges = (await as("l1")("GET", "/finder")).body.merges;
-    assert.equal(merges.length, 1);
-    assert.equal(merges[0].myGroup.name, "One");
-    // 2 + 2 = 4 fits and 2 + 1 = 3 fits, but 2 + 3 = 5 is over the maximum of 4
-    const suggested = merges[0].suggestions.map((s) => [s.group.name, s.combined]);
-    assert.deepEqual(suggested.sort(), [["Solo", 3], ["Two", 4]]);
-    assert.equal(merges[0].suggestions[0].group.name, "Solo"); // the group below the minimum comes first
-    assert.equal(merges[0].suggestions[0].helps, true);
-    assert.deepEqual(Object.keys(merges[0].suggestions[0].group.members[0]).sort(), ["fullName", "id", "role", "studentId"]);
+    const merge = (await as("a1")("GET", "/finder")).body.merges[0];
+    assert.equal(merge.myGroup.incomplete, true);
+    assert.equal(merge.myGroup.needs, 1);
+    // 2+2=4, 2+1=3 fit a group of 3 to 4; 2+3=5 is over the maximum, so X is not offered
+    assert.deepEqual(merge.suggestions.map((s) => [s.group.name, s.combined]).sort(), [["B", 4], ["C", 3], ["D", 3], ["Y", 3], ["Z", 3]]);
+    assert.deepEqual(Object.keys(merge.suggestions[0].group.members[0]).sort(), ["fullName", "id", "role", "studentId"]);
 
-    // a student without a group has no suggestions
-    await GroupMember.updateOne({ student: (await User.findOne({ email: "solo@student.guc.edu.eg" }))._id }, { membershipStatus: "Left" });
-    assert.deepEqual((await as("solo")("GET", "/finder")).body.merges, []);
-    await GroupMember.updateOne({ student: (await User.findOne({ email: "solo@student.guc.edu.eg" }))._id }, { membershipStatus: "Active" });
-    assert.ok(solo);
+    const complete = (await as("x1")("GET", "/finder")).body.merges[0];
+    assert.equal(complete.myGroup.incomplete, false);
+    assert.deepEqual(complete.suggestions, []);
   });
 
-  test("only a leader can propose, and only to a group it fits with", async () => {
-    assert.equal((await as("m1")("POST", `/groups/${g2}/merge-proposals`)).body.error.code, "NOT_LEADER");
-    assert.equal((await as("l1")("POST", `/groups/${g3}/merge-proposals`)).body.error.code, "MERGE_TOO_BIG");
-    assert.equal((await as("l1")("POST", `/groups/${g1}/merge-proposals`)).body.error.code, "INVALID_MERGE");
+  test("only a leader of an incomplete group can propose, and only to a group that makes a valid size", async () => {
+    assert.equal((await as("a2")("POST", `/groups/${gB}/merge-proposals`)).body.error.code, "NOT_LEADER");
+    assert.equal((await as("x1")("POST", `/groups/${gB}/merge-proposals`)).body.error.code, "MERGE_NOT_NEEDED");
+    assert.equal((await as("a1")("POST", `/groups/${gX}/merge-proposals`)).body.error.code, "MERGE_TOO_BIG");
+    assert.equal((await as("a1")("POST", `/groups/${gA}/merge-proposals`)).body.error.code, "INVALID_MERGE");
+    assert.equal((await as("c1")("POST", `/groups/${gC}/merge-proposals`)).body.error.code, "INVALID_MERGE");
   });
 
-  test("a proposal reaches the other leader, who sees the members that would join", async () => {
-    assert.equal((await as("l1")("POST", `/groups/${g2}/merge-proposals`)).status, 201);
-    assert.equal((await as("l1")("POST", `/groups/${g2}/merge-proposals`)).body.error.code, "ALREADY_PROPOSED");
-    assert.equal(await Notification.countDocuments({ recipient: (await User.findOne({ email: "l2@student.guc.edu.eg" }))._id, type: "groupMerge" }), 1);
+  test("a proposal reaches the other leader, and that group is shown once: as the proposal, not also as a suggestion", async () => {
+    assert.equal((await as("a1")("POST", `/groups/${gB}/merge-proposals`)).status, 201);
+    assert.equal((await as("a1")("POST", `/groups/${gB}/merge-proposals`)).body.error.code, "ALREADY_PROPOSED");
+    assert.equal((await as("b1")("POST", `/groups/${gA}/merge-proposals`)).body.error.code, "ALREADY_PROPOSED");
+    assert.equal(await Notification.countDocuments({ recipient: (await User.findOne({ email: "b1@student.guc.edu.eg" }))._id, type: "groupMerge" }), 1);
 
-    const incoming = (await as("l2")("GET", "/finder")).body.merges[0].incoming;
-    assert.equal(incoming.length, 1);
-    assert.equal(incoming[0].from.name, "One");
-    assert.deepEqual(incoming[0].from.members.map((m) => m.fullName), ["L1", "M1"]);
-    assert.equal(incoming[0].fits, true);
-    assert.equal((await as("l1")("GET", "/finder")).body.merges[0].suggestions.find((s) => s.group.name === "Two").proposalId !== null, true);
+    const merge = (await as("b1")("GET", "/finder")).body.merges[0];
+    assert.equal(merge.incoming.length, 1);
+    assert.equal(merge.incoming[0].from.name, "A");
+    assert.deepEqual(merge.incoming[0].from.members.map((m) => m.fullName), ["A1", "A2"]);
+    assert.equal(merge.incoming[0].fits, true);
+    assert.equal(merge.suggestions.some((s) => s.group.name === "A"), false);
+    assert.deepEqual(merge.suggestions.map((s) => s.group.name).sort(), ["C", "D", "Y", "Z"]);
+
+    const mine = (await as("a1")("GET", "/finder")).body.merges[0];
+    assert.equal(mine.suggestions.find((s) => s.group.name === "B").proposalId !== null, true);
+    assert.equal(mine.suggestions.filter((s) => s.group.name === "B").length, 1);
   });
 
   test("only the receiving leader answers; declining tells the proposer and changes nothing", async () => {
     const proposal = await MergeProposal.findOne({ status: "Pending" });
-    assert.equal((await as("l1")("POST", `/merge-proposals/${proposal._id}/accept`)).body.error.code, "NOT_LEADER");
-    assert.equal((await as("m2")("POST", `/merge-proposals/${proposal._id}/accept`)).body.error.code, "NOT_LEADER");
+    assert.equal((await as("a1")("POST", `/merge-proposals/${proposal._id}/accept`)).body.error.code, "NOT_LEADER");
+    assert.equal((await as("b2")("POST", `/merge-proposals/${proposal._id}/accept`)).body.error.code, "NOT_LEADER");
 
-    assert.equal((await as("l2")("POST", `/merge-proposals/${proposal._id}/decline`)).status, 200);
+    assert.equal((await as("b1")("POST", `/merge-proposals/${proposal._id}/decline`)).status, 200);
     assert.equal((await MergeProposal.findById(proposal._id)).status, "Declined");
-    assert.equal((await ProjectGroup.findById(g1)).memberCount, 2);
-    assert.equal(await Notification.countDocuments({ recipient: (await User.findOne({ email: "l1@student.guc.edu.eg" }))._id, title: "Merge declined" }), 1);
+    assert.equal((await ProjectGroup.findById(gA)).memberCount, 2);
+    assert.equal(await Notification.countDocuments({ recipient: (await User.findOne({ email: "a1@student.guc.edu.eg" }))._id, title: "Merge declined" }), 1);
   });
 
   test("the proposer can withdraw", async () => {
-    await as("l1")("POST", `/groups/${g2}/merge-proposals`);
+    await as("a1")("POST", `/groups/${gB}/merge-proposals`);
     const proposal = await MergeProposal.findOne({ status: "Pending" });
-    assert.equal((await as("l2")("POST", `/merge-proposals/${proposal._id}/withdraw`)).status, 404);
-    assert.equal((await as("l1")("POST", `/merge-proposals/${proposal._id}/withdraw`)).status, 200);
+    assert.equal((await as("b1")("POST", `/merge-proposals/${proposal._id}/withdraw`)).status, 404);
+    assert.equal((await as("a1")("POST", `/merge-proposals/${proposal._id}/withdraw`)).status, 200);
     assert.equal((await MergeProposal.findById(proposal._id)).status, "Withdrawn");
   });
 
   test("accepting moves the members into the other group, closes the old one and tells everyone", async () => {
-    await as("l1")("POST", `/groups/${g2}/merge-proposals`);
+    await as("a1")("POST", `/groups/${gB}/merge-proposals`);
     const proposal = await MergeProposal.findOne({ status: "Pending" });
 
-    assert.equal((await as("l2")("POST", `/merge-proposals/${proposal._id}/accept`)).status, 200);
+    assert.equal((await as("b1")("POST", `/merge-proposals/${proposal._id}/accept`)).status, 200);
 
-    assert.equal((await ProjectGroup.findById(g1)).status, "Disbanded");
-    assert.equal((await ProjectGroup.findById(g2)).memberCount, 4);
-    const members = await GroupMember.find({ group: g2, membershipStatus: "Active" }).populate("student", "fullName");
-    assert.deepEqual(members.map((m) => m.student.fullName).sort(), ["L1", "L2", "M1", "M2"]);
+    assert.equal((await ProjectGroup.findById(gA)).status, "Disbanded");
+    assert.equal((await ProjectGroup.findById(gB)).memberCount, 4);
+    const members = await GroupMember.find({ group: gB, membershipStatus: "Active" }).populate("student", "fullName");
+    assert.deepEqual(members.map((m) => m.student.fullName).sort(), ["A1", "A2", "B1", "B2"]);
     assert.equal(members.filter((m) => m.role === "leader").length, 1);
-    for (const n of ["l1", "m1"]) assert.equal(await Notification.countDocuments({ recipient: (await User.findOne({ email: `${n}@student.guc.edu.eg` }))._id, title: "Your group merged" }), 1);
-    // the merged group is now full
-    assert.equal(await GroupMember.countDocuments({ project: project._id, membershipStatus: "Active" }), 4 + 3 + 1);
-    assert.equal((await as("l1")("GET", `/${project._id}/mine`)).body.group.name, "Two");
+    for (const n of ["a1", "a2"]) assert.equal(await Notification.countDocuments({ recipient: (await User.findOne({ email: `${n}@student.guc.edu.eg` }))._id, title: "Your group merged" }), 1);
+    assert.equal((await as("a1")("GET", `/${project._id}/mine`)).body.group.name, "B");
   });
 
-  test("two proposals into one group that can only take one of them: one merges, the other is told it no longer fits", async () => {
-    // Three is 3 members (room for 1); Solo is 1 member; a second solo group is made from l1 (now in "Two") — use a fresh pair
-    await GroupMember.updateMany({ group: g2 }, { membershipStatus: "Left" });
-    await ProjectGroup.updateOne({ _id: g2 }, { status: "Disbanded", memberCount: 0 });
-    const a = await team("l1", [], "A"); // 1
-    const b = await team("l2", [], "B"); // 1
-    await GroupMember.updateOne({ student: (await User.findOne({ email: "l1@student.guc.edu.eg" }))._id, group: a, membershipStatus: "Active" }, {});
-    // g3 has 3 members, so it can take exactly one more
-    await as("l1")("POST", `/groups/${g3}/merge-proposals`);
-    await as("l2")("POST", `/groups/${g3}/merge-proposals`);
-    const proposals = await MergeProposal.find({ toGroup: g3, status: "Pending" });
+  test("two proposals into a group with room for one: one merges, the other is told it no longer fits", async () => {
+    // X has 3 members (room for 1); Y and Z are single students who both propose to join it
+    await as("y1")("POST", `/groups/${gX}/merge-proposals`);
+    await as("z1")("POST", `/groups/${gX}/merge-proposals`);
+    const proposals = await MergeProposal.find({ toGroup: gX, status: "Pending" });
     assert.equal(proposals.length, 2);
 
-    const answers = await Promise.all(proposals.map((p) => as("l3")("POST", `/merge-proposals/${p._id}/accept`)));
+    const answers = await Promise.all(proposals.map((p) => as("x1")("POST", `/merge-proposals/${p._id}/accept`)));
 
     assert.deepEqual(answers.map((r) => r.status).sort(), [200, 409]);
     assert.equal(answers.find((r) => r.status === 409).body.error.code, "MERGE_TOO_BIG");
-    assert.equal((await ProjectGroup.findById(g3)).memberCount, 4);
-    assert.equal(await GroupMember.countDocuments({ group: g3, membershipStatus: "Active" }), 4);
-    assert.ok(a && b);
+    assert.equal((await ProjectGroup.findById(gX)).memberCount, 4);
+    assert.equal(await GroupMember.countDocuments({ group: gX, membershipStatus: "Active" }), 4);
   });
 });

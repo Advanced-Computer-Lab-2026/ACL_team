@@ -1,144 +1,28 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarClock, Crown, GitMerge, Search, ShieldCheck, Sparkles, Users, Zap } from "lucide-react";
+import { GitMerge, Sparkles } from "lucide-react";
 
-import { answerMerge, getFinder, proposeMerge, requestToJoin, withdrawMerge as withdrawMergeProposal, withdrawRequest } from "../services/courseProjectService.js";
+import {
+  answerMerge,
+  getFinder,
+  proposeMerge,
+  requestToJoin,
+  withdrawMerge,
+  withdrawRequest,
+} from "../services/courseProjectService.js";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import "../styles/course-projects.css";
 
 /*
-| The Group Finder (feature 3, step 3): groups with free seats in the projects the student can join. A group shows
-| its name, size, seats and join rule, never who is in it. Everything is checked again on the server.
+| The Group Finder (feature 3, step 3): groups with a free seat in the projects of the student's courses, with the
+| names of their members. A student whose own group is below the minimum also sees the groups it could merge
+| with to become a valid size.
 */
 
 const message = (err, fallback) => err?.response?.data?.error?.message || err?.response?.data?.message || fallback;
-const formatDate = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const names = (members) => members.map((m) => m.fullName).join(", ");
 
-function SeatDots({ group }) {
-  return (
-    <span className="gw-seats">
-      {Array.from({ length: group.maxTeamSize }, (_, i) => (
-        <span key={i} className={`gw-seat${i < group.memberCount ? " taken" : ""}${i + 1 === group.minTeamSize ? " min" : ""}`} />
-      ))}
-    </span>
-  );
-}
-
-// The people in a group: name and student ID, the leader marked
-function Members({ members }) {
-  return (
-    <ul className="gf-members" aria-label="Members">
-      {members.map((m) => (
-        <li key={m.studentId ?? m.fullName}>
-          <span className="gw-avatar">{m.fullName.slice(0, 1)}</span>
-          <span>
-            {m.fullName} <small>{m.studentId}</small>
-          </span>
-          {m.role === "leader" && <Crown size={14} aria-label="Leader" />}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-// Groups of the student's project that fit with theirs, and merge proposals other groups sent
-function MergePanel({ merge, onChanged }) {
-  const toast = useToast();
-  const confirm = useConfirm();
-  const [busy, setBusy] = useState(false);
-
-  async function run(work, done) {
-    setBusy(true);
-    try {
-      await work();
-      toast.success(done);
-    } catch (err) {
-      toast.error(message(err, "That did not work."), "Not done");
-    } finally {
-      setBusy(false);
-      onChanged();
-    }
-  }
-
-  async function propose(s) {
-    const ok = await confirm({
-      title: `Propose a merge with ${s.group.name}?`,
-      message: `If their leader accepts, your group (${merge.myGroup.memberCount}) moves into ${s.group.name} (${s.group.memberCount}) and you become a group of ${s.combined}.`,
-      confirmLabel: "Propose merge",
-    });
-    if (ok) run(() => proposeMerge(s.group.id), "Merge proposal sent.");
-  }
-
-  async function accept(i) {
-    const ok = await confirm({
-      title: `Accept ${i.from.name}?`,
-      message: `${i.from.name} (${i.from.memberCount}) moves into your group and you become a group of ${i.combined}. Their members are told.`,
-      confirmLabel: "Accept merge",
-    });
-    if (ok) run(() => answerMerge(i.id, "accept"), "Groups merged.");
-  }
-
-  return (
-    <section className="gf-merge">
-      <h2>
-        <GitMerge size={18} aria-hidden="true" /> {merge.courseCode}: groups you could merge with
-      </h2>
-      <p className="cp-note">
-        Your group <strong>{merge.myGroup.name}</strong> has {merge.myGroup.memberCount} member{merge.myGroup.memberCount === 1 ? "" : "s"}. A group can have {merge.minTeamSize} to {merge.maxTeamSize}.
-        {!merge.myGroup.isLeader && " Only your group leader can propose or answer a merge."}
-      </p>
-
-      {merge.incoming.map((i) => (
-        <div key={i.id} className="gf-mergecard incoming">
-          <div>
-            <strong>{i.from.name} wants to merge into your group</strong>
-            <small>
-              {i.from.memberCount} member{i.from.memberCount === 1 ? "" : "s"} would join · you would be {i.combined}
-            </small>
-            <Members members={i.from.members} />
-          </div>
-          <div className="gw-btns">
-            <button type="button" className="button primary" disabled={busy || !i.fits} onClick={() => accept(i)}>
-              Accept
-            </button>
-            <button type="button" className="button secondary" disabled={busy} onClick={() => run(() => answerMerge(i.id, "decline"), "Merge declined.")}>
-              Decline
-            </button>
-          </div>
-        </div>
-      ))}
-
-      {merge.suggestions.length === 0 && merge.incoming.length === 0 && <p className="cp-note">No other group is small enough to merge with yours right now.</p>}
-      {merge.suggestions.map((s) => (
-        <div key={s.group.id} className={`gf-mergecard${s.helps ? " helps" : ""}`}>
-          <div>
-            <strong>
-              {s.group.name} <span className="cp-code">{s.group.memberCount} member{s.group.memberCount === 1 ? "" : "s"}</span>
-            </strong>
-            <small>
-              Together: a group of {s.combined}
-              {s.combined >= merge.minTeamSize && (merge.myGroup.memberCount < merge.minTeamSize || s.group.memberCount < merge.minTeamSize) ? " · reaches the minimum" : ""}
-            </small>
-            <Members members={s.group.members} />
-          </div>
-          {merge.myGroup.isLeader &&
-            (s.proposalId ? (
-              <div className="gw-btns">
-                <span className="gf-sent">Proposal sent</span>
-                <button type="button" className="button secondary" disabled={busy} onClick={() => run(() => withdrawMergeProposal(s.proposalId), "Proposal withdrawn.")}>
-                  Withdraw
-                </button>
-              </div>
-            ) : (
-              <button type="button" className="button primary" disabled={busy} onClick={() => propose(s)}>
-                Propose merge
-              </button>
-            ))}
-        </div>
-      ))}
-    </section>
-  );
-}
+/* ------------------------------------------------------------------------------------ one group */
 
 function GroupCard({ group, onChanged }) {
   const toast = useToast();
@@ -151,19 +35,18 @@ function GroupCard({ group, onChanged }) {
     setBusy(true);
     try {
       const result = await requestToJoin(group.id, note);
-      toast.success(result.joined ? `You joined ${group.name}.` : `Request sent to ${group.name}. You will be told when the leader answers.`);
+      toast.success(result.joined ? `You joined ${group.name}.` : "Request sent. You will be told when the leader answers.");
       setAsking(false);
-      onChanged();
     } catch (err) {
       toast.error(message(err, "That did not work."), "Not done");
-      onChanged();
     } finally {
       setBusy(false);
+      onChanged();
     }
   }
 
   async function joinNow() {
-    const ok = await confirm({ title: `Join ${group.name}?`, message: "This project lets anyone take a free seat, so you will be in the group straight away.", confirmLabel: "Join now" });
+    const ok = await confirm({ title: `Join ${group.name}?`, message: "Anyone can take a free seat in this project, so you will be in the group straight away.", confirmLabel: "Join now" });
     if (ok) send();
   }
 
@@ -172,56 +55,40 @@ function GroupCard({ group, onChanged }) {
     try {
       await withdrawRequest(group.myRequestId);
       toast.success("Request withdrawn.");
-      onChanged();
     } catch (err) {
       toast.error(message(err, "That did not work."), "Not done");
     } finally {
       setBusy(false);
+      onChanged();
     }
   }
 
   return (
-    <article className={`cp-card gf-card${group.full ? " closed" : " open"}${group.recentlyOpened ? " fresh" : ""}`}>
-      {group.recentlyOpened && (
-        <span className="gf-ribbon">
-          <Sparkles size={13} aria-hidden="true" /> A seat just opened
-        </span>
-      )}
-      <header>
-        <span className="cp-code">{group.courseCode}</span>
-        <span className={`cp-status ${group.full ? "closed" : "open"}`}>{group.full ? "Full" : `${group.seatsLeft} seat${group.seatsLeft === 1 ? "" : "s"} left`}</span>
-      </header>
-
-      <h3>{group.name}</h3>
-      <p className="cp-desc">{group.projectTitle}</p>
-      <Members members={group.members} />
-
-      <div className="cp-facts">
-        <div>
-          <Users size={15} aria-hidden="true" />
-          <span>
-            {group.memberCount} of {group.maxTeamSize} members
-          </span>
-          <SeatDots group={group} />
-        </div>
-        <div>
-          {group.requireLeaderApproval ? <ShieldCheck size={15} aria-hidden="true" /> : <Zap size={15} aria-hidden="true" />}
-          <span>{group.requireLeaderApproval ? "The leader approves requests" : "Join instantly"}</span>
-        </div>
-        <div>
-          <CalendarClock size={15} aria-hidden="true" />
-          <span>Team formation closes {formatDate(group.formationDeadline)}</span>
-        </div>
+    <article className={`gf-group${group.full ? " full" : ""}${group.recentlyOpened ? " fresh" : ""}`}>
+      <div className="gf-top">
+        <h3>{group.name}</h3>
+        <span className={`gf-seats${group.full ? " none" : ""}`}>{group.full ? "Full" : `${group.seatsLeft} free`}</span>
       </div>
+      <p className="gf-meta">
+        {group.courseCode} · {group.memberCount} of {group.maxTeamSize} · {group.requireLeaderApproval ? "leader approves" : "join instantly"}
+        {group.recentlyOpened && (
+          <span className="gf-new">
+            <Sparkles size={12} aria-hidden="true" /> seat just opened
+          </span>
+        )}
+      </p>
+      <ul className="gf-people">
+        {group.members.map((m) => (
+          <li key={m.studentId ?? m.fullName}>
+            {m.fullName} <small>{m.studentId}</small>
+            {m.role === "leader" && <em>leader</em>}
+          </li>
+        ))}
+      </ul>
 
-      {asking && (
-        <label className="gf-note">
-          <span>Tell the leader why you would fit (optional)</span>
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} rows={2} />
-        </label>
-      )}
+      {asking && <textarea className="gf-text" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} rows={2} placeholder="A short note to the leader (optional)" aria-label="Note to the leader" />}
 
-      <footer>
+      <div className="gf-actions">
         {group.myRequestId ? (
           <>
             <span className="gf-sent">Request sent</span>
@@ -229,13 +96,9 @@ function GroupCard({ group, onChanged }) {
               Withdraw
             </button>
           </>
-        ) : group.full ? (
-          <button type="button" className="button secondary" disabled>
-            Full
-          </button>
-        ) : group.blockedByOtherRequest ? (
-          <button type="button" className="button secondary" disabled title="You already have a request waiting for this project. Withdraw it first.">
-            Request waiting elsewhere
+        ) : group.full ? null : group.blockedByOtherRequest ? (
+          <button type="button" className="button secondary" disabled title="Withdraw your other request for this project first">
+            Waiting on another group
           </button>
         ) : group.requireLeaderApproval ? (
           asking ? (
@@ -257,15 +120,106 @@ function GroupCard({ group, onChanged }) {
             Join now
           </button>
         )}
-      </footer>
+      </div>
     </article>
   );
 }
 
+/* ---------------------------------------------------------------------------------- completing a group */
+
+// Only for a group below the minimum: the groups it could join to reach a valid size, and proposals it received
+function CompletePanel({ merge, onChanged }) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [busy, setBusy] = useState(false);
+
+  async function run(work, done) {
+    setBusy(true);
+    try {
+      await work();
+      toast.success(done);
+    } catch (err) {
+      toast.error(message(err, "That did not work."), "Not done");
+    } finally {
+      setBusy(false);
+      onChanged();
+    }
+  }
+
+  async function propose(s) {
+    const ok = await confirm({
+      title: `Merge into ${s.group.name}?`,
+      message: `If their leader agrees, your ${merge.myGroup.memberCount} member${merge.myGroup.memberCount === 1 ? "" : "s"} move into ${s.group.name} and you become a group of ${s.combined}.`,
+      confirmLabel: "Send proposal",
+    });
+    if (ok) run(() => proposeMerge(s.group.id), "Proposal sent.");
+  }
+
+  async function accept(i) {
+    const ok = await confirm({ title: `Accept ${i.from.name}?`, message: `${names(i.from.members)} join your group and you become a group of ${i.combined}.`, confirmLabel: "Accept" });
+    if (ok) run(() => answerMerge(i.id, "accept"), "Groups merged.");
+  }
+
+  if (merge.suggestions.length === 0 && merge.incoming.length === 0) return null;
+
+  return (
+    <section className="gf-complete">
+      <h2>
+        <GitMerge size={17} aria-hidden="true" /> {merge.myGroup.name} needs {merge.myGroup.needs} more member{merge.myGroup.needs === 1 ? "" : "s"}
+      </h2>
+      <p>These groups would make yours a valid size.{!merge.myGroup.isLeader && " Your leader can send a proposal."}</p>
+
+      {merge.incoming.map((i) => (
+        <div key={i.id} className="gf-row">
+          <div>
+            <strong>{i.from.name}</strong> asks to join you
+            <small>
+              {names(i.from.members)} · together {i.combined}
+            </small>
+          </div>
+          <div className="gf-actions">
+            <button type="button" className="button primary" disabled={busy || !i.fits} onClick={() => accept(i)}>
+              Accept
+            </button>
+            <button type="button" className="button secondary" disabled={busy} onClick={() => run(() => answerMerge(i.id, "decline"), "Declined.")}>
+              Decline
+            </button>
+          </div>
+        </div>
+      ))}
+
+      {merge.suggestions.map((s) => (
+        <div key={s.group.id} className="gf-row">
+          <div>
+            <strong>{s.group.name}</strong>
+            <small>
+              {names(s.group.members)} · together {s.combined}
+            </small>
+          </div>
+          {merge.myGroup.isLeader &&
+            (s.proposalId ? (
+              <div className="gf-actions">
+                <span className="gf-sent">Proposal sent</span>
+                <button type="button" className="button secondary" disabled={busy} onClick={() => run(() => withdrawMerge(s.proposalId), "Withdrawn.")}>
+                  Withdraw
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="button secondary" disabled={busy} onClick={() => propose(s)}>
+                Merge
+              </button>
+            ))}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/* --------------------------------------------------------------------------------------------- page */
+
 function GroupFinder() {
   const [data, setData] = useState(null);
   const [project, setProject] = useState("");
-  const [q, setQ] = useState("");
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -283,9 +237,6 @@ function GroupFinder() {
     return () => clearInterval(timer);
   }, [load]);
 
-  const text = q.trim().toLowerCase();
-  const groups = data?.groups.filter((g) => !text || g.name.toLowerCase().includes(text)) ?? [];
-  const withSeats = groups.filter((g) => !g.full).length;
   const placed = data?.projects.filter((p) => p.inGroup) ?? [];
 
   return (
@@ -294,7 +245,7 @@ function GroupFinder() {
         <div>
           <p className="eyebrow">STUDENT · TEAM PROJECTS</p>
           <h1>Group Finder</h1>
-          <p className="page-description">Groups that still have a seat in the projects of your courses. Ask to join one, and the leader decides.</p>
+          <p className="page-description">Groups with a free seat in the projects of your courses.</p>
         </div>
       </div>
 
@@ -306,10 +257,10 @@ function GroupFinder() {
 
       {data && (
         <>
-          <div className="gf-filters">
+          {data.projects.length > 1 && (
             <div className="gf-pills" role="group" aria-label="Project">
               <button type="button" className={`pa-chip${project === "" ? " on" : ""}`} onClick={() => setProject("")}>
-                All projects
+                All
               </button>
               {data.projects.map((p) => (
                 <button key={p.id} type="button" className={`pa-chip${project === p.id ? " on" : ""}`} onClick={() => setProject(p.id)}>
@@ -317,37 +268,26 @@ function GroupFinder() {
                 </button>
               ))}
             </div>
-            <label className="search-field gf-search">
-              <Search size={16} aria-hidden="true" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by group name" aria-label="Search by group name" />
-            </label>
-          </div>
+          )}
 
-          {data.merges.map((m) => (
-            <MergePanel key={m.projectId} merge={m} onChanged={load} />
+          {data.merges.filter((m) => m.myGroup.incomplete || m.incoming.length > 0).map((m) => (
+            <CompletePanel key={m.projectId} merge={m} onChanged={load} />
           ))}
 
           {placed.length > 0 && (
             <p className="cp-note">
-              You are already in a group for {placed.map((p) => p.courseCode).join(", ")}, so those groups are not listed.{" "}
-              <Link to="/course-projects">Open my team projects</Link>
+              You are in a group for {placed.map((p) => p.courseCode).join(", ")}. <Link to="/course-projects">Open my team projects</Link>
             </p>
           )}
-
           {data.projects.length === 0 && <p className="cp-note">None of your courses has a team project open for groups right now.</p>}
-          {data.projects.some((p) => !p.inGroup) && groups.length === 0 && (
+          {data.projects.some((p) => !p.inGroup) && data.groups.length === 0 && (
             <p className="cp-note">
-              No group matches. <Link to="/course-projects">Create your own group</Link> and invite classmates.
-            </p>
-          )}
-          {groups.length > 0 && (
-            <p className="cp-note">
-              {withSeats} group{withSeats === 1 ? "" : "s"} with a free seat
+              No group has been formed yet. <Link to="/course-projects">Create the first one.</Link>
             </p>
           )}
 
-          <div className="cp-grid">
-            {groups.map((g) => (
+          <div className="gf-grid">
+            {data.groups.map((g) => (
               <GroupCard key={g.id} group={g} onChanged={load} />
             ))}
           </div>

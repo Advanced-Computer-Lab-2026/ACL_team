@@ -418,8 +418,9 @@ export async function listFinder(student, { project: projectId } = {}) {
 const memberList = async (groupId) =>
   (await GroupMember.find({ group: groupId, membershipStatus: "Active" }).sort({ joinedAt: 1 }).populate("student", "fullName studentId").lean()).map((m) => ({ id: idOf(m.student), fullName: m.student?.fullName ?? "Student", studentId: m.student?.studentId ?? null, role: m.role }));
 
-// For a student who is in a group: the other groups of the project they could merge with, because the two
-// together still fit within the maximum. Groups that are below the minimum come first.
+// Merging exists to COMPLETE a group. For a student whose group is still below the minimum: the other groups of the
+// project whose members, added to theirs, make a group of a valid size (at least the minimum, at most the maximum).
+// A group that already has enough members gets no suggestions; every other group is still a normal card to join.
 async function mergeSuggestions(student, projects) {
   const result = [];
 
@@ -427,23 +428,27 @@ async function mergeSuggestions(student, projects) {
     const membership = await activeMembership(project._id, student._id);
     const mine = membership && (await ProjectGroup.findById(membership.group));
     if (!mine || mine.status !== "Active") continue;
+    const incomplete = mine.memberCount < project.minTeamSize;
 
-    const others = await ProjectGroup.find({ project: project._id, status: "Active", _id: { $ne: mine._id }, memberCount: { $gte: 1, $lte: project.maxTeamSize - mine.memberCount } }).lean();
+    const others = incomplete
+      ? await ProjectGroup.find({ project: project._id, status: "Active", _id: { $ne: mine._id }, memberCount: { $gte: Math.max(1, project.minTeamSize - mine.memberCount), $lte: project.maxTeamSize - mine.memberCount } }).lean()
+      : [];
     const proposals = await MergeProposal.find({ project: project._id, status: "Pending", $or: [{ fromGroup: mine._id }, { toGroup: mine._id }] }).lean();
     const isLeader = membership.role === "leader";
 
+    // a group that already proposed to this one is shown once, as an incoming proposal, never also as a suggestion
+    const proposedToMe = new Set(proposals.filter((p) => idOf(p.toGroup) === idOf(mine)).map((p) => idOf(p.fromGroup)));
+
     const suggestions = [];
-    for (const other of others) {
+    for (const other of others.filter((o) => !proposedToMe.has(idOf(o)))) {
       const sent = proposals.find((p) => idOf(p.fromGroup) === idOf(mine) && idOf(p.toGroup) === idOf(other));
       suggestions.push({
         group: { id: idOf(other), name: other.name, memberCount: other.memberCount, members: await memberList(other._id) },
         combined: mine.memberCount + other.memberCount,
-        // together they would reach the minimum, or one of them is below it now
-        helps: mine.memberCount < project.minTeamSize || other.memberCount < project.minTeamSize,
         proposalId: sent ? idOf(sent) : null,
       });
     }
-    suggestions.sort((a, b) => Number(b.helps) - Number(a.helps) || b.combined - a.combined || a.group.name.localeCompare(b.group.name));
+    suggestions.sort((a, b) => b.combined - a.combined || a.group.name.localeCompare(b.group.name));
 
     // proposals other groups made to this one
     const incoming = [];
@@ -459,7 +464,7 @@ async function mergeSuggestions(student, projects) {
       courseCode: project.courseCode,
       maxTeamSize: project.maxTeamSize,
       minTeamSize: project.minTeamSize,
-      myGroup: { id: idOf(mine), name: mine.name, memberCount: mine.memberCount, isLeader },
+      myGroup: { id: idOf(mine), name: mine.name, memberCount: mine.memberCount, isLeader, incomplete, needs: Math.max(0, project.minTeamSize - mine.memberCount) },
       suggestions,
       incoming,
     });
@@ -479,9 +484,10 @@ export async function proposeMerge(student, targetGroupId) {
 
   const mine = await ProjectGroup.findById(membership.group);
   if (idOf(mine) === idOf(target)) fail(400, "INVALID_MERGE", "That is your own group.");
-  if (mine.memberCount + target.memberCount > project.maxTeamSize) {
-    fail(409, "MERGE_TOO_BIG", `Together the groups would have ${mine.memberCount + target.memberCount} members, and the maximum is ${project.maxTeamSize}.`);
-  }
+  if (mine.memberCount >= project.minTeamSize) fail(409, "MERGE_NOT_NEEDED", "Your group already has enough members. Merging is only for completing a group that is below the minimum.");
+  const combined = mine.memberCount + target.memberCount;
+  if (combined > project.maxTeamSize) fail(409, "MERGE_TOO_BIG", `Together the groups would have ${combined} members, and the maximum is ${project.maxTeamSize}.`);
+  if (combined < project.minTeamSize) fail(409, "MERGE_TOO_SMALL", `Together the groups would still have only ${combined} members, and a group needs at least ${project.minTeamSize}.`);
   if (await MergeProposal.exists({ status: "Pending", $or: [{ fromGroup: mine._id, toGroup: target._id }, { fromGroup: target._id, toGroup: mine._id }] })) {
     fail(409, "ALREADY_PROPOSED", "There is already a merge proposal between these two groups.");
   }
