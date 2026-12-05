@@ -8,7 +8,8 @@ export const MAX_TEAM_LIMIT = 10;
 | A team project of one course in one term, the thing students form groups for (Milestone 3, feature 3).
 | The Coordinator sets the group size limits and the opening and closing dates. The system does the rest: the
 | project appears to students on its opening date and closes by itself at the deadline (see
-| courseProjectService.syncProjectStatuses), after which nobody can change a group any more.
+| courseProjectService.syncProjectStatuses), after which nobody can change a group any more and the system
+| settles anyone left without a complete group (groupFinalizeService).
 */
 const courseProjectSchema = new mongoose.Schema(
   {
@@ -30,6 +31,11 @@ const courseProjectSchema = new mongoose.Schema(
     closedAt: { type: Date },
     // Who closed it: the deadline passing, or the Coordinator
     closedBy: { type: String, enum: ["deadline", "coordinator"] },
+    // Set when the system has settled the groups after formation ended (see groupFinalizeService)
+    finalizedAt: { type: Date },
+    finalization: {
+      type: new mongoose.Schema({ mergedGroups: Number, studentsAdded: Number, leftoverGroups: Number, leftoverStudents: Number, stillIncomplete: Number, ranAt: Date }, { _id: false }),
+    },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
   },
   { timestamps: true }

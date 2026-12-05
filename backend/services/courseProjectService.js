@@ -10,6 +10,7 @@ import JoinRequest from "../models/JoinRequest.js";
 import ProjectGroup from "../models/ProjectGroup.js";
 import Slot from "../models/Slot.js"; // registers the model that a schedule's slots are populated from
 import StudentSchedule from "../models/StudentSchedule.js";
+import { finalizeProject, formationStats } from "./groupFinalizeService.js";
 
 /*
 | Feature 3, step 1: the course projects students will form groups for.
@@ -61,6 +62,7 @@ export async function syncProjectStatuses(now = new Date()) {
     if (closed) {
       changed += 1;
       await log(null, { action: "Closed automatically", project: closed, summary: `Team formation for ${closed.courseCode} closed by itself at its deadline.`, before: { status: project.status }, after: { status: "Closed" } });
+      await finalizeProject(closed._id);
     }
   }
 
@@ -89,6 +91,7 @@ function projectView(project, now = new Date()) {
     closedBy: project.closedBy ?? null,
     msUntilOpen: project.status === "Scheduled" ? Math.max(0, opens - now) : null,
     msLeft: project.status === "Open" ? Math.max(0, deadline - now) : null,
+    finalization: project.finalization ?? null,
     term: project.term?.academicYear ? `${project.term.season} ${project.term.academicYear}` : null,
   };
 }
@@ -117,7 +120,8 @@ export async function listProjects({ status } = {}) {
 
   const filter = STATUS_FILTER.has(status) ? { status } : {};
   const projects = await CourseProject.find(filter).populate("term", "academicYear season").sort({ formationDeadline: 1 });
-  return projects.map((p) => projectView(p));
+  // read only numbers for the Coordinator and the Administrator: groups formed and students still without one
+  return Promise.all(projects.map(async (p) => ({ ...projectView(p), stats: p.status === "Scheduled" ? null : await formationStats(p) })));
 }
 
 // What a student sees: the projects of the courses in their schedule this term. A project is shown as soon as
@@ -149,7 +153,7 @@ export async function listMyProjects(student) {
 
   // where the student stands in each project: their group, and the invitations waiting for an answer
   const [memberships, invitations, myRequests] = await Promise.all([
-    GroupMember.find({ project: { $in: ids }, student: student._id, membershipStatus: "Active" }).populate("group", "name memberCount").lean(),
+    GroupMember.find({ project: { $in: ids }, student: student._id, membershipStatus: "Active" }).populate("group", "name memberCount origin").lean(),
     GroupInvitation.find({ project: { $in: ids }, invitedStudent: student._id, status: "Pending" }).select("project").lean(),
     JoinRequest.find({ project: { $in: ids }, student: student._id, status: "Pending" }).populate("group", "name").lean(),
   ]);
@@ -158,7 +162,7 @@ export async function listMyProjects(student) {
   const waiting = await JoinRequest.aggregate([{ $match: { group: { $in: leading }, status: "Pending" } }, { $group: { _id: "$group", n: { $sum: 1 } } }]);
   const waitingFor = new Map(waiting.map((w) => [String(w._id), w.n]));
   const requestIn = new Map(myRequests.map((r) => [String(r.project), r.group?.name ?? "a group"]));
-  const groupOf = new Map(memberships.map((m) => [String(m.project), { name: m.group?.name, role: m.role, memberCount: m.group?.memberCount ?? 0, pendingRequests: m.role === "leader" ? waitingFor.get(String(m.group?._id)) ?? 0 : 0 }]));
+  const groupOf = new Map(memberships.map((m) => [String(m.project), { name: m.group?.name, role: m.role, memberCount: m.group?.memberCount ?? 0, origin: m.group?.origin ?? "students", pendingRequests: m.role === "leader" ? waitingFor.get(String(m.group?._id)) ?? 0 : 0 }]));
   const invitedIn = new Map();
   for (const i of invitations) invitedIn.set(String(i.project), (invitedIn.get(String(i.project)) ?? 0) + 1);
 
@@ -311,6 +315,9 @@ export async function openProject(user, projectId, body = {}) {
   project.openedAt = new Date();
   project.closedAt = undefined;
   project.closedBy = undefined;
+  // a reopened project is settled again when it next closes
+  project.finalizedAt = undefined;
+  project.finalization = undefined;
 
   await project.save();
   await log(user, { action: reopening ? "Project reopened" : "Project opened early", project, summary: `Team formation for ${project.courseCode} ${reopening ? "was reopened" : "was opened before its opening date"}; it closes by itself at the deadline.`, before, after: snapshot(project) });
@@ -329,6 +336,7 @@ export async function closeProject(user, projectId) {
   project.closedBy = "coordinator";
 
   await project.save();
+  await finalizeProject(project._id);
   await log(user, { action: "Project closed", project, summary: `Team formation for ${project.courseCode} was closed by the Coordinator.`, before, after: snapshot(project) });
-  return projectView(project);
+  return projectView(await load(projectId));
 }

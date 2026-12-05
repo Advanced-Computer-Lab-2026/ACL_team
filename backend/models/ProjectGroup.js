@@ -11,6 +11,8 @@ const projectGroupSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true, maxlength: 40 },
     leader: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     status: { type: String, enum: ["Active", "Disbanded"], default: "Active" },
+    // students: formed by students. merged: grew by an automatic merge. leftover: formed by the system from students left without a group.
+    origin: { type: String, enum: ["students", "merged", "leftover"], default: "students" },
     memberCount: { type: Number, default: 0, min: 0 },
     // When a member last left, so the Group Finder can highlight a seat that just opened
     seatOpenedAt: { type: Date },

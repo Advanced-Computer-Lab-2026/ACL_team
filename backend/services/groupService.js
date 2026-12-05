@@ -130,6 +130,7 @@ async function groupView(group, project) {
   return {
     id: String(group._id),
     name: group.name,
+    origin: group.origin ?? "students",
     leaderId: idOf(group.leader),
     members: members.map((m) => ({ id: idOf(m.student), fullName: m.student?.fullName ?? "Student", studentId: m.student?.studentId ?? null, role: m.role })),
     memberCount: members.length,

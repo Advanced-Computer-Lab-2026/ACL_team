@@ -306,6 +306,18 @@ function ProjectCard({ project, canEdit, student, onChange, onExpire }) {
           <Lock size={14} aria-hidden="true" /> {project.closedBy === "deadline" ? "Closed by itself at the deadline" : "Closed by the Coordinator"}
         </p>
       )}
+      {project.status !== "Scheduled" && !student && project.stats && (
+        <p className="cp-closed">
+          <Users size={14} aria-hidden="true" /> {project.stats.groups} group{project.stats.groups === 1 ? "" : "s"} · {project.stats.placed} of {project.stats.eligible} students placed
+          {project.stats.unmatched > 0 ? ` · ${project.stats.unmatched} without a group` : ""}
+          {project.finalization ? ` · formed automatically at close: ${project.finalization.mergedGroups} merged, ${project.finalization.studentsAdded} placed, ${project.finalization.leftoverGroups} leftover group${project.finalization.leftoverGroups === 1 ? "" : "s"}` : ""}
+        </p>
+      )}
+      {student && project.myGroup && project.myGroup.origin && project.myGroup.origin !== "students" && (
+        <p className="cp-closed">
+          <Users size={14} aria-hidden="true" /> Your group was arranged automatically when team formation closed.
+        </p>
+      )}
 
       {canEdit && (
         <footer>
