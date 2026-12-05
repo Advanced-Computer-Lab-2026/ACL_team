@@ -1,0 +1,51 @@
+/* Team projects (feature 3, step 1) */
+.cp-page { display: grid; gap: 16px; }
+.cp-summary { display: flex; gap: 10px; flex-wrap: wrap; }
+.cp-summary div { padding: 8px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--muted); }
+.cp-summary b { color: var(--text); font-size: 1.15rem; margin-right: 4px; }
+.cp-note { color: var(--muted); }
+.cp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+
+.cp-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); border-top: 4px solid var(--border); }
+.cp-card.open { border-top-color: #2e9d62; }
+.cp-card.draft { border-top-color: var(--blue); }
+.cp-card.closed { border-top-color: var(--muted); opacity: 0.92; }
+.cp-card header { display: flex; justify-content: space-between; align-items: center; }
+.cp-card h3 { margin: 0; font-size: 1.05rem; }
+.cp-desc { margin: 0; color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
+.cp-code { padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 800; font-size: 0.8rem; }
+.cp-status { font-size: 0.78rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
+.cp-status.open { background: rgba(46, 157, 98, 0.15); color: #1f7a49; }
+.cp-status.draft { background: var(--accent-soft); color: var(--accent-ink); }
+.cp-status.closed { background: rgba(120, 120, 120, 0.18); color: var(--muted); }
+
+.cp-facts { display: grid; gap: 6px; font-size: 0.88rem; }
+.cp-facts div { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.cp-dots { display: inline-flex; gap: 3px; margin-left: auto; }
+.cp-dots i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--blue); }
+.cp-dots i.req { background: var(--blue); }
+
+.cp-count { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 5px 12px; border-radius: 999px; background: rgba(46, 157, 98, 0.13); color: #1f7a49; font-weight: 800; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+.cp-count.urgent { background: rgba(214, 69, 65, 0.14); color: #b3302c; }
+.cp-closed { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: 0.86rem; }
+.cp-card footer { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+.cp-card footer .button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+.cp-overlay { position: fixed; inset: 0; z-index: 1300; display: grid; place-items: center; padding: 16px; background: rgba(20, 8, 10, 0.5); }
+.cp-modal { width: min(540px, 100%); max-height: 90vh; overflow-y: auto; display: grid; gap: 12px; padding: 20px 22px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3); }
+.cp-modal header { display: flex; justify-content: space-between; align-items: center; }
+.cp-modal h3 { margin: 0; font-size: 1.2rem; }
+.cp-modal label { display: grid; gap: 4px; font-size: 0.88rem; font-weight: 600; }
+.cp-modal input, .cp-modal select, .cp-modal textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 400; }
+.cp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cp-check { display: flex !important; align-items: center; gap: 8px !important; }
+.cp-check input { width: auto; }
+.cp-x { border: 0; background: none; color: var(--muted); cursor: pointer; }
+.cp-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.cp-timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--border); display: grid; gap: 12px; }
+.cp-timeline li { display: grid; gap: 2px; position: relative; }
+.cp-timeline li::before { content: ""; position: absolute; left: -21px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--blue); }
+.cp-timeline li.system::before { background: #2e9d62; }
+.cp-timeline span { color: var(--muted); font-size: 0.9rem; }
+.cp-timeline small { color: var(--muted); }

@@ -45,6 +45,7 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 import CourseOfferings from "./pages/CourseOfferings.jsx";
 import PendingWork from "./pages/PendingWork.jsx";
 import ProjectAllocation from "./pages/ProjectAllocation.jsx";
+import CourseProjects from "./pages/CourseProjects.jsx";
 import BuildSchedule from "./pages/BuildSchedule.jsx";
 import SlotChanges from "./pages/SlotChanges.jsx";
 import StaffSlotChanges from "./pages/StaffSlotChanges.jsx";
@@ -290,6 +291,11 @@ function App() {
                       <Route
                         path="/project-allocation"
                         element={<ProjectAllocation />}
+                      />
+
+                      <Route
+                        path="/course-projects"
+                        element={<CourseProjects />}
                       />
 
 

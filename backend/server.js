@@ -24,6 +24,7 @@ import dashboardRoutes from "./routes/dashboardRoutes.js";
 import pendingWorkRoutes from "./routes/pendingWorkRoutes.js";
 import slotChangeRequestRoutes from "./routes/slotChangeRequestRoutes.js";
 import projectAllocationRoutes from "./routes/projectAllocationRoutes.js";
+import courseProjectRoutes from "./routes/courseProjectRoutes.js";
 import swapRequestRoutes from "./routes/swapRequestRoutes.js";
 import advisingScheduleRoutes from "./routes/advisingScheduleRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
@@ -41,6 +42,7 @@ import authRoutes from "./routes/authRoutes.js";
 import paymobCallbackRoutes from "./routes/paymobCallbackRoutes.js";
 import authenticate from "./middleware/authenticate.js";
 import { sendProbationWarningsForNewTerm } from "./services/probationService.js";
+import { closeExpiredProjects } from "./services/courseProjectService.js";
 import dns from "node:dns";
 const app = express();
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
@@ -125,6 +127,7 @@ app.use("/api/pending-work", pendingWorkRoutes);
 app.use("/api/schedule-history", scheduleHistoryRoutes);
 app.use("/api/slot-change-requests", slotChangeRequestRoutes);
 app.use("/api/project-allocation", projectAllocationRoutes);
+app.use("/api/course-projects", courseProjectRoutes);
 app.use("/api/advising-schedules", advisingScheduleRoutes);
 
 // =========================
@@ -243,6 +246,11 @@ async function startServer() {
       );
     runProbationJob();
     setInterval(runProbationJob, 60 * 60 * 1000);
+
+    // Team formation closes by itself when its deadline passes (feature 3)
+    const closeProjects = () => closeExpiredProjects().catch((error) => console.error("Closing course projects failed:", error.message));
+    closeProjects();
+    setInterval(closeProjects, 60 * 1000);
 
     app.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);

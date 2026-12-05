@@ -15,6 +15,7 @@ import {
   UserCog,
   UserRound,
   Users,
+  UsersRound,
   WalletCards,
 } from "lucide-react";
 import { Inbox } from "lucide-react";
@@ -140,6 +141,14 @@ export const NAV_LINKS = [
     to: "/project-allocation",
     label: "Bachelor Projects",
     icon: FolderKanban,
+    roles: ["coordinator", "administrator"],
+  },
+
+  // Milestone 3, feature 3: team projects and group formation
+  {
+    to: "/course-projects",
+    label: "Team Projects",
+    icon: UsersRound,
     roles: ["coordinator", "administrator"],
   },
 
