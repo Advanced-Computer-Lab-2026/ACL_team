@@ -427,14 +427,15 @@ async function mergeSuggestions(student, projects) {
   for (const project of projects) {
     const membership = await activeMembership(project._id, student._id);
     const mine = membership && (await ProjectGroup.findById(membership.group));
-    if (!mine || mine.status !== "Active") continue;
+    // merging is the leaders' business: members see no merge panel and cannot propose or answer
+    if (!mine || mine.status !== "Active" || membership.role !== "leader") continue;
     const incomplete = mine.memberCount < project.minTeamSize;
 
     const others = incomplete
       ? await ProjectGroup.find({ project: project._id, status: "Active", _id: { $ne: mine._id }, memberCount: { $gte: Math.max(1, project.minTeamSize - mine.memberCount), $lte: project.maxTeamSize - mine.memberCount } }).lean()
       : [];
     const proposals = await MergeProposal.find({ project: project._id, status: "Pending", $or: [{ fromGroup: mine._id }, { toGroup: mine._id }] }).lean();
-    const isLeader = membership.role === "leader";
+    const isLeader = true;
 
     // a group that already proposed to this one is shown once, as an incoming proposal, never also as a suggestion
     const proposedToMe = new Set(proposals.filter((p) => idOf(p.toGroup) === idOf(mine)).map((p) => idOf(p.fromGroup)));

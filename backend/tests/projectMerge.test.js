@@ -104,6 +104,9 @@ describe("Group Finder - merging groups that fit together", { concurrency: false
     assert.deepEqual(merge.suggestions.map((s) => [s.group.name, s.combined]).sort(), [["B", 4], ["C", 3], ["D", 3], ["Y", 3], ["Z", 3]]);
     assert.deepEqual(Object.keys(merge.suggestions[0].group.members[0]).sort(), ["fullName", "id", "role", "studentId"]);
 
+    // a member who is not the leader sees no merge panel at all
+    assert.deepEqual((await as("a2")("GET", "/finder")).body.merges, []);
+
     const complete = (await as("x1")("GET", "/finder")).body.merges[0];
     assert.equal(complete.myGroup.incomplete, false);
     assert.deepEqual(complete.suggestions, []);

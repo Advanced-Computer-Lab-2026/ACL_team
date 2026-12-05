@@ -165,9 +165,10 @@ function CompletePanel({ merge, onChanged }) {
   return (
     <section className="gf-complete">
       <h2>
-        <GitMerge size={17} aria-hidden="true" /> {merge.myGroup.name} needs {merge.myGroup.needs} more member{merge.myGroup.needs === 1 ? "" : "s"}
+        <GitMerge size={17} aria-hidden="true" />{" "}
+        {merge.myGroup.incomplete ? `${merge.myGroup.name} needs ${merge.myGroup.needs} more member${merge.myGroup.needs === 1 ? "" : "s"}` : `Merge proposals for ${merge.myGroup.name}`}
       </h2>
-      <p>These groups would make yours a valid size.{!merge.myGroup.isLeader && " Your leader can send a proposal."}</p>
+      {merge.myGroup.incomplete && <p>These groups would make yours a valid size.</p>}
 
       {merge.incoming.map((i) => (
         <div key={i.id} className="gf-row">
@@ -196,8 +197,7 @@ function CompletePanel({ merge, onChanged }) {
               {names(s.group.members)} · together {s.combined}
             </small>
           </div>
-          {merge.myGroup.isLeader &&
-            (s.proposalId ? (
+          {(s.proposalId ? (
               <div className="gf-actions">
                 <span className="gf-sent">Proposal sent</span>
                 <button type="button" className="button secondary" disabled={busy} onClick={() => run(() => withdrawMerge(s.proposalId), "Withdrawn.")}>
