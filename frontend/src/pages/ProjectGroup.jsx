@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Crown, LogOut, Mail, Search, UserPlus } from "lucide-react";
+import { ArrowLeft, Check, Crown, Hourglass, LogOut, Mail, Search, UserPlus, X } from "lucide-react";
 
 import {
   answerInvitation,
   createGroup,
+  decideRequest,
+  withdrawRequest,
   getClassmates,
   getWorkspace,
   inviteStudent,
@@ -91,6 +93,8 @@ function ProjectGroup() {
   const [data, setData] = useState(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [rejecting, setRejecting] = useState("");
+  const [reason, setReason] = useState("");
 
   // Keeping the latest helpers in a ref stops the load below from re-running on every render
   const latest = useRef({ toast, navigate });
@@ -187,6 +191,20 @@ function ProjectGroup() {
               </section>
             )}
 
+            {data.myRequest && (
+              <section className="gw-card">
+                <h4>
+                  <Hourglass size={15} aria-hidden="true" /> Your request is waiting
+                </h4>
+                <p className="cp-note">
+                  You asked to join <strong>{data.myRequest.groupName}</strong>. You will be told when the leader answers.
+                </p>
+                <button type="button" className="button secondary" disabled={busy} onClick={() => run(async () => { await withdrawRequest(data.myRequest.id); return getWorkspace(projectId); }, "Request withdrawn.")}>
+                  Withdraw request
+                </button>
+              </section>
+            )}
+
             <section className="gw-card">
               <h4>Start your own group</h4>
               <p className="cp-note">
@@ -230,6 +248,43 @@ function ProjectGroup() {
               </section>
             )}
             {isLeader && group.seatsLeft === 0 && <p className="cp-note">Your group is full.</p>}
+
+            {isLeader && data.joinRequests.length > 0 && (
+              <section className="gw-card gw-requests">
+                <h4>
+                  <Mail size={15} aria-hidden="true" /> Requests to join ({data.joinRequests.length})
+                </h4>
+                {data.joinRequests.map((r) => (
+                  <div key={r.id} className="gw-request">
+                    <div>
+                      <strong>{r.student.fullName}</strong> <small>{r.student.studentId}</small>
+                      {r.message && <p className="gw-msg">“{r.message}”</p>}
+                    </div>
+                    {rejecting === r.id ? (
+                      <div className="gw-reject">
+                        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Reason (optional)" aria-label="Reason for rejecting" />
+                        <button type="button" className="button secondary" disabled={busy} onClick={() => run(() => decideRequest(r.id, "reject", reason), "Request rejected.").then(() => { setRejecting(""); setReason(""); })}>
+                          Reject
+                        </button>
+                        <button type="button" className="button secondary" onClick={() => setRejecting("")}>
+                          Back
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="gw-btns">
+                        <button type="button" className="button primary" disabled={busy || group.seatsLeft === 0} onClick={() => run(() => decideRequest(r.id, "accept"), "Student added to your group.")}>
+                          <Check size={14} aria-hidden="true" /> Accept
+                        </button>
+                        <button type="button" className="button secondary" disabled={busy} onClick={() => { setRejecting(r.id); setReason(""); }}>
+                          <X size={14} aria-hidden="true" /> Reject
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {group.seatsLeft === 0 && <p className="cp-note">Your group is full, so requests can only be rejected.</p>}
+              </section>
+            )}
 
             {isLeader && data.sentInvitations.length > 0 && (
               <section className="gw-card">

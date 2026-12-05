@@ -4,11 +4,12 @@ import CourseProject from "../models/CourseProject.js";
 import GroupAuditLog from "../models/GroupAuditLog.js";
 import GroupInvitation from "../models/GroupInvitation.js";
 import GroupMember from "../models/GroupMember.js";
+import JoinRequest from "../models/JoinRequest.js";
 import ProjectGroup from "../models/ProjectGroup.js";
 import Slot from "../models/Slot.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import User from "../models/User.js";
-import { CourseProjectError, syncProjectStatuses } from "./courseProjectService.js";
+import { CourseProjectError, projectsForStudent, syncProjectStatuses } from "./courseProjectService.js";
 import { createNotification } from "./notificationService.js";
 
 /*
@@ -20,6 +21,12 @@ import { createNotification } from "./notificationService.js";
 |   F3-13  an invited student accepts or declines
 |   F3-14  a group never goes over its maximum, even when two students take the last seat at the same moment
 |   F3-15  a student is in at most one group per project
+|
+| Step 3 (below): the Group Finder and join requests
+|   F3-10  the finder lists groups with seats for the projects the student can join, without member details
+|   F3-11  filter by project; one waiting request per project
+|   F3-08  the leader accepts or rejects a request with an optional reason; the seat is checked again on accept
+|   F3-12  the applicant is told the decision, and a seat that just opened is highlighted in the finder
 |
 | Everything here needs the project to be Open and the student to take the course this term.
 */
@@ -59,6 +66,10 @@ async function openProjectFor(student, projectId) {
   }
   return project;
 }
+
+// A student who is placed no longer needs the requests they had waiting
+const cancelRequestsOf = (student, project) =>
+  JoinRequest.updateMany({ project: project._id, student: student._id, status: "Pending" }, { status: "Cancelled", decidedAt: new Date(), decisionReason: "The student joined a group." });
 
 const activeMembership = (projectId, studentId) => GroupMember.findOne({ project: projectId, student: studentId, membershipStatus: "Active" });
 
@@ -136,10 +147,16 @@ export async function getMyWorkspace(student, projectId) {
   const isLeader = membership?.role === "leader";
   const sent = isLeader ? await GroupInvitation.find({ group: group._id, status: "Pending" }).populate("invitedStudent", "fullName studentId").sort({ createdAt: -1 }).lean() : [];
 
+  // requests waiting for the leader, and the student's own request when they have no group yet
+  const waiting = isLeader ? await JoinRequest.find({ group: group._id, status: "Pending" }).populate("student", "fullName studentId").sort({ requestedAt: 1 }).lean() : [];
+  const own = !membership ? await JoinRequest.findOne({ project: project._id, student: student._id, status: "Pending" }).populate("group", "name").lean() : null;
+
   return {
     project: projectSummary(project),
     group: group ? await groupView(group, project) : null,
     myRole: membership?.role ?? null,
+    joinRequests: waiting.map((r) => ({ id: String(r._id), student: { fullName: r.student?.fullName ?? "Student", studentId: r.student?.studentId ?? null }, message: r.message, requestedAt: r.requestedAt })),
+    myRequest: own ? { id: String(own._id), groupName: own.group?.name ?? "a group", requestedAt: own.requestedAt } : null,
     invitationsForMe: received
       .filter((i) => i.group?.status === "Active")
       .map((i) => ({ id: String(i._id), groupName: i.group.name, leaderName: leaders.get(idOf(i.group.leader)) ?? "A classmate", seatsLeft: Math.max(0, project.maxTeamSize - i.group.memberCount), expiresAt: i.expiresAt })),
@@ -186,6 +203,7 @@ export async function createGroup(student, projectId, body = {}) {
     throw error;
   }
 
+  await cancelRequestsOf(student, project);
   await logGroup(student, project, "Group created", `${student.fullName} created "${group.name}" for ${project.courseCode}.`);
   return getMyWorkspace(student, projectId);
 }
@@ -252,6 +270,7 @@ export async function acceptInvitation(student, invitationId) {
   await invitation.save();
   // the student is placed, so their other open invitations for this project no longer apply
   await GroupInvitation.updateMany({ project: project._id, invitedStudent: student._id, status: "Pending" }, { status: "Cancelled", respondedAt: new Date() });
+  await cancelRequestsOf(student, project);
 
   await createNotification({ recipient: group.leader, title: "Someone joined your group", message: `${student.fullName} accepted your invitation to "${group.name}".`, type: "groupInvitation", link: "/course-projects" });
   return getMyWorkspace(student, project._id);
@@ -279,12 +298,14 @@ export async function leaveGroup(student, groupId) {
   membership.leftAt = new Date();
   await membership.save();
   await releaseSeat(group._id);
+  await ProjectGroup.updateOne({ _id: group._id }, { seatOpenedAt: new Date() });
 
   const rest = await GroupMember.find({ group: group._id, membershipStatus: "Active" }).sort({ joinedAt: 1 });
   if (rest.length === 0) {
     group.status = "Disbanded";
     await group.save();
     await GroupInvitation.updateMany({ group: group._id, status: "Pending" }, { status: "Cancelled", respondedAt: new Date() });
+    await JoinRequest.updateMany({ group: group._id, status: "Pending" }, { status: "Cancelled", decidedAt: new Date(), decisionReason: "The group was disbanded." });
     await logGroup(student, project, "Group disbanded", `"${group.name}" was disbanded when its last member left.`);
   } else {
     if (membership.role === "leader") {
@@ -299,4 +320,144 @@ export async function leaveGroup(student, groupId) {
   }
 
   return getMyWorkspace(student, project._id);
+}
+
+/* ------------------------------------------------------------------------- the Group Finder (step 3) */
+
+const RECENT = 48 * 60 * 60 * 1000;
+
+// Groups with seats in the projects this student can join. A group shows its name, size, seats and join rule,
+// never who is in it.
+export async function listFinder(student, { project: projectId } = {}) {
+  const eligible = (await projectsForStudent(student)).filter((p) => p.status === "Open");
+  const wanted = mongoose.isValidObjectId(projectId) ? eligible.filter((p) => idOf(p) === String(projectId)) : eligible;
+  const ids = eligible.map((p) => p._id);
+
+  const [placed, requests] = await Promise.all([
+    GroupMember.find({ project: { $in: ids }, student: student._id, membershipStatus: "Active" }).distinct("project"),
+    JoinRequest.find({ project: { $in: ids }, student: student._id, status: "Pending" }).lean(),
+  ]);
+  const inGroup = new Set(placed.map(String));
+  const requestOf = new Map(requests.map((r) => [String(r.project), r]));
+
+  const open = wanted.filter((p) => !inGroup.has(idOf(p)));
+  const byProject = new Map(open.map((p) => [idOf(p), p]));
+  const groups = await ProjectGroup.find({ project: { $in: open.map((p) => p._id) }, status: "Active" }).lean();
+  const now = Date.now();
+
+  const items = groups.map((g) => {
+    const p = byProject.get(String(g.project));
+    const seatsLeft = Math.max(0, p.maxTeamSize - g.memberCount);
+    const mine = requestOf.get(String(g.project));
+    return {
+      id: String(g._id),
+      name: g.name,
+      projectId: String(p._id),
+      courseCode: p.courseCode,
+      projectTitle: p.title,
+      memberCount: g.memberCount,
+      minTeamSize: p.minTeamSize,
+      maxTeamSize: p.maxTeamSize,
+      seatsLeft,
+      full: seatsLeft === 0,
+      requireLeaderApproval: p.requireLeaderApproval,
+      formationDeadline: p.formationDeadline,
+      recentlyOpened: seatsLeft > 0 && Boolean(g.seatOpenedAt) && now - new Date(g.seatOpenedAt).getTime() < RECENT,
+      myRequestId: mine && String(mine.group) === String(g._id) ? String(mine._id) : null,
+      // the student already asked another group of this project and must withdraw that request first
+      blockedByOtherRequest: Boolean(mine) && String(mine.group) !== String(g._id),
+    };
+  });
+
+  items.sort((a, b) => Number(a.full) - Number(b.full) || Number(b.recentlyOpened) - Number(a.recentlyOpened) || b.seatsLeft - a.seatsLeft || a.name.localeCompare(b.name));
+
+  return {
+    projects: eligible.map((p) => ({ id: String(p._id), courseCode: p.courseCode, title: p.title, inGroup: inGroup.has(idOf(p)) })),
+    groups: items,
+  };
+}
+
+// Joins at once when the project lets anyone take a free seat; otherwise sends a request to the group leader
+export async function requestToJoin(student, groupId, body = {}) {
+  const group = await loadGroup(groupId);
+  const project = await openProjectFor(student, group.project);
+
+  if (await activeMembership(project._id, student._id)) fail(409, "ALREADY_IN_GROUP", "You are already in a group for this project.");
+  if (group.memberCount >= project.maxTeamSize) fail(409, "GROUP_FULL", "That group is full.");
+
+  if (!project.requireLeaderApproval) {
+    await addMember(group, project, student, "member");
+    await GroupInvitation.updateMany({ project: project._id, invitedStudent: student._id, status: "Pending" }, { status: "Cancelled", respondedAt: new Date() });
+    await cancelRequestsOf(student, project);
+    await createNotification({ recipient: group.leader, title: "Someone joined your group", message: `${student.fullName} joined "${group.name}".`, type: "groupRequest", link: `/course-projects/${project._id}` });
+    return { joined: true, workspace: await getMyWorkspace(student, project._id) };
+  }
+
+  let request;
+  try {
+    request = await JoinRequest.create({ group: group._id, project: project._id, student: student._id, message: String(body.message ?? "").trim().slice(0, 200) });
+  } catch (error) {
+    if (isDuplicate(error)) fail(409, "ALREADY_REQUESTED", "You already have a request waiting for this project. Withdraw it before asking another group.");
+    throw error;
+  }
+
+  await createNotification({ recipient: group.leader, title: "New request to join your group", message: `${student.fullName} asked to join "${group.name}".`, type: "groupRequest", link: `/course-projects/${project._id}` });
+  return { joined: false, requestId: String(request._id) };
+}
+
+export async function withdrawRequest(student, requestId) {
+  if (!mongoose.isValidObjectId(requestId)) fail(400, "INVALID_ID", "The request is not valid.");
+  const request = await JoinRequest.findById(requestId);
+  if (!request || idOf(request.student) !== idOf(student)) fail(404, "REQUEST_NOT_FOUND", "That request does not exist.");
+  if (request.status !== "Pending") fail(409, "REQUEST_CLOSED", "That request has already been answered.");
+
+  request.status = "Withdrawn";
+  request.decidedAt = new Date();
+  await request.save();
+  return { ok: true };
+}
+
+// The leader's answer. Accepting checks the seat again, so a group never goes over its maximum.
+export async function decideRequest(leader, requestId, action, body = {}) {
+  if (!mongoose.isValidObjectId(requestId)) fail(400, "INVALID_ID", "The request is not valid.");
+  const request = await JoinRequest.findById(requestId);
+  if (!request) fail(404, "REQUEST_NOT_FOUND", "That request does not exist.");
+
+  const group = await loadGroup(request.group);
+  if (idOf(group.leader) !== idOf(leader)) fail(403, "NOT_LEADER", "Only the group leader can answer a request.");
+  const project = await openProjectFor(leader, group.project);
+  if (request.status !== "Pending") fail(409, "REQUEST_CLOSED", "That request has already been answered or withdrawn.");
+
+  const reason = String(body.reason ?? "").trim().slice(0, 200);
+  const applicant = await User.findById(request.student);
+  const close = async (status, why) => {
+    request.status = status;
+    request.decidedBy = leader._id;
+    request.decidedAt = new Date();
+    request.decisionReason = why;
+    await request.save();
+  };
+
+  if (action === "reject") {
+    await close("Rejected", reason);
+    await createNotification({ recipient: request.student, title: "Request not accepted", message: `"${group.name}" did not accept your request${reason ? `: ${reason}` : "."}`, type: "groupRequest", link: "/group-finder" });
+    return getMyWorkspace(leader, project._id);
+  }
+
+  try {
+    await addMember(group, project, applicant, "member");
+  } catch (error) {
+    // the seat went to someone else first, or the applicant joined elsewhere: the request cannot be accepted
+    if (error.code === "GROUP_FULL" || error.code === "ALREADY_IN_GROUP") {
+      await close(error.code === "GROUP_FULL" ? "Rejected" : "Cancelled", error.code === "GROUP_FULL" ? "The group filled up before the request was accepted." : "The student joined another group.");
+      await createNotification({ recipient: request.student, title: "Request not accepted", message: error.code === "GROUP_FULL" ? `"${group.name}" filled up before your request was accepted. You can ask another group.` : `Your request to "${group.name}" is no longer needed.`, type: "groupRequest", link: "/group-finder" });
+    }
+    throw error;
+  }
+
+  await close("Accepted", reason);
+  await GroupInvitation.updateMany({ project: project._id, invitedStudent: applicant._id, status: "Pending" }, { status: "Cancelled", respondedAt: new Date() });
+  await cancelRequestsOf(applicant, project);
+  await createNotification({ recipient: request.student, title: "You joined a group", message: `"${group.name}" accepted your request.`, type: "groupRequest", link: `/course-projects/${project._id}` });
+  return getMyWorkspace(leader, project._id);
 }

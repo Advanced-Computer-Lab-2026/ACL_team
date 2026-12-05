@@ -282,6 +282,11 @@ function ProjectCard({ project, canEdit, student, onChange, onExpire }) {
           <Mail size={14} aria-hidden="true" /> {project.pendingInvitations === 1 ? "A classmate invited you to join a group" : `${project.pendingInvitations} classmates invited you to join their groups`}
         </p>
       )}
+      {student && project.myRequestTo && !project.myGroup && (
+        <p className="cp-mygroup">
+          <Users size={14} aria-hidden="true" /> Your request to {project.myRequestTo} is waiting
+        </p>
+      )}
       {student && project.myGroup && (
         <p className="cp-mygroup">
           <Users size={14} aria-hidden="true" /> {project.myGroup.name} · {project.myGroup.memberCount} of {project.maxTeamSize} · {project.myGroup.role === "leader" ? "you lead" : "member"}
@@ -290,8 +295,9 @@ function ProjectCard({ project, canEdit, student, onChange, onExpire }) {
       {student && project.status === "Open" && (
         <footer>
           <Link to={`/course-projects/${project.id}`} className="button primary">
-            {project.myGroup ? "Open my group" : project.pendingInvitations > 0 ? "See my invitations" : "Form or join a group"}
+            {project.myGroup ? "Open my group" : project.pendingInvitations > 0 ? "See my invitations" : "Form a group"}
             {project.pendingInvitations > 0 && <span className="cp-badge">{project.pendingInvitations}</span>}
+            {project.myGroup?.pendingRequests > 0 && <span className="cp-badge">{project.myGroup.pendingRequests} request{project.myGroup.pendingRequests === 1 ? "" : "s"}</span>}
           </Link>
         </footer>
       )}

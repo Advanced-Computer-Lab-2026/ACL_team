@@ -12,6 +12,8 @@ const projectGroupSchema = new mongoose.Schema(
     leader: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     status: { type: String, enum: ["Active", "Disbanded"], default: "Active" },
     memberCount: { type: Number, default: 0, min: 0 },
+    // When a member last left, so the Group Finder can highlight a seat that just opened
+    seatOpenedAt: { type: Date },
   },
   { timestamps: true }
 );

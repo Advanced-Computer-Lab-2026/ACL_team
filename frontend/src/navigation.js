@@ -63,6 +63,7 @@ const ROUTE_ACCESS = [
   { path: "/project-allocation", roles: ["coordinator", "administrator"] },
   { path: "/course-projects", roles: ["coordinator", "administrator", "student"] },
   { path: "/course-projects/:projectId", roles: ["student"] },
+  { path: "/group-finder", roles: ["student"] },
   { path: "/advising-schedules/:studentId", roles: ["advisor", "coordinator"] },
   { path: "/schedule-templates", roles: ["coordinator"] },
   { path: "/schedule-history", roles: ["coordinator", "administrator"] },

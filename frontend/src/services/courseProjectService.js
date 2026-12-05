@@ -74,3 +74,25 @@ export async function answerInvitation(invitationId, action) {
   const response = await api.post(`/course-projects/invitations/${invitationId}/${action}`);
   return response.data;
 }
+
+/* ----------------------------------------------------------------- the Group Finder (step 3) */
+
+export async function getFinder(project = "") {
+  const response = await api.get("/course-projects/finder", { params: project ? { project } : {} });
+  return response.data;
+}
+
+export async function requestToJoin(groupId, message = "") {
+  const response = await api.post(`/course-projects/groups/${groupId}/join`, { message });
+  return response.data;
+}
+
+export async function withdrawRequest(requestId) {
+  const response = await api.post(`/course-projects/requests/${requestId}/withdraw`);
+  return response.data;
+}
+
+export async function decideRequest(requestId, action, reason = "") {
+  const response = await api.post(`/course-projects/requests/${requestId}/${action}`, { reason });
+  return response.data;
+}

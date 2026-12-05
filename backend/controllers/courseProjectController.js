@@ -28,6 +28,11 @@ export const leaveGroup = handle(async (req) => groups.leaveGroup(req.user, req.
 export const cancelInvitation = handle(async (req) => groups.cancelInvitation(req.user, req.params.invitationId));
 export const acceptInvitation = handle(async (req) => groups.acceptInvitation(req.user, req.params.invitationId));
 export const declineInvitation = handle(async (req) => groups.declineInvitation(req.user, req.params.invitationId));
+export const finder = handle(async (req) => groups.listFinder(req.user, req.query));
+export const requestToJoin = handle(async (req) => groups.requestToJoin(req.user, req.params.groupId, req.body), 201);
+export const withdrawRequest = handle(async (req) => groups.withdrawRequest(req.user, req.params.requestId));
+export const acceptRequest = handle(async (req) => groups.decideRequest(req.user, req.params.requestId, "accept", req.body));
+export const rejectRequest = handle(async (req) => groups.decideRequest(req.user, req.params.requestId, "reject", req.body));
 export const listCourses = handle(async () => ({ courses: await service.listCourses() }));
 export const listAudit = handle(async (req) => ({ entries: await service.listAudit({ projectId: req.query.project, limit: req.query.limit }) }));
 export const createProject = handle(async (req) => ({ project: await service.createProject(req.user, req.body) }), 201);

@@ -47,6 +47,7 @@ import PendingWork from "./pages/PendingWork.jsx";
 import ProjectAllocation from "./pages/ProjectAllocation.jsx";
 import CourseProjects from "./pages/CourseProjects.jsx";
 import ProjectGroup from "./pages/ProjectGroup.jsx";
+import GroupFinder from "./pages/GroupFinder.jsx";
 import BuildSchedule from "./pages/BuildSchedule.jsx";
 import SlotChanges from "./pages/SlotChanges.jsx";
 import StaffSlotChanges from "./pages/StaffSlotChanges.jsx";
@@ -297,6 +298,11 @@ function App() {
                       <Route
                         path="/course-projects"
                         element={<CourseProjects />}
+                      />
+
+                      <Route
+                        path="/group-finder"
+                        element={<GroupFinder />}
                       />
 
                       <Route

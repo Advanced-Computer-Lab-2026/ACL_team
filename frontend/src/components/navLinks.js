@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Receipt,
+  Search,
   Repeat,
   SlidersHorizontal,
   UserCog,
@@ -150,6 +151,13 @@ export const NAV_LINKS = [
     label: "Team Projects",
     icon: UsersRound,
     roles: ["coordinator", "administrator", "student"],
+  },
+
+  {
+    to: "/group-finder",
+    label: "Group Finder",
+    icon: Search,
+    roles: ["student"],
   },
 
   {
