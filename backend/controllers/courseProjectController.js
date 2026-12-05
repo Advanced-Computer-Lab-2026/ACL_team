@@ -18,6 +18,7 @@ const handle = (work, status = 200) => async (req, res) => {
 };
 
 export const listProjects = handle(async (req) => ({ projects: await service.listProjects(req.query) }));
+export const listMyProjects = handle(async (req) => ({ projects: await service.listMyProjects(req.user) }));
 export const listCourses = handle(async () => ({ courses: await service.listCourses() }));
 export const listAudit = handle(async (req) => ({ entries: await service.listAudit({ projectId: req.query.project, limit: req.query.limit }) }));
 export const createProject = handle(async (req) => ({ project: await service.createProject(req.user, req.body) }), 201);

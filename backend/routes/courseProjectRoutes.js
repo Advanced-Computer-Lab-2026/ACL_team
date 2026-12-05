@@ -5,6 +5,7 @@ import {
   createProject,
   listAudit,
   listCourses,
+  listMyProjects,
   listProjects,
   openProject,
   updateProject,
@@ -26,6 +27,7 @@ router.use((req, res, next) => {
 });
 
 router.get("/", readers, listProjects);
+router.get("/my", requireRole("student"), listMyProjects);
 router.get("/courses", readers, listCourses);
 router.get("/audit", readers, listAudit);
 router.post("/", coordinator, createProject);

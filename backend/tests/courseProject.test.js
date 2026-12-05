@@ -8,15 +8,16 @@ import User from "../models/User.js";
 import Course from "../models/Course.js";
 import AcademicTerm from "../models/AcademicTerm.js";
 import CourseProject from "../models/CourseProject.js";
+import StudentSchedule from "../models/StudentSchedule.js";
 import GroupAuditLog from "../models/GroupAuditLog.js";
 
 import courseProjectRoutes from "../routes/courseProjectRoutes.js";
 import authenticate from "../middleware/authenticate.js";
 import { signToken } from "../services/authService.js";
-import { closeExpiredProjects } from "../services/courseProjectService.js";
+import { syncProjectStatuses } from "../services/courseProjectService.js";
 
-/* Feature 3, step 1 (F3-01, F3-02): course projects and the form that closes itself. In-memory MongoDB only. */
-describe("Course projects - setup and automatic closing", { concurrency: false }, () => {
+/* Feature 3, step 1 (F3-01, F3-02): course projects that open and close by themselves on their dates. In-memory MongoDB only. */
+describe("Course projects - setup, automatic opening and closing", { concurrency: false }, () => {
   let mongo;
   let server;
   let baseUrl;
@@ -49,12 +50,17 @@ describe("Course projects - setup and automatic closing", { concurrency: false }
       { code: "CSEN 901", name: "Artificial Intelligence", creditHours: 4 },
       { code: "DMET 901", name: "Computer Vision", creditHours: 4 },
     ]);
-    await AcademicTerm.create({
+    const term = await AcademicTerm.create({
       academicYear: "2026/2027", season: "Winter",
       termStart: new Date(Date.now() - 30 * day), termEnd: new Date(Date.now() + 90 * day),
       teachingStart: new Date(Date.now() - 20 * day), teachingEnd: new Date(Date.now() + 80 * day),
       advisingDeadline: new Date(Date.now() + 10 * day), swapDeadline: new Date(Date.now() + 20 * day),
     });
+
+    // the student takes CSEN 603 this term, and not CSEN 901
+    const student = await User.findOne({ email: "student@student.guc.edu.eg" });
+    const se = await Course.findOne({ code: "CSEN 603" });
+    await StudentSchedule.create({ student: student._id, term: term._id, studentType: "advising", status: "Draft", courses: [se._id] });
 
     server = express().use(express.json()).use(authenticate).use("/api/course-projects", courseProjectRoutes).listen(0);
     await new Promise((resolve) => server.once("listening", resolve));
@@ -71,17 +77,17 @@ describe("Course projects - setup and automatic closing", { concurrency: false }
     assert.equal((await request("GET", "/")).status, 401);
     assert.equal((await request("GET", "/", { asEmail: "student@student.guc.edu.eg" })).status, 403);
     assert.equal((await request("GET", "/", { asEmail: "admin@guc.edu.eg" })).status, 200);
-    assert.equal((await request("POST", "/", { asEmail: "admin@guc.edu.eg", body: { courseCode: "CSEN 603", formationDeadline: inDays(5) } })).status, 403);
+    assert.equal((await request("POST", "/", { asEmail: "admin@guc.edu.eg", body: { courseCode: "CSEN 603", formationOpensAt: inDays(1), formationDeadline: inDays(5) } })).status, 403);
   });
 
   describe("F3-01 create and edit a project", () => {
-    test("a project is stored with the course, sizes and deadline, as a Draft with the default sizes", async () => {
+    test("a project is stored with the course, sizes and deadline, as Scheduled with the default sizes", async () => {
       const deadline = inDays(14);
-      const response = await coordinator("POST", "/", { courseCode: "CSEN 603", title: "Software Engineering project", formationDeadline: deadline });
+      const response = await coordinator("POST", "/", { courseCode: "CSEN 603", title: "Software Engineering project", formationOpensAt: inDays(2), formationDeadline: deadline });
 
       assert.equal(response.status, 201);
       const stored = await CourseProject.findOne({ courseCode: "CSEN 603" });
-      assert.equal(stored.status, "Draft");
+      assert.equal(stored.status, "Scheduled");
       assert.equal(stored.minTeamSize, 3);
       assert.equal(stored.maxTeamSize, 5);
       assert.equal(stored.requireLeaderApproval, true);
@@ -90,20 +96,23 @@ describe("Course projects - setup and automatic closing", { concurrency: false }
     });
 
     test("the course must exist, the deadline must be in the future and the sizes must make sense", async () => {
-      assert.equal((await coordinator("POST", "/", { courseCode: "NOPE 101", formationDeadline: inDays(5) })).body.error.code, "COURSE_NOT_FOUND");
-      assert.equal((await coordinator("POST", "/", { courseCode: "CSEN 901", formationDeadline: inDays(-1) })).body.error.code, "INVALID_DEADLINE");
-      assert.equal((await coordinator("POST", "/", { courseCode: "CSEN 901" })).body.error.code, "INVALID_DEADLINE");
-      assert.equal((await coordinator("POST", "/", { courseCode: "CSEN 901", formationDeadline: inDays(5), minTeamSize: 6, maxTeamSize: 4 })).body.error.code, "INVALID_SIZE");
-      assert.equal((await coordinator("POST", "/", { courseCode: "CSEN 901", formationDeadline: inDays(5), maxTeamSize: 11 })).body.error.code, "INVALID_SIZE");
+      const base = { courseCode: "CSEN 901", formationOpensAt: inDays(1), formationDeadline: inDays(5) };
+      assert.equal((await coordinator("POST", "/", { ...base, courseCode: "NOPE 101" })).body.error.code, "COURSE_NOT_FOUND");
+      assert.equal((await coordinator("POST", "/", { ...base, formationDeadline: inDays(-1) })).body.error.code, "INVALID_DEADLINE");
+      assert.equal((await coordinator("POST", "/", { ...base, formationDeadline: undefined })).body.error.code, "INVALID_DATE");
+      assert.equal((await coordinator("POST", "/", { ...base, formationOpensAt: undefined })).body.error.code, "INVALID_DATE");
+      assert.equal((await coordinator("POST", "/", { ...base, formationOpensAt: inDays(6) })).body.error.code, "INVALID_DEADLINE");
+      assert.equal((await coordinator("POST", "/", { ...base, minTeamSize: 6, maxTeamSize: 4 })).body.error.code, "INVALID_SIZE");
+      assert.equal((await coordinator("POST", "/", { ...base, maxTeamSize: 11 })).body.error.code, "INVALID_SIZE");
     });
 
     test("a course has one project per term", async () => {
-      const again = await coordinator("POST", "/", { courseCode: "CSEN 603", formationDeadline: inDays(5) });
+      const again = await coordinator("POST", "/", { courseCode: "CSEN 603", formationOpensAt: inDays(1), formationDeadline: inDays(5) });
       assert.equal(again.status, 409);
       assert.equal(again.body.error.code, "PROJECT_EXISTS");
     });
 
-    test("a Draft can be edited fully", async () => {
+    test("a Scheduled project can be edited fully", async () => {
       const project = await CourseProject.findOne({ courseCode: "CSEN 603" });
       const response = await coordinator("PATCH", `/${project._id}`, { minTeamSize: 2, maxTeamSize: 4, requireLeaderApproval: false });
 
@@ -119,24 +128,48 @@ describe("Course projects - setup and automatic closing", { concurrency: false }
     });
   });
 
-  describe("F3-02 open, and close by itself at the deadline", () => {
+  describe("F3-02 the project opens and closes by itself", () => {
     let project;
     before(async () => {
       project = await CourseProject.findOne({ courseCode: "CSEN 603" });
     });
 
-    test("opening needs a future deadline", async () => {
-      await CourseProject.updateOne({ _id: project._id }, { formationDeadline: new Date(Date.now() - 1000) });
-      assert.equal((await coordinator("POST", `/${project._id}/open`)).body.error.code, "INVALID_DEADLINE");
-
-      const opened = await coordinator("POST", `/${project._id}/open`, { formationDeadline: inDays(7) });
-      assert.equal(opened.status, 200);
-      assert.equal(opened.body.project.status, "Open");
-      assert.ok(opened.body.project.msLeft > 6 * day);
+    test("before its opening date the project is Scheduled and students do not get to form groups yet", async () => {
+      const mine = (await request("GET", "/my", { asEmail: "student@student.guc.edu.eg" })).body.projects;
+      assert.equal(mine.length, 1);
+      assert.equal(mine[0].status, "Scheduled");
+      assert.ok(mine[0].msUntilOpen > 0);
     });
 
-    test("while open only the deadline, title and approval rule can change, not the sizes", async () => {
+    test("students see only the projects of the courses they take", async () => {
+      await coordinator("POST", "/", { courseCode: "CSEN 901", formationOpensAt: inDays(-1), formationDeadline: inDays(9) });
+      const mine = (await request("GET", "/my", { asEmail: "student@student.guc.edu.eg" })).body.projects;
+      assert.deepEqual(mine.map((p) => p.courseCode), ["CSEN 603"]);
+      assert.equal((await request("GET", "/my", { asEmail: "coord@guc.edu.eg" })).status, 403);
+    });
+
+    test("when the opening date comes the project opens by itself and is logged as done by the system", async () => {
+      await CourseProject.updateOne({ _id: project._id }, { formationOpensAt: new Date(Date.now() - 1000) });
+
+      assert.ok((await syncProjectStatuses()) >= 1);
+
+      const stored = await CourseProject.findById(project._id);
+      assert.equal(stored.status, "Open");
+      const entry = await GroupAuditLog.findOne({ action: "Opened automatically", project: project._id });
+      assert.equal(entry.actor, undefined);
+      assert.equal((await request("GET", "/my", { asEmail: "student@student.guc.edu.eg" })).body.projects[0].status, "Open");
+      // running it again changes nothing
+      assert.equal(await syncProjectStatuses(), 0);
+    });
+
+    test("a project whose opening date was already past when created opens straight away", async () => {
+      const created = await coordinator("POST", "/", { courseCode: "DMET 901", formationOpensAt: inDays(-1), formationDeadline: inDays(4) });
+      assert.equal(created.body.project.status, "Open");
+    });
+
+    test("while open only the deadline, title and approval rule can change, not the sizes or the opening date", async () => {
       assert.equal((await coordinator("PATCH", `/${project._id}`, { maxTeamSize: 6 })).body.error.code, "PROJECT_OPEN");
+      assert.equal((await coordinator("PATCH", `/${project._id}`, { formationOpensAt: inDays(1) })).body.error.code, "PROJECT_OPEN");
       assert.equal((await coordinator("PATCH", `/${project._id}`, { formationDeadline: inDays(10) })).status, 200);
       assert.equal((await coordinator("PATCH", `/${project._id}`, { formationDeadline: inDays(-2) })).body.error.code, "INVALID_DEADLINE");
     });
@@ -144,16 +177,14 @@ describe("Course projects - setup and automatic closing", { concurrency: false }
     test("when the deadline passes the project closes by itself, with no one clicking anything", async () => {
       await CourseProject.updateOne({ _id: project._id }, { formationDeadline: new Date(Date.now() - 60 * 1000) });
 
-      assert.equal(await closeExpiredProjects(), 1);
+      assert.ok((await syncProjectStatuses()) >= 1);
 
       const stored = await CourseProject.findById(project._id);
       assert.equal(stored.status, "Closed");
       assert.equal(stored.closedBy, "deadline");
-      const entry = await GroupAuditLog.findOne({ action: "Closed automatically" });
+      const entry = await GroupAuditLog.findOne({ action: "Closed automatically", project: project._id });
       assert.equal(entry.actor, undefined);
-      // running it again changes nothing
-      assert.equal(await closeExpiredProjects(), 0);
-      assert.equal(await GroupAuditLog.countDocuments({ action: "Closed automatically" }), 1);
+      assert.equal(await syncProjectStatuses(), 0);
     });
 
     test("an expired project also shows as Closed the moment anyone looks at the list", async () => {
@@ -166,7 +197,7 @@ describe("Course projects - setup and automatic closing", { concurrency: false }
 
     test("a closed project cannot be edited, and reopening needs a new deadline", async () => {
       assert.equal((await coordinator("PATCH", `/${project._id}`, { title: "x" })).body.error.code, "PROJECT_CLOSED");
-      assert.equal((await coordinator("POST", `/${project._id}/open`)).body.error.code, "INVALID_DEADLINE");
+      assert.equal((await coordinator("POST", `/${project._id}/open`)).body.error.code, "INVALID_DATE");
 
       const reopened = await coordinator("POST", `/${project._id}/open`, { formationDeadline: inDays(5) });
       assert.equal(reopened.body.project.status, "Open");
@@ -180,10 +211,20 @@ describe("Course projects - setup and automatic closing", { concurrency: false }
       assert.equal((await coordinator("POST", `/${project._id}/close`)).body.error.code, "NOT_OPEN");
     });
 
+    test("a Scheduled project can be opened early by the Coordinator", async () => {
+      await Course.create({ code: "CSEN 702", name: "Computer Networks", creditHours: 4 });
+      const scheduled = (await coordinator("POST", "/", { courseCode: "CSEN 702", formationOpensAt: inDays(3), formationDeadline: inDays(8) })).body.project;
+      assert.equal(scheduled.status, "Scheduled");
+
+      const early = await coordinator("POST", `/${scheduled.id}/open`);
+      assert.equal(early.body.project.status, "Open");
+      assert.equal((await GroupAuditLog.findOne({ action: "Project opened early" })).project.toString(), scheduled.id);
+    });
+
     test("every change is in the activity log, newest first", async () => {
       const { entries } = (await coordinator("GET", "/audit")).body;
       const actions = entries.map((e) => e.action);
-      for (const wanted of ["Project created", "Project opened", "Project reopened", "Project closed", "Closed automatically"]) {
+      for (const wanted of ["Project created", "Opened automatically", "Project reopened", "Project closed", "Closed automatically"]) {
         assert.ok(actions.includes(wanted), wanted);
       }
       assert.equal(entries.find((e) => e.action === "Closed automatically").actor.name, "System");

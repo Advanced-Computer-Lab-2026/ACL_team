@@ -149,7 +149,7 @@ export const NAV_LINKS = [
     to: "/course-projects",
     label: "Team Projects",
     icon: UsersRound,
-    roles: ["coordinator", "administrator"],
+    roles: ["coordinator", "administrator", "student"],
   },
 
   {

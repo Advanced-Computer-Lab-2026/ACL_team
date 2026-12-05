@@ -4,15 +4,18 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import Course from "../models/Course.js";
 import CourseProject, { MAX_TEAM_LIMIT } from "../models/CourseProject.js";
 import GroupAuditLog from "../models/GroupAuditLog.js";
+import Slot from "../models/Slot.js"; // registers the model that a schedule's slots are populated from
+import StudentSchedule from "../models/StudentSchedule.js";
 
 /*
 | Feature 3, step 1: the course projects students will form groups for.
 |
-|   F3-01  create (and edit) a course project: course, size limits, formation deadline
-|   F3-02  open it for team formation; it closes BY ITSELF when the deadline passes
+|   F3-01  the Coordinator sets a project up: course, group size limits, opening date, formation deadline
+|   F3-02  the system runs it: the project APPEARS to students on its opening date and CLOSES BY ITSELF at the deadline
 |
-| A project is Draft -> Open -> Closed. Only an Open project accepts group changes. The deadline is checked
-| whenever a project is read or written and once a minute by the server, so no one has to remember to close it.
+| A project is Scheduled -> Open -> Closed, driven by the two dates. Only an Open project accepts group changes.
+| The dates are checked whenever projects are read or written and once a minute by the server, so nobody has to
+| remember to open or close anything. The Coordinator can still open early, close early or reopen.
 */
 
 export class CourseProjectError extends Error {
@@ -31,44 +34,56 @@ async function log(actor, { action, project, summary, reason, before, after }) {
   await GroupAuditLog.create({ actor: actor?._id, action, project: project._id, summary, reason, before, after });
 }
 
-/* ----------------------------------------------------------------------------------- auto close */
+/* ------------------------------------------------------------------------------ automatic status */
 
-// Closes every Open project whose deadline has passed. Safe to call as often as needed.
-export async function closeExpiredProjects(now = new Date()) {
-  const due = await CourseProject.find({ status: "Open", formationDeadline: { $lte: now } });
+// Opens every project whose opening date has come and closes every one whose deadline has passed.
+// Safe to call as often as needed: each change is made once and logged once.
+export async function syncProjectStatuses(now = new Date()) {
+  let changed = 0;
 
-  for (const project of due) {
-    // The status filter makes two callers racing each other close the project only once
-    const closed = await CourseProject.findOneAndUpdate(
-      { _id: project._id, status: "Open" },
-      { status: "Closed", closedAt: project.formationDeadline, closedBy: "deadline" },
-      { new: true },
-    );
-    if (closed) {
-      await log(null, { action: "Closed automatically", project: closed, summary: `Team formation for ${closed.courseCode} closed by itself at its deadline.`, before: { status: "Open" }, after: { status: "Closed" } });
+  const toOpen = await CourseProject.find({ status: "Scheduled", formationOpensAt: { $lte: now }, formationDeadline: { $gt: now } });
+  for (const project of toOpen) {
+    // The status filter makes two callers racing each other change the project only once
+    const opened = await CourseProject.findOneAndUpdate({ _id: project._id, status: "Scheduled" }, { status: "Open", openedAt: project.formationOpensAt }, { new: true });
+    if (opened) {
+      changed += 1;
+      await log(null, { action: "Opened automatically", project: opened, summary: `${opened.courseCode} appeared to its students: team formation opened by itself on its opening date.`, before: { status: "Scheduled" }, after: { status: "Open" } });
     }
   }
 
-  return due.length;
+  const toClose = await CourseProject.find({ status: { $in: ["Scheduled", "Open"] }, formationDeadline: { $lte: now } });
+  for (const project of toClose) {
+    const closed = await CourseProject.findOneAndUpdate({ _id: project._id, status: project.status }, { status: "Closed", closedAt: project.formationDeadline, closedBy: "deadline" }, { new: true });
+    if (closed) {
+      changed += 1;
+      await log(null, { action: "Closed automatically", project: closed, summary: `Team formation for ${closed.courseCode} closed by itself at its deadline.`, before: { status: project.status }, after: { status: "Closed" } });
+    }
+  }
+
+  return changed;
 }
 
 /* ---------------------------------------------------------------------------------------- views */
 
 function projectView(project, now = new Date()) {
+  const opens = new Date(project.formationOpensAt);
   const deadline = new Date(project.formationDeadline);
   return {
     id: String(project._id),
     courseCode: project.courseCode,
+    courseName: project.course?.name ?? null,
     title: project.title,
     description: project.description,
     minTeamSize: project.minTeamSize,
     maxTeamSize: project.maxTeamSize,
+    formationOpensAt: project.formationOpensAt,
     formationDeadline: project.formationDeadline,
     requireLeaderApproval: project.requireLeaderApproval,
     status: project.status,
     openedAt: project.openedAt ?? null,
     closedAt: project.closedAt ?? null,
     closedBy: project.closedBy ?? null,
+    msUntilOpen: project.status === "Scheduled" ? Math.max(0, opens - now) : null,
     msLeft: project.status === "Open" ? Math.max(0, deadline - now) : null,
     term: project.term?.academicYear ? `${project.term.season} ${project.term.academicYear}` : null,
   };
@@ -91,14 +106,38 @@ async function load(projectId) {
 
 /* --------------------------------------------------------------------------------------- reading */
 
-export async function listProjects({ status } = {}) {
-  await closeExpiredProjects();
+const STATUS_FILTER = new Set(["Scheduled", "Open", "Closed"]);
 
-  const filter = PROJECT_FILTER.has(status) ? { status } : {};
+export async function listProjects({ status } = {}) {
+  await syncProjectStatuses();
+
+  const filter = STATUS_FILTER.has(status) ? { status } : {};
   const projects = await CourseProject.find(filter).populate("term", "academicYear season").sort({ formationDeadline: 1 });
   return projects.map((p) => projectView(p));
 }
-const PROJECT_FILTER = new Set(["Draft", "Open", "Closed"]);
+
+// What a student sees: the projects of the courses in their schedule this term. A project is shown as soon as
+// it is Open (and as "opens on ..." before that), and stays visible after it closes.
+export async function listMyProjects(student) {
+  await syncProjectStatuses();
+
+  const projects = await CourseProject.find().populate("term", "academicYear season").populate("course", "name").sort({ formationDeadline: 1 });
+  const schedules = await StudentSchedule.find({ student: student._id, term: { $in: projects.map((p) => p.term?._id) } })
+    .populate({ path: "slots", select: "course" })
+    .select("term courses slots")
+    .lean();
+
+  // The courses of each term the student takes, from the chosen courses and from the slots they hold
+  const taking = new Map();
+  for (const schedule of schedules) {
+    const set = taking.get(String(schedule.term)) ?? new Set();
+    for (const course of schedule.courses ?? []) set.add(String(course));
+    for (const slot of schedule.slots ?? []) if (slot.course) set.add(String(slot.course));
+    taking.set(String(schedule.term), set);
+  }
+
+  return projects.filter((p) => taking.get(String(p.term?._id))?.has(String(p.course?._id))).map((p) => projectView(p));
+}
 
 // The courses a project can be created for, and whether they already have one this term
 export async function listCourses() {
@@ -134,12 +173,18 @@ export async function listAudit({ projectId, limit = 100 } = {}) {
 
 /* ---------------------------------------------------------------------------------------- writing */
 
-function readDeadline(value, now = new Date()) {
+function readDate(value, label) {
   const date = new Date(value);
   if (value === undefined || value === null || value === "" || Number.isNaN(date.getTime())) {
-    fail(400, "INVALID_DEADLINE", "Give the formation deadline as a date and time.");
+    fail(400, "INVALID_DATE", `Give the ${label} as a date and time.`);
   }
+  return date;
+}
+
+function readDeadline(value, opensAt, now = new Date()) {
+  const date = readDate(value, "formation deadline");
   if (date <= now) fail(400, "INVALID_DEADLINE", "The formation deadline must be in the future.");
+  if (date <= opensAt) fail(400, "INVALID_DEADLINE", "The project must close after it opens.");
   return date;
 }
 
@@ -153,10 +198,10 @@ function readSizes(min, max) {
   return [lo, hi];
 }
 
-const snapshot = (p) => ({ title: p.title, minTeamSize: p.minTeamSize, maxTeamSize: p.maxTeamSize, formationDeadline: p.formationDeadline, requireLeaderApproval: p.requireLeaderApproval, status: p.status });
+const snapshot = (p) => ({ title: p.title, minTeamSize: p.minTeamSize, maxTeamSize: p.maxTeamSize, formationOpensAt: p.formationOpensAt, formationDeadline: p.formationDeadline, requireLeaderApproval: p.requireLeaderApproval, status: p.status });
 
 export async function createProject(user, body = {}) {
-  await closeExpiredProjects();
+  await syncProjectStatuses();
 
   const course = await Course.findOne({ code: String(body.courseCode ?? "").trim() });
   if (!course) fail(404, "COURSE_NOT_FOUND", "Choose a course from the list.");
@@ -169,6 +214,9 @@ export async function createProject(user, body = {}) {
   }
 
   const [minTeamSize, maxTeamSize] = readSizes(body.minTeamSize ?? 3, body.maxTeamSize ?? 5);
+  const formationOpensAt = readDate(body.formationOpensAt, "opening date");
+  const formationDeadline = readDeadline(body.formationDeadline, formationOpensAt);
+
   const project = await CourseProject.create({
     course: course._id,
     courseCode: course.code,
@@ -177,17 +225,19 @@ export async function createProject(user, body = {}) {
     description: String(body.description ?? "").trim(),
     minTeamSize,
     maxTeamSize,
-    formationDeadline: readDeadline(body.formationDeadline),
+    formationOpensAt,
+    formationDeadline,
     requireLeaderApproval: body.requireLeaderApproval !== false,
     createdBy: user._id,
   });
 
-  await log(user, { action: "Project created", project, summary: `Project "${project.title}" was created for ${project.courseCode}.`, after: snapshot(project) });
-  return projectView(await project.populate("term", "academicYear season"));
+  await log(user, { action: "Project created", project, summary: `Project "${project.title}" was created for ${project.courseCode}; it opens on its own on the opening date.`, after: snapshot(project) });
+  await syncProjectStatuses(); // an opening date that is already past opens it straight away
+  return projectView(await load(project._id));
 }
 
 export async function updateProject(user, projectId, body = {}) {
-  await closeExpiredProjects();
+  await syncProjectStatuses();
   const project = await load(projectId);
   const before = snapshot(project);
 
@@ -196,7 +246,7 @@ export async function updateProject(user, projectId, body = {}) {
   }
 
   const sizesSent = body.minTeamSize !== undefined || body.maxTeamSize !== undefined;
-  if (project.status === "Open" && sizesSent) {
+  if (project.status === "Open" && (sizesSent || body.formationOpensAt !== undefined)) {
     fail(409, "PROJECT_OPEN", "While team formation is open only the deadline, the title and the approval rule can change.");
   }
 
@@ -206,18 +256,22 @@ export async function updateProject(user, projectId, body = {}) {
     project.title = title;
   }
   if (body.description !== undefined) project.description = String(body.description).trim();
-  if (body.formationDeadline !== undefined) project.formationDeadline = readDeadline(body.formationDeadline);
+  if (body.formationOpensAt !== undefined) project.formationOpensAt = readDate(body.formationOpensAt, "opening date");
+  if (body.formationDeadline !== undefined || body.formationOpensAt !== undefined) {
+    project.formationDeadline = readDeadline(body.formationDeadline ?? project.formationDeadline, project.formationOpensAt);
+  }
   if (body.requireLeaderApproval !== undefined) project.requireLeaderApproval = body.requireLeaderApproval === true;
   if (sizesSent) [project.minTeamSize, project.maxTeamSize] = readSizes(body.minTeamSize ?? project.minTeamSize, body.maxTeamSize ?? project.maxTeamSize);
 
   await project.save();
   await log(user, { action: "Project edited", project, summary: `Project "${project.title}" was edited.`, before, after: snapshot(project) });
-  return projectView(project);
+  await syncProjectStatuses();
+  return projectView(await load(projectId));
 }
 
-// Draft -> Open, or Closed -> Open with a new deadline
+// Open before the opening date (Scheduled -> Open), or reopen a Closed project with a new deadline
 export async function openProject(user, projectId, body = {}) {
-  await closeExpiredProjects();
+  await syncProjectStatuses();
   const project = await load(projectId);
   const before = snapshot(project);
 
@@ -225,19 +279,20 @@ export async function openProject(user, projectId, body = {}) {
 
   const reopening = project.status === "Closed";
   // A closed project needs a fresh deadline, otherwise it would close again at once
-  project.formationDeadline = readDeadline(reopening ? body.formationDeadline : body.formationDeadline ?? project.formationDeadline);
+  project.formationDeadline = readDeadline(reopening ? body.formationDeadline : body.formationDeadline ?? project.formationDeadline, new Date(0));
+  if (!reopening || project.formationOpensAt > new Date()) project.formationOpensAt = new Date();
   project.status = "Open";
   project.openedAt = new Date();
   project.closedAt = undefined;
   project.closedBy = undefined;
 
   await project.save();
-  await log(user, { action: reopening ? "Project reopened" : "Project opened", project, summary: `Team formation for ${project.courseCode} ${reopening ? "was reopened" : "was opened"}; it closes by itself at the deadline.`, before, after: snapshot(project) });
+  await log(user, { action: reopening ? "Project reopened" : "Project opened early", project, summary: `Team formation for ${project.courseCode} ${reopening ? "was reopened" : "was opened before its opening date"}; it closes by itself at the deadline.`, before, after: snapshot(project) });
   return projectView(project);
 }
 
 export async function closeProject(user, projectId) {
-  await closeExpiredProjects();
+  await syncProjectStatuses();
   const project = await load(projectId);
   const before = snapshot(project);
 

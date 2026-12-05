@@ -5,6 +5,7 @@ import { CalendarClock, Lock, LockOpen, Pencil, Plus, ShieldCheck, Timer, Users,
 import {
   closeProject,
   createProject,
+  getMyProjects,
   getProjectAudit,
   getProjectCourses,
   getProjects,
@@ -17,8 +18,9 @@ import "../styles/course-projects.css";
 
 /*
 | Team projects of a course (Milestone 3, feature 3), step 1.
-| The Coordinator sets a project up with its group size limits and formation deadline; when the deadline passes
-| the form closes by itself. The Administrator can look.
+| The Coordinator sets a project up with its group size limits, opening date and formation deadline. The system
+| does the rest: the project appears to its students on the opening date and closes by itself at the deadline.
+| Students see the projects of the courses they take; the Administrator can look.
 */
 
 const message = (err, fallback) => err?.response?.data?.error?.message || err?.response?.data?.message || fallback;
@@ -28,9 +30,9 @@ function toLocalInput(iso) {
   const d = new Date(iso);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-const inDays = (days) => {
+const inDays = (days, hour = 23, minute = 59) => {
   const d = new Date(Date.now() + days * 864e5);
-  d.setHours(23, 59, 0, 0);
+  d.setHours(hour, minute, 0, 0);
   return toLocalInput(d);
 };
 const formatDate = (iso) =>
@@ -49,7 +51,7 @@ function countdown(ms) {
 }
 
 // Counts down to the deadline and tells the page the moment it passes, so the card flips to Closed on its own
-function Countdown({ deadline, onExpire }) {
+function Countdown({ deadline, onExpire, label = "closes in" }) {
   const [now, setNow] = useState(Date.now());
   const left = new Date(deadline).getTime() - now;
 
@@ -62,10 +64,10 @@ function Countdown({ deadline, onExpire }) {
     if (left <= 0) onExpire();
   }, [left, onExpire]);
 
-  const urgent = left < 24 * 3600 * 1000;
+  const urgent = label === "closes in" && left < 24 * 3600 * 1000;
   return (
-    <span className={`cp-count${urgent ? " urgent" : ""}`} title={`Closes ${formatDate(deadline)}`}>
-      <Timer size={14} aria-hidden="true" /> closes in {countdown(left)}
+    <span className={`cp-count${urgent ? " urgent" : ""}${label === "opens in" ? " soon" : ""}`} title={formatDate(deadline)}>
+      <Timer size={14} aria-hidden="true" /> {label} {countdown(left)}
     </span>
   );
 }
@@ -94,7 +96,8 @@ function ProjectForm({ project, onClose, onSaved }) {
   const [description, setDescription] = useState(project?.description ?? "");
   const [minTeamSize, setMin] = useState(project?.minTeamSize ?? 3);
   const [maxTeamSize, setMax] = useState(project?.maxTeamSize ?? 5);
-  const [deadline, setDeadline] = useState(project ? toLocalInput(project.formationDeadline) : inDays(14));
+  const [opensAt, setOpensAt] = useState(project ? toLocalInput(project.formationOpensAt) : inDays(1, 8, 0));
+  const [deadline, setDeadline] = useState(project ? toLocalInput(project.formationDeadline) : inDays(15));
   const [approval, setApproval] = useState(project?.requireLeaderApproval ?? true);
   const [busy, setBusy] = useState(false);
 
@@ -110,11 +113,11 @@ function ProjectForm({ project, onClose, onSaved }) {
     event.preventDefault();
     setBusy(true);
     const data = { title, description, formationDeadline: new Date(deadline).toISOString(), requireLeaderApproval: approval };
-    if (!open) Object.assign(data, { minTeamSize: Number(minTeamSize), maxTeamSize: Number(maxTeamSize) });
+    if (!open) Object.assign(data, { formationOpensAt: new Date(opensAt).toISOString(), minTeamSize: Number(minTeamSize), maxTeamSize: Number(maxTeamSize) });
 
     try {
       const saved = editing ? await updateProject(project.id, data) : await createProject({ ...data, courseCode });
-      toast.success(editing ? "Project updated." : "Project created. Open it when students should start forming groups.");
+      toast.success(editing ? "Project updated." : "Project created. It appears to students on its own on the opening date.");
       onSaved(saved);
     } catch (err) {
       toast.error(message(err, "The project could not be saved."), "Not saved");
@@ -167,17 +170,23 @@ function ProjectForm({ project, onClose, onSaved }) {
           </label>
         </div>
 
-        <label>
-          <span>Team formation closes by itself at</span>
-          <input type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} required />
-        </label>
+        <div className="cp-two">
+          <label>
+            <span>Appears to students on</span>
+            <input type="datetime-local" value={opensAt} onChange={(e) => setOpensAt(e.target.value)} disabled={open} required />
+          </label>
+          <label>
+            <span>Closes by itself at</span>
+            <input type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} required />
+          </label>
+        </div>
 
         <label className="cp-check">
           <input type="checkbox" checked={approval} onChange={(e) => setApproval(e.target.checked)} />
           <span>The group leader must approve students who ask to join</span>
         </label>
 
-        {open && <p className="cp-note">While formation is open the group sizes are locked; the deadline, title and approval rule can change.</p>}
+        {open && <p className="cp-note">While formation is open the group sizes and opening date are locked; the deadline, title and approval rule can change.</p>}
 
         <div className="cp-actions">
           <button type="button" className="button secondary" onClick={onClose}>
@@ -195,7 +204,7 @@ function ProjectForm({ project, onClose, onSaved }) {
 
 /* ------------------------------------------------------------------------------------- a card */
 
-function ProjectCard({ project, canEdit, onChange, onExpire }) {
+function ProjectCard({ project, canEdit, student, onChange, onExpire }) {
   const confirm = useConfirm();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -217,13 +226,13 @@ function ProjectCard({ project, canEdit, onChange, onExpire }) {
   async function open() {
     const reopening = project.status === "Closed";
     const ok = await confirm({
-      title: reopening ? "Reopen team formation?" : "Open team formation?",
+      title: reopening ? "Reopen team formation?" : "Open before the opening date?",
       message: reopening
         ? `Students will be able to change groups again until the new deadline (${formatDate(inDays(7))}, the default). You can change the deadline afterwards.`
-        : `Students taking ${project.courseCode} can start forming groups now. It closes by itself on ${formatDate(project.formationDeadline)}.`,
-      confirmLabel: reopening ? "Reopen" : "Open",
+        : `This project would normally appear on ${formatDate(project.formationOpensAt)}. Students taking ${project.courseCode} will see it now. It still closes by itself on ${formatDate(project.formationDeadline)}.`,
+      confirmLabel: reopening ? "Reopen" : "Open now",
     });
-    if (ok) run(() => openProject(project.id, reopening ? { formationDeadline: new Date(inDays(7)).toISOString() } : {}), reopening ? "Team formation reopened." : "Team formation is open.");
+    if (ok) run(() => openProject(project.id, reopening ? { formationDeadline: new Date(inDays(7)).toISOString() } : {}), reopening ? "Team formation reopened." : "Team formation is open now.");
   }
 
   async function close() {
@@ -235,7 +244,7 @@ function ProjectCard({ project, canEdit, onChange, onExpire }) {
     <article className={`cp-card ${project.status.toLowerCase()}`}>
       <header>
         <span className="cp-code">{project.courseCode}</span>
-        <span className={`cp-status ${project.status.toLowerCase()}`}>{project.status === "Open" ? "Open" : project.status === "Draft" ? "Not open yet" : "Closed"}</span>
+        <span className={`cp-status ${project.status.toLowerCase()}`}>{project.status === "Open" ? "Open" : project.status === "Scheduled" ? "Opens soon" : "Closed"}</span>
       </header>
 
       <h3>{project.title}</h3>
@@ -251,7 +260,13 @@ function ProjectCard({ project, canEdit, onChange, onExpire }) {
         </div>
         <div>
           <CalendarClock size={15} aria-hidden="true" />
-          <span>{project.status === "Closed" ? `Closed ${project.closedAt ? formatDate(project.closedAt) : ""}` : `Deadline ${formatDate(project.formationDeadline)}`}</span>
+          <span>
+            {project.status === "Closed"
+              ? `Closed ${project.closedAt ? formatDate(project.closedAt) : ""}`
+              : project.status === "Scheduled"
+                ? `Opens ${formatDate(project.formationOpensAt)}`
+                : `Closes ${formatDate(project.formationDeadline)}`}
+          </span>
         </div>
         <div>
           <ShieldCheck size={15} aria-hidden="true" />
@@ -259,7 +274,9 @@ function ProjectCard({ project, canEdit, onChange, onExpire }) {
         </div>
       </div>
 
+      {project.status === "Scheduled" && <Countdown deadline={project.formationOpensAt} label="opens in" onExpire={onExpire} />}
       {project.status === "Open" && <Countdown deadline={project.formationDeadline} onExpire={onExpire} />}
+      {student && project.status === "Open" && <p className="cp-note">Team formation is open. You will create or join a group here.</p>}
       {project.status === "Closed" && (
         <p className="cp-closed">
           <Lock size={14} aria-hidden="true" /> {project.closedBy === "deadline" ? "Closed by itself at the deadline" : "Closed by the Coordinator"}
@@ -273,9 +290,9 @@ function ProjectCard({ project, canEdit, onChange, onExpire }) {
               <Pencil size={14} aria-hidden="true" /> Edit
             </button>
           )}
-          {project.status === "Draft" && (
-            <button type="button" className="button primary" onClick={open} disabled={busy}>
-              <LockOpen size={14} aria-hidden="true" /> Open for groups
+          {project.status === "Scheduled" && (
+            <button type="button" className="button secondary" onClick={open} disabled={busy}>
+              <LockOpen size={14} aria-hidden="true" /> Open now
             </button>
           )}
           {project.status === "Open" && (
@@ -336,6 +353,7 @@ function Activity({ version }) {
 function CourseProjects() {
   const { user } = useAuth();
   const canEdit = user?.role === "coordinator";
+  const student = user?.role === "student";
 
   const [projects, setProjects] = useState(null);
   const [error, setError] = useState("");
@@ -345,13 +363,13 @@ function CourseProjects() {
 
   const reload = useCallback(async () => {
     try {
-      setProjects(await getProjects());
+      setProjects(await (student ? getMyProjects() : getProjects()));
       setVersion((v) => v + 1);
       setError("");
     } catch (err) {
       setError(message(err, "The projects could not be loaded."));
     }
-  }, []);
+  }, [student]);
 
   useEffect(() => {
     reload();
@@ -366,9 +384,13 @@ function CourseProjects() {
     <div className="cp-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">{canEdit ? "COORDINATOR" : "ADMINISTRATOR"} · TEAM PROJECTS</p>
-          <h1>Team projects</h1>
-          <p className="page-description">Set the group size and the formation deadline of each course project. Team formation closes by itself when the deadline passes.</p>
+          <p className="eyebrow">{student ? "STUDENT" : canEdit ? "COORDINATOR" : "ADMINISTRATOR"} · TEAM PROJECTS</p>
+          <h1>{student ? "My team projects" : "Team projects"}</h1>
+          <p className="page-description">
+            {student
+              ? "The team projects of the courses you take appear here on their opening date, and team formation closes by itself at the deadline."
+              : "Set the group size, the opening date and the deadline of each course project. Projects appear to students and close on their own."}
+          </p>
         </div>
         {canEdit && (
           <button type="button" className="button primary" onClick={() => setCreating(true)}>
@@ -386,13 +408,13 @@ function CourseProjects() {
       {projects && (
         <div className="cp-summary">
           <div><b>{count("Open")}</b> open</div>
-          <div><b>{count("Draft")}</b> not open yet</div>
+          <div><b>{count("Scheduled")}</b> opening soon</div>
           <div><b>{count("Closed")}</b> closed</div>
         </div>
       )}
 
       <div className="template-tabs" role="tablist">
-        {[["projects", "Projects"], ["activity", "Activity"]].map(([id, label]) => (
+        {[["projects", "Projects"], ...(student ? [] : [["activity", "Activity"]])].map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
             {label}
           </button>
@@ -401,10 +423,10 @@ function CourseProjects() {
 
       {tab === "projects" && (
         <>
-          {projects?.length === 0 && <p className="cp-note">There are no projects yet.{canEdit ? " Create the first one." : ""}</p>}
+          {projects?.length === 0 && <p className="cp-note">{student ? "None of your courses has a team project right now." : `There are no projects yet.${canEdit ? " Create the first one." : ""}`}</p>}
           <div className="cp-grid">
             {projects?.map((p) => (
-              <ProjectCard key={p.id} project={p} canEdit={canEdit} onChange={reload} onExpire={reload} />
+              <ProjectCard key={p.id} project={p} canEdit={canEdit} student={student} onChange={reload} onExpire={reload} />
             ))}
           </div>
         </>

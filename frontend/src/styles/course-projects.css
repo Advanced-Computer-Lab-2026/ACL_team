@@ -8,7 +8,7 @@
 
 .cp-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); border-top: 4px solid var(--border); }
 .cp-card.open { border-top-color: #2e9d62; }
-.cp-card.draft { border-top-color: var(--blue); }
+.cp-card.scheduled { border-top-color: var(--blue); }
 .cp-card.closed { border-top-color: var(--muted); opacity: 0.92; }
 .cp-card header { display: flex; justify-content: space-between; align-items: center; }
 .cp-card h3 { margin: 0; font-size: 1.05rem; }
@@ -16,7 +16,7 @@
 .cp-code { padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 800; font-size: 0.8rem; }
 .cp-status { font-size: 0.78rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
 .cp-status.open { background: rgba(46, 157, 98, 0.15); color: #1f7a49; }
-.cp-status.draft { background: var(--accent-soft); color: var(--accent-ink); }
+.cp-status.scheduled { background: var(--accent-soft); color: var(--accent-ink); }
 .cp-status.closed { background: rgba(120, 120, 120, 0.18); color: var(--muted); }
 
 .cp-facts { display: grid; gap: 6px; font-size: 0.88rem; }
@@ -49,3 +49,5 @@
 .cp-timeline li.system::before { background: #2e9d62; }
 .cp-timeline span { color: var(--muted); font-size: 0.9rem; }
 .cp-timeline small { color: var(--muted); }
+
+.cp-count.soon { background: var(--accent-soft); color: var(--accent-ink); }

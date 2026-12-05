@@ -7,6 +7,12 @@ export async function getProjects(params = {}) {
   return response.data.projects;
 }
 
+// What a student sees: the projects of the courses in their schedule
+export async function getMyProjects() {
+  const response = await api.get("/course-projects/my");
+  return response.data.projects;
+}
+
 export async function getProjectCourses() {
   const response = await api.get("/course-projects/courses");
   return response.data.courses;

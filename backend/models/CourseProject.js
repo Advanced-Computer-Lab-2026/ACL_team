@@ -1,12 +1,14 @@
 import mongoose from "mongoose";
 
-export const PROJECT_STATUSES = ["Draft", "Open", "Closed"];
+// Scheduled: waiting for its opening date. Open: students form groups. Closed: the deadline passed.
+export const PROJECT_STATUSES = ["Scheduled", "Open", "Closed"];
 export const MAX_TEAM_LIMIT = 10;
 
 /*
 | A team project of one course in one term, the thing students form groups for (Milestone 3, feature 3).
-| The Coordinator sets the group size limits and the formation deadline; when the deadline passes the project
-| closes by itself (see courseProjectService.closeExpiredProjects) and nobody can change a group any more.
+| The Coordinator sets the group size limits and the opening and closing dates. The system does the rest: the
+| project appears to students on its opening date and closes by itself at the deadline (see
+| courseProjectService.syncProjectStatuses), after which nobody can change a group any more.
 */
 const courseProjectSchema = new mongoose.Schema(
   {
@@ -17,11 +19,13 @@ const courseProjectSchema = new mongoose.Schema(
     description: { type: String, trim: true, maxlength: 1000, default: "" },
     minTeamSize: { type: Number, required: true, min: 1, max: MAX_TEAM_LIMIT, default: 3 },
     maxTeamSize: { type: Number, required: true, min: 2, max: MAX_TEAM_LIMIT, default: 5 },
+    // From this moment the project is shown to the students taking the course
+    formationOpensAt: { type: Date, required: true },
     // After this moment the form closes by itself
     formationDeadline: { type: Date, required: true },
     // Does a request to join need the group leader's approval?
     requireLeaderApproval: { type: Boolean, default: true },
-    status: { type: String, enum: PROJECT_STATUSES, default: "Draft" },
+    status: { type: String, enum: PROJECT_STATUSES, default: "Scheduled" },
     openedAt: { type: Date },
     closedAt: { type: Date },
     // Who closed it: the deadline passing, or the Coordinator
