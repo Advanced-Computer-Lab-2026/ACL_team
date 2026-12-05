@@ -23,6 +23,7 @@ import notificationRoutes from "./routes/notificationRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
 import pendingWorkRoutes from "./routes/pendingWorkRoutes.js";
 import slotChangeRequestRoutes from "./routes/slotChangeRequestRoutes.js";
+import projectAllocationRoutes from "./routes/projectAllocationRoutes.js";
 import swapRequestRoutes from "./routes/swapRequestRoutes.js";
 import advisingScheduleRoutes from "./routes/advisingScheduleRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
@@ -123,6 +124,7 @@ app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/pending-work", pendingWorkRoutes);
 app.use("/api/schedule-history", scheduleHistoryRoutes);
 app.use("/api/slot-change-requests", slotChangeRequestRoutes);
+app.use("/api/project-allocation", projectAllocationRoutes);
 app.use("/api/advising-schedules", advisingScheduleRoutes);
 
 // =========================

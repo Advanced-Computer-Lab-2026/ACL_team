@@ -44,6 +44,7 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 // Course / academic pages
 import CourseOfferings from "./pages/CourseOfferings.jsx";
 import PendingWork from "./pages/PendingWork.jsx";
+import ProjectAllocation from "./pages/ProjectAllocation.jsx";
 import BuildSchedule from "./pages/BuildSchedule.jsx";
 import SlotChanges from "./pages/SlotChanges.jsx";
 import StaffSlotChanges from "./pages/StaffSlotChanges.jsx";
@@ -284,6 +285,11 @@ function App() {
                       <Route
                         path="/assign-group"
                         element={<AssignStandardGroup />}
+                      />
+
+                      <Route
+                        path="/project-allocation"
+                        element={<ProjectAllocation />}
                       />
 
 

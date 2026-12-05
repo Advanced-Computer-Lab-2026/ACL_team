@@ -4,6 +4,7 @@ import {
   BookOpen,
   CalendarDays,
   ClipboardList,
+  FolderKanban,
   GraduationCap,
   History,
   LayoutDashboard,
@@ -131,6 +132,14 @@ export const NAV_LINKS = [
     to: "/financial-records",
     label: "Financial Records",
     icon: Receipt,
+    roles: ["coordinator", "administrator"],
+  },
+
+  // Milestone 3, feature 1: bachelor-project allocation
+  {
+    to: "/project-allocation",
+    label: "Bachelor Projects",
+    icon: FolderKanban,
     roles: ["coordinator", "administrator"],
   },
 

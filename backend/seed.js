@@ -15,6 +15,7 @@
 | Top-ups (each one only acts when the evaluation needs it):
 |   0. two empty future terms (Winter 2028/2029 and Spring 2027/2028) are added when missing, so "duplicate offerings"
 |      (which only copies between terms of the same season) has a real target to copy into
+|   0b. the bachelor-project catalogue (8 supervisors, 20 topics, all closed, no round) is added when missing
 |   1. the Winter 2026/2027 advising and swap deadlines are moved forward when they are about to close
 |      (advising is kept 2 to 7 days away, inside the reminder window, so the deadline reminder shows on the dashboard)
 |   2. at least two graduation plans are Submitted, so the coordinator has something to review
@@ -48,6 +49,7 @@ import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 
 import { cairoDateString, parseCairoDate } from "./utils/cairoTime.js";
+import { SUPERVISORS, TOPICS } from "./seed/projects/catalogue.js";
 
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
@@ -174,6 +176,52 @@ async function addEmptyTerms(db) {
       });
     }
   }
+}
+
+// 0b. The bachelor-project catalogue: the supervisors and the topics a Coordinator opens for an allocation round.
+//     Added by e-mail and by title, so a supervisor or topic that exists (even edited) is never touched.
+async function addProjectCatalogue(db) {
+  const supervisors = db.collection("supervisors");
+  const topics = db.collection("projecttopics");
+  const now = new Date();
+  const idByKey = new Map();
+  let addedSupervisors = 0;
+  let addedTopics = 0;
+
+  for (const { key, ...fields } of SUPERVISORS) {
+    const existing = await supervisors.findOne({ email: fields.email });
+    if (existing) { idByKey.set(key, existing._id); continue; }
+
+    const _id = new ObjectId();
+    idByKey.set(key, _id);
+    addedSupervisors += 1;
+    if (!dryRun) await supervisors.insertOne({ _id, ...fields, active: true, createdAt: now, updatedAt: now });
+  }
+
+  for (const topic of TOPICS) {
+    if (await topics.findOne({ title: topic.title })) continue;
+
+    addedTopics += 1;
+    if (dryRun) continue;
+
+    await topics.insertOne({
+      _id: new ObjectId(),
+      title: topic.title,
+      description: topic.description,
+      supervisor: idByKey.get(topic.supervisor),
+      tags: topic.tags,
+      difficulty: topic.difficulty,
+      capacity: topic.capacity,
+      requiredCourses: topic.requiredCourses.map(([courseCode, minGrade]) => ({ courseCode, minGrade })),
+      minGpa: topic.minGpa,
+      programs: topic.programs,
+      status: "Closed",
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  note(addedSupervisors || addedTopics ? `project catalogue: ${addedSupervisors} supervisors and ${addedTopics} topics added` : "project catalogue is already there");
 }
 
 // 1. The deadlines of the term in progress must still be open on the day of the evaluation
@@ -431,6 +479,7 @@ async function main() {
 
   console.log("\nTop-ups");
   await addEmptyTerms(db);
+  await addProjectCatalogue(db);
   await openDeadlines(db);
   await submitPlans(db);
   await releaseAwaitingPayment(db);
