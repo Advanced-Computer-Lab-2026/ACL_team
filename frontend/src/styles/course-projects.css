@@ -80,3 +80,15 @@
 .gw-create { display: flex; gap: 8px; }
 .gw-create input { flex: 1; }
 .gw-leave { display: inline-flex; align-items: center; gap: 6px; }
+
+.cp-card.invited { border-color: var(--blue); box-shadow: 0 0 0 3px var(--accent-soft); }
+.cp-invited { display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 10px; border-radius: 10px; background: var(--blue); color: var(--on-primary); font-weight: 700; font-size: 0.86rem; }
+.cp-sum-invite { display: inline-flex; align-items: center; gap: 6px; }
+.cp-sum-invite.on { background: var(--blue) !important; color: var(--on-primary) !important; border-color: var(--blue) !important; }
+.cp-sum-invite.on b { color: var(--on-primary) !important; }
+.cp-card footer .button { text-decoration: none; }
+
+.gw-back { display: inline-flex; align-items: center; gap: 6px; width: fit-content; color: var(--muted); font-weight: 700; text-decoration: none; }
+.gw-layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; align-items: start; }
+.gw-card { padding: 16px 18px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
+.gw-layout > .cp-actions, .gw-layout > .cp-note { grid-column: 1 / -1; }

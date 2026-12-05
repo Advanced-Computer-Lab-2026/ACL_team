@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { createPortal } from "react-dom";
-import { CalendarClock, Lock, LockOpen, Pencil, Plus, ShieldCheck, Timer, Users, X } from "lucide-react";
+import { CalendarClock, Lock, LockOpen, Mail, Pencil, Plus, ShieldCheck, Timer, Users, X } from "lucide-react";
 
 import {
   closeProject,
@@ -14,7 +15,6 @@ import {
 } from "../services/courseProjectService.js";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
-import GroupWorkspace from "../components/GroupWorkspace.jsx";
 import "../styles/course-projects.css";
 
 /*
@@ -210,7 +210,6 @@ function ProjectCard({ project, canEdit, student, onChange, onExpire }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [group, setGroup] = useState(false);
 
   async function run(work, done) {
     setBusy(true);
@@ -243,7 +242,7 @@ function ProjectCard({ project, canEdit, student, onChange, onExpire }) {
   }
 
   return (
-    <article className={`cp-card ${project.status.toLowerCase()}`}>
+    <article className={`cp-card ${project.status.toLowerCase()}${student && project.pendingInvitations > 0 ? " invited" : ""}`}>
       <header>
         <span className="cp-code">{project.courseCode}</span>
         <span className={`cp-status ${project.status.toLowerCase()}`}>{project.status === "Open" ? "Open" : project.status === "Scheduled" ? "Opens soon" : "Closed"}</span>
@@ -278,6 +277,11 @@ function ProjectCard({ project, canEdit, student, onChange, onExpire }) {
 
       {project.status === "Scheduled" && <Countdown deadline={project.formationOpensAt} label="opens in" onExpire={onExpire} />}
       {project.status === "Open" && <Countdown deadline={project.formationDeadline} onExpire={onExpire} />}
+      {student && project.pendingInvitations > 0 && !project.myGroup && (
+        <p className="cp-invited">
+          <Mail size={14} aria-hidden="true" /> {project.pendingInvitations === 1 ? "A classmate invited you to join a group" : `${project.pendingInvitations} classmates invited you to join their groups`}
+        </p>
+      )}
       {student && project.myGroup && (
         <p className="cp-mygroup">
           <Users size={14} aria-hidden="true" /> {project.myGroup.name} · {project.myGroup.memberCount} of {project.maxTeamSize} · {project.myGroup.role === "leader" ? "you lead" : "member"}
@@ -285,13 +289,12 @@ function ProjectCard({ project, canEdit, student, onChange, onExpire }) {
       )}
       {student && project.status === "Open" && (
         <footer>
-          <button type="button" className="button primary" onClick={() => setGroup(true)}>
-            {project.myGroup ? "Open my group" : "Form or join a group"}
+          <Link to={`/course-projects/${project.id}`} className="button primary">
+            {project.myGroup ? "Open my group" : project.pendingInvitations > 0 ? "See my invitations" : "Form or join a group"}
             {project.pendingInvitations > 0 && <span className="cp-badge">{project.pendingInvitations}</span>}
-          </button>
+          </Link>
         </footer>
       )}
-      {group && <GroupWorkspace project={project} onClose={() => setGroup(false)} onChanged={onChange} />}
       {project.status === "Closed" && (
         <p className="cp-closed">
           <Lock size={14} aria-hidden="true" /> {project.closedBy === "deadline" ? "Closed by itself at the deadline" : "Closed by the Coordinator"}
@@ -394,6 +397,9 @@ function CourseProjects() {
   }, [reload]);
 
   const count = (status) => projects?.filter((p) => p.status === status).length ?? 0;
+  const invitations = projects?.reduce((sum, p) => sum + (p.myGroup ? 0 : p.pendingInvitations ?? 0), 0) ?? 0;
+  // for a student, the projects with an invitation waiting come first
+  const shown = student && projects ? [...projects].sort((a, b) => Number(!b.myGroup && b.pendingInvitations > 0) - Number(!a.myGroup && a.pendingInvitations > 0)) : projects;
 
   return (
     <div className="cp-page">
@@ -422,6 +428,11 @@ function CourseProjects() {
 
       {projects && (
         <div className="cp-summary">
+          {student && (
+            <div className={`cp-sum-invite${invitations > 0 ? " on" : ""}`}>
+              <Mail size={15} aria-hidden="true" /> <b>{invitations}</b> invitation{invitations === 1 ? "" : "s"}
+            </div>
+          )}
           <div><b>{count("Open")}</b> open</div>
           <div><b>{count("Scheduled")}</b> opening soon</div>
           <div><b>{count("Closed")}</b> closed</div>
@@ -440,7 +451,7 @@ function CourseProjects() {
         <>
           {projects?.length === 0 && <p className="cp-note">{student ? "None of your courses has a team project right now." : `There are no projects yet.${canEdit ? " Create the first one." : ""}`}</p>}
           <div className="cp-grid">
-            {projects?.map((p) => (
+            {shown?.map((p) => (
               <ProjectCard key={p.id} project={p} canEdit={canEdit} student={student} onChange={reload} onExpire={reload} />
             ))}
           </div>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { Crown, LogOut, Mail, Search, UserPlus, X } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Crown, LogOut, Mail, Search, UserPlus } from "lucide-react";
 
 import {
   answerInvitation,
@@ -10,10 +10,11 @@ import {
   inviteStudent,
   leaveGroup,
 } from "../services/courseProjectService.js";
-import { useConfirm, useToast } from "./feedbackContext.js";
+import { useConfirm, useToast } from "../components/feedbackContext.js";
+import "../styles/course-projects.css";
 
 /*
-| One student's place in one course project (feature 3, step 2): create a group, answer invitations, and as leader
+| One student's page for one course project (feature 3, step 2): create a group, answer invitations, and as leader
 | invite classmates. Everything is checked again on the server, so a stale screen can never overfill a group.
 */
 
@@ -82,25 +83,27 @@ function Finder({ projectId, groupId, onInvited }) {
   );
 }
 
-function GroupWorkspace({ project, onClose, onChanged }) {
+function ProjectGroup() {
+  const { projectId } = useParams();
+  const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirm();
   const [data, setData] = useState(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
 
-  // The parent passes a new onClose on every render; keeping the latest in a ref stops the load below from re-running
-  const latest = useRef({ toast, onClose });
-  latest.current = { toast, onClose };
+  // Keeping the latest helpers in a ref stops the load below from re-running on every render
+  const latest = useRef({ toast, navigate });
+  latest.current = { toast, navigate };
 
   const load = useCallback(async () => {
     try {
-      setData(await getWorkspace(project.id));
+      setData(await getWorkspace(projectId));
     } catch (err) {
       latest.current.toast.error(message(err, "Your group could not be loaded."), "Not loaded");
-      latest.current.onClose();
+      latest.current.navigate("/course-projects");
     }
-  }, [project.id]);
+  }, [projectId]);
 
   useEffect(() => {
     load();
@@ -113,7 +116,6 @@ function GroupWorkspace({ project, onClose, onChanged }) {
       const next = await work();
       if (done) toast.success(done);
       setData(next);
-      onChanged();
     } catch (err) {
       toast.error(message(err, "That did not work."), "Not done");
       load();
@@ -132,27 +134,35 @@ function GroupWorkspace({ project, onClose, onChanged }) {
     if (ok) run(() => leaveGroup(data.group.id), "You left the group.");
   }
 
+  const project = data?.project;
   const group = data?.group;
   const isLeader = data?.myRole === "leader";
 
-  return createPortal(
-    <div className="cp-overlay" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="cp-modal gw" role="dialog" aria-modal="true" aria-label={`My group in ${project.courseCode}`}>
-        <header>
-          <h3>
-            {project.courseCode} · my group
-          </h3>
-          <button type="button" className="cp-x" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
-        </header>
+  return (
+    <div className="cp-page gw">
+      <Link to="/course-projects" className="gw-back">
+        <ArrowLeft size={16} aria-hidden="true" /> Back to my team projects
+      </Link>
 
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">STUDENT · {project?.courseCode ?? "TEAM PROJECT"}</p>
+          <h1>{project ? project.title : "My group"}</h1>
+          <p className="page-description">
+            {project
+              ? `Groups have ${project.minTeamSize === project.maxTeamSize ? project.maxTeamSize : `${project.minTeamSize} to ${project.maxTeamSize}`} members. Team formation closes by itself on ${new Date(project.formationDeadline).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}.`
+              : "Loading your group..."}
+          </p>
+        </div>
+      </div>
+
+      <div className="gw-layout">
         {!data && <p className="cp-note">Loading...</p>}
 
         {data && !group && (
           <>
             {data.invitationsForMe.length > 0 && (
-              <section>
+              <section className="gw-card">
                 <h4>
                   <Mail size={15} aria-hidden="true" /> Invitations for you
                 </h4>
@@ -177,14 +187,14 @@ function GroupWorkspace({ project, onClose, onChanged }) {
               </section>
             )}
 
-            <section>
+            <section className="gw-card">
               <h4>Start your own group</h4>
               <p className="cp-note">
-                You become its leader and can invite classmates. A group has {data.project.minTeamSize === data.project.maxTeamSize ? data.project.maxTeamSize : `${data.project.minTeamSize} to ${data.project.maxTeamSize}`} members.
+                You become its leader and can invite classmates. A group has {project.minTeamSize === project.maxTeamSize ? project.maxTeamSize : `${project.minTeamSize} to ${project.maxTeamSize}`} members.
               </p>
               <div className="gw-create">
                 <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Group name (optional)" aria-label="Group name" />
-                <button type="button" className="button primary" disabled={busy} onClick={() => run(() => createGroup(project.id, name), "Group created. Now invite your classmates.")}>
+                <button type="button" className="button primary" disabled={busy} onClick={() => run(() => createGroup(projectId, name), "Group created. Now invite your classmates.")}>
                   Create group
                 </button>
               </div>
@@ -194,7 +204,7 @@ function GroupWorkspace({ project, onClose, onChanged }) {
 
         {group && (
           <>
-            <section>
+            <section className="gw-card">
               <div className="gw-title">
                 <h4>{group.name}</h4>
                 <span className="cp-code">{isLeader ? "You lead this group" : "Member"}</span>
@@ -214,15 +224,15 @@ function GroupWorkspace({ project, onClose, onChanged }) {
             </section>
 
             {isLeader && group.seatsLeft > 0 && (
-              <section>
+              <section className="gw-card">
                 <h4>Invite classmates</h4>
-                <Finder projectId={project.id} groupId={group.id} onInvited={(next) => { setData(next); onChanged(); }} />
+                <Finder projectId={projectId} groupId={group.id} onInvited={setData} />
               </section>
             )}
             {isLeader && group.seatsLeft === 0 && <p className="cp-note">Your group is full.</p>}
 
             {isLeader && data.sentInvitations.length > 0 && (
-              <section>
+              <section className="gw-card">
                 <h4>Waiting for an answer</h4>
                 <ul className="gw-sent">
                   {data.sentInvitations.map((i) => (
@@ -247,9 +257,8 @@ function GroupWorkspace({ project, onClose, onChanged }) {
           </>
         )}
       </div>
-    </div>,
-    document.body,
+    </div>
   );
 }
 
-export default GroupWorkspace;
+export default ProjectGroup;
