@@ -157,6 +157,14 @@ function DocumentTypeEditor() {
     return null;
   };
 
+  // the text box grows with the text, so the whole page scrolls instead of the box
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [body, tab]);
+
   const labelsIn = useMemo(() => new Set([...body.matchAll(/\[([^\]\n]+)\]/g)].map((m) => m[1].trim())), [body]);
 
   // Pressing a field puts it in its place in the text; pressing one already there takes its line away again
@@ -285,7 +293,7 @@ function DocumentTypeEditor() {
             </label>
           </section>
 
-          <section className="dc-section">
+          <section className="dc-section dc-wide">
             <h3>Who issues it?</h3>
             <div className="dc-radios" role="radiogroup" aria-label="Who issues it">
               {ISSUERS.map((i) => (
@@ -340,7 +348,7 @@ function DocumentTypeEditor() {
             <div>
               <strong className="dc-label">Write the text</strong>
               <p className="dc-help">Type normally. A blank line starts a new paragraph. To put the student's own data in, press one of the buttons below; it adds a field in square brackets that the system replaces when the document is issued.</p>
-              <textarea ref={area} value={body} onChange={(e) => setBody(e.target.value)} rows={12} maxLength={4000} aria-label="Text of the document" />
+              <textarea ref={area} value={body} onChange={(e) => setBody(e.target.value)} rows={8} maxLength={4000} aria-label="Text of the document" />
             </div>
 
             <div>
