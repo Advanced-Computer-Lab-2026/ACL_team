@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import requireRole from "../middleware/requireRole.js";
 import * as service from "../services/documentConfigService.js";
+import { catalogueFor } from "../services/documentEligibilityService.js";
 
 /*
 | Verifiable Official Documents (Milestone 3, feature 4), step 1.
@@ -34,6 +35,9 @@ router.use((req, res, next) => {
 
 router.get("/meta", admin, handle(async () => service.configMeta()));
 router.get("/events", admin, handle(async (req) => ({ events: await service.listEvents(req.query) })));
+
+// What a student can ask for, and whether they qualify (step 2)
+router.get("/catalogue", requireRole("student"), handle(async (req) => ({ documents: await catalogueFor(req.user) })));
 
 router.get("/types", anyone, handle(async (req) => ({ types: await service.listTypes(req.user) })));
 router.post("/types", admin, handle(async (req) => ({ type: await service.createType(req.user, req.body) }), 201));

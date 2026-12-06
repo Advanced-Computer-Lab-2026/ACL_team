@@ -119,3 +119,16 @@
 
 .dc-sections .dc-radio { padding: 7px 10px 7px 32px; }
 .dc-sections .dc-radio input { top: 9px; }
+
+/* student catalogue */
+.dc-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 0.84rem; }
+.dc-checks li { display: flex; align-items: flex-start; gap: 7px; }
+.dc-checks li svg { flex: none; margin-top: 2px; }
+.dc-checks li.met { color: #1f7a49; }
+.dc-checks li.unmet { color: #b3302c; }
+.dc-checks small { display: block; color: var(--muted); font-size: 0.76rem; line-height: 1.3; }
+.dc-state { margin: auto 0 0; padding: 6px 10px; border-radius: 10px; font-weight: 800; font-size: 0.86rem; }
+.dc-state.ok { background: rgba(46, 157, 98, 0.14); color: #1f7a49; }
+.dc-state.no { background: rgba(214, 140, 40, 0.16); color: #8a5a0a; }
+.dc-verifier { display: flex; gap: 5px; align-items: flex-start; color: var(--muted); font-size: 0.74rem; line-height: 1.35; }
+.dc-verifier svg { flex: none; margin-top: 2px; }

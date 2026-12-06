@@ -155,6 +155,12 @@ export const NAV_LINKS = [
 
   // Milestone 3, feature 4: official documents
   {
+    to: "/documents",
+    label: "Official Documents",
+    icon: FileCheck,
+    roles: ["student"],
+  },
+  {
     to: "/document-types",
     label: "Official Documents",
     icon: FileCheck,

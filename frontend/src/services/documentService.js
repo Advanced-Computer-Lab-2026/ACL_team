@@ -37,3 +37,8 @@ export async function saveDocumentTemplate(key, data) {
 export async function getDocumentEvents() {
   return (await api.get("/documents/events")).data.events;
 }
+
+// Student side (step 2): the documents a student can ask for, with eligibility from the real records
+export async function getDocumentCatalogue() {
+  return (await api.get("/documents/catalogue")).data.documents;
+}
