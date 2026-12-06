@@ -169,3 +169,21 @@
 .dc-sections .dc-section input[type="checkbox"], .dc-sections .dc-section input[type="radio"] { width: auto; }
 .dc-sections .dc-fieldset > span { font-size: 0.84rem; font-weight: 600; }
 .dc-sections .dc-pay li b { font-size: 0.98rem; }
+
+/* single-column pages (free documents, payment result): a readable width, centred in the page */
+.dc-single { max-width: 680px; width: 100%; }
+.dc-single .dc-sections { grid-template-columns: 1fr; }
+.dc-result { align-items: start; justify-items: start; gap: 10px; }
+.dc-result .ok { color: #1f7a49; }
+.dc-result .bad { color: #b3302c; }
+.dc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.dc-actions .button { text-decoration: none; }
+
+/* payment card */
+.dc-pay-result { border-bottom: 0 !important; padding-top: 2px; }
+.dc-pay-result b { font-size: 1.1rem !important; }
+.dc-secure { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); }
+.dc-secure svg { flex: none; margin-top: 2px; }
+.dc-secure p { margin: 0; font-size: 0.84rem; line-height: 1.45; }
+.dc-seg button:disabled { opacity: 0.5; cursor: not-allowed; }
+.dc-seg button:focus-visible, .dc-link:focus-visible, .dc-field:focus-visible, .dc-filter:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }

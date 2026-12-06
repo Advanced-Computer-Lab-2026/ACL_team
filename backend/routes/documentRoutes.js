@@ -47,7 +47,9 @@ router.get("/catalogue/:key", requireRole("student"), handle(async (req) => {
 }));
 
 // Asking for a document and following the request (step 3)
-router.post("/requests", requireRole("student"), handle(async (req) => ({ request: await requests.submitRequest(req.user, req.body) }), 201));
+router.post("/requests", requireRole("student"), handle(async (req) => requests.submitRequest(req.user, req.body), 201));
+router.get("/requests/:id", requireRole("student"), handle(async (req) => ({ request: await requests.getMyRequest(req.user, req.params.id) })));
+router.post("/requests/:id/cancel", requireRole("student"), handle(async (req) => ({ request: await requests.cancelUnpaid(req.user, req.params.id) })));
 router.get("/requests", requireRole("student"), handle(async (req) => ({ requests: await requests.listMyRequests(req.user) })));
 
 router.get("/types", anyone, handle(async (req) => ({ types: await service.listTypes(req.user) })));

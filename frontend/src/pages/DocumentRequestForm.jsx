@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowRight, CreditCard, Hourglass, Wallet, Zap } from "lucide-react";
+import { ArrowRight, CreditCard, Hourglass, Lock, Wallet, Zap } from "lucide-react";
 
 import { getCatalogueEntry, submitDocumentRequest } from "../services/documentService.js";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
@@ -9,8 +9,9 @@ import "../styles/course-projects.css";
 import "../styles/documents.css";
 
 /*
-| Asking for one document (feature 4, step 3): what it is for, the language, and the payment.
-| The requirements are checked again by the server before anything is charged.
+| Asking for one document (feature 4, step 3): what it is for, the language, and how to pay.
+| A free document has no payment section at all. A card is paid on Paymob's own page, so the student is sent there
+| and card details never reach this application. The requirements are checked again by the server before charging.
 */
 
 const message = (err, fallback) => err?.response?.data?.error?.message || err?.response?.data?.message || fallback;
@@ -31,56 +32,50 @@ function DocumentRequestForm() {
   const [choice, setChoice] = useState(PURPOSES[0]);
   const [other, setOther] = useState("");
   const [language, setLanguage] = useState("en");
-  const [busy, setBusy] = useState(false);
   const [method, setMethod] = useState("wallet");
-  const [cardNumber, setCardNumber] = useState("");
-  const [holder, setHolder] = useState("");
-  const [expiry, setExpiry] = useState("");
-  const [cvc, setCvc] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     getCatalogueEntry(key)
       .then((d) => {
         setDoc(d);
         setLanguage(d.languages[0] ?? "en");
-        // a student whose wallet cannot cover the fee starts on the card
-        if (d.fee > d.walletBalance) setMethod("card");
+        // a student whose wallet cannot cover the fee starts on the card, when the card is available
+        if (d.fee > d.walletBalance && d.cardAvailable) setMethod("card");
       })
       .catch((err) => setError(message(err, "This document could not be loaded.")));
   }, [key]);
 
   const purpose = choice === "Other" ? other.trim() : choice;
   const enough = doc ? doc.walletBalance >= doc.fee : false;
-  const digits = cardNumber.replace(/\D/g, "");
-  const [expMonth, expYear] = expiry.split("/");
-  const cardReady = digits.length >= 13 && holder.trim().length >= 2 && /^\d{2}$/.test(expMonth ?? "") && /^\d{2}$/.test(expYear ?? "") && /^\d{3,4}$/.test(cvc);
-  const paymentReady = !doc || doc.free || (method === "wallet" ? enough : cardReady);
+  const paymentReady = !doc || doc.free || (method === "wallet" ? enough : doc.cardAvailable);
   const canSubmit = doc && doc.eligible && paymentReady && (!doc.requiresPurpose || purpose.length >= 3) && !busy;
 
   async function submit(event) {
     event.preventDefault();
     const ok = await confirm({
-      title: doc.free ? "Submit this request?" : `Pay ${egp(doc.fee)} and submit?`,
+      title: doc.free ? "Submit this request?" : method === "card" ? `Pay ${egp(doc.fee)} by card?` : `Pay ${egp(doc.fee)} from your wallet?`,
       message: doc.free
         ? `Your request for ${doc.name} will be sent.`
-        : method === "wallet"
-          ? `${egp(doc.fee)} will be taken from your wallet for ${doc.name}. Your balance will be ${egp(doc.walletBalance - doc.fee)}.`
-          : `${egp(doc.fee)} will be charged to the card ending ${digits.slice(-4)} for ${doc.name}.`,
-      confirmLabel: doc.free ? "Submit" : "Pay and submit",
+        : method === "card"
+          ? `You will be taken to Paymob's secure page to pay ${egp(doc.fee)} for ${doc.name}. Your request is sent once the payment is confirmed.`
+          : `${egp(doc.fee)} will be taken from your wallet for ${doc.name}. Your balance will be ${egp(doc.walletBalance - doc.fee)}.`,
+      confirmLabel: doc.free ? "Submit" : method === "card" ? "Continue to payment" : "Pay and submit",
     });
     if (!ok) return;
     setBusy(true);
     try {
-      const request = await submitDocumentRequest({
+      const result = await submitDocumentRequest({
         typeKey: doc.key,
         purpose: doc.requiresPurpose ? purpose : "",
         language,
         ...(doc.free ? {} : { paymentMethod: method }),
-        ...(!doc.free && method === "card" ? { card: { number: digits, holder, expMonth, expYear, cvc } } : {}),
       });
-      setCardNumber("");
-      setCvc("");
-      toast.success(`Request ${request.requestId} submitted.`);
+      if (result.checkoutUrl) {
+        window.location.assign(result.checkoutUrl);
+        return;
+      }
+      toast.success(`Request ${result.request.requestId} submitted.`);
       navigate("/documents?tab=requests");
     } catch (err) {
       toast.error(message(err, "The request could not be submitted."), "Not submitted");
@@ -94,9 +89,12 @@ function DocumentRequestForm() {
         <p className="error-message" role="alert">
           {error}
         </p>
+        <Link to="/documents" className="button secondary" style={{ width: "fit-content" }}>
+          Back to the documents
+        </Link>
       </div>
     );
-  if (!doc) return <p className="cp-note">Loading...</p>;
+  if (!doc) return <p className="cp-note" role="status">Loading the document...</p>;
 
   return (
     <div className="cp-page">
@@ -109,7 +107,7 @@ function DocumentRequestForm() {
       </div>
 
       {!doc.eligible && (
-        <section className="dc-section">
+        <section className="dc-section dc-single">
           <h3>This document is not available to you yet</h3>
           <ul className="dc-checks">
             {doc.requirements.filter((r) => !r.met).map((r) => (
@@ -125,7 +123,7 @@ function DocumentRequestForm() {
       )}
 
       {doc.eligible && (
-        <form onSubmit={submit}>
+        <form onSubmit={submit} className={doc.free ? "dc-single" : ""}>
           <div className="dc-sections">
             <section className="dc-section">
               <h3>Your request</h3>
@@ -174,76 +172,63 @@ function DocumentRequestForm() {
               </p>
             </section>
 
-            <section className="dc-section">
-              <h3>Payment</h3>
-              {doc.free ? (
-                <p className="dc-help">This document is free. Nothing to pay.</p>
-              ) : (
-                <>
-                  <div className="dc-seg" role="radiogroup" aria-label="Payment method">
-                    <button type="button" role="radio" aria-checked={method === "wallet"} className={method === "wallet" ? "on" : ""} onClick={() => setMethod("wallet")}>
-                      <Wallet size={15} aria-hidden="true" /> Wallet
-                    </button>
-                    <button type="button" role="radio" aria-checked={method === "card"} className={method === "card" ? "on" : ""} onClick={() => setMethod("card")}>
-                      <CreditCard size={15} aria-hidden="true" /> Card
-                    </button>
-                  </div>
+            {!doc.free && (
+              <section className="dc-section">
+                <h3>Payment</h3>
+                <div className="dc-seg" role="radiogroup" aria-label="Payment method">
+                  <button type="button" role="radio" aria-checked={method === "wallet"} className={method === "wallet" ? "on" : ""} onClick={() => setMethod("wallet")}>
+                    <Wallet size={15} aria-hidden="true" /> Wallet
+                  </button>
+                  <button type="button" role="radio" aria-checked={method === "card"} className={method === "card" ? "on" : ""} onClick={() => setMethod("card")} disabled={!doc.cardAvailable} title={doc.cardAvailable ? undefined : "Card payment is not set up yet"}>
+                    <CreditCard size={15} aria-hidden="true" /> Card
+                  </button>
+                </div>
 
-                  {method === "wallet" ? (
-                    <>
-                      <ul className="dc-pay">
-                        <li>
-                          <span>Your wallet</span>
-                          <b>{egp(doc.walletBalance)}</b>
-                        </li>
-                        <li>
-                          <span>After paying</span>
-                          <b className={enough ? "" : "short"}>{enough ? egp(doc.walletBalance - doc.fee) : "Not enough"}</b>
-                        </li>
-                      </ul>
-                      {!enough && (
-                        <p className="dc-help dc-warn">
-                          Your wallet does not cover this fee. Pay by card instead
-                          {user?.studentType === "advising" ? (
-                            <>
-                              {" "}
-                              or <Link to="/wallet">open your wallet</Link>
-                            </>
-                          ) : null}
-                          .
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <div className="dc-card-form">
-                      <label>
-                        <span>Card number</span>
-                        <input inputMode="numeric" autoComplete="cc-number" value={cardNumber} onChange={(e) => setCardNumber(e.target.value.replace(/\D/g, "").slice(0, 19).replace(/(\d{4})(?=\d)/g, "$1 "))} placeholder="1234 5678 9012 3456" />
-                      </label>
-                      <label>
-                        <span>Name on the card</span>
-                        <input autoComplete="cc-name" value={holder} onChange={(e) => setHolder(e.target.value)} maxLength={60} />
-                      </label>
-                      <div className="dc-two">
-                        <label>
-                          <span>Expiry (MM/YY)</span>
-                          <input inputMode="numeric" autoComplete="cc-exp" value={expiry} onChange={(e) => { const d = e.target.value.replace(/\D/g, "").slice(0, 4); setExpiry(d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d); }} placeholder="MM/YY" />
-                        </label>
-                        <label>
-                          <span>Security code</span>
-                          <input inputMode="numeric" autoComplete="cc-csc" value={cvc} onChange={(e) => setCvc(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="123" />
-                        </label>
-                      </div>
-                      <p className="dc-help">Test mode: 4242 4242 4242 4242 is approved, with any future date and 3 digits. Card details are never saved.</p>
-                    </div>
-                  )}
-                </>
-              )}
-              <p className="dc-total">
-                <span>You pay</span>
-                <b>{doc.free ? "Free" : egp(doc.fee)}</b>
-              </p>
-            </section>
+                {method === "wallet" ? (
+                  <>
+                    <ul className="dc-pay" aria-label="Wallet payment">
+                      <li>
+                        <span>Wallet balance</span>
+                        <b>{egp(doc.walletBalance)}</b>
+                      </li>
+                      <li>
+                        <span>This document</span>
+                        <b>− {egp(doc.fee)}</b>
+                      </li>
+                      <li className="dc-pay-result">
+                        <span>Balance left</span>
+                        <b className={enough ? "" : "short"}>{enough ? egp(doc.walletBalance - doc.fee) : "Not enough"}</b>
+                      </li>
+                    </ul>
+                    {!enough && (
+                      <p className="dc-help dc-warn" role="alert">
+                        Your wallet does not cover this fee.{doc.cardAvailable ? " Pay by card instead" : ""}
+                        {user?.studentType === "advising" ? (
+                          <>
+                            {doc.cardAvailable ? " or " : " "}
+                            <Link to="/wallet">open your wallet</Link>
+                          </>
+                        ) : null}
+                        .
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <div className="dc-secure">
+                    <Lock size={18} aria-hidden="true" />
+                    <p>
+                      You will be taken to <b>Paymob</b>, a secure payment page, to enter your card. Your card details are never shared with the university. Your request is sent as soon as the payment is confirmed.
+                    </p>
+                  </div>
+                )}
+                {!doc.cardAvailable && <p className="dc-help">Card payment is not set up yet. Pay from your wallet.</p>}
+
+                <p className="dc-total">
+                  <span>You pay</span>
+                  <b>{egp(doc.fee)}</b>
+                </p>
+              </section>
+            )}
           </div>
 
           <div className="dc-savebar">
@@ -251,7 +236,7 @@ function DocumentRequestForm() {
               Cancel
             </Link>
             <button type="submit" className="button primary" disabled={!canSubmit}>
-              {busy ? "Submitting..." : doc.free ? "Submit request" : `Pay ${egp(doc.fee)} and submit`}
+              {busy ? "Please wait..." : doc.free ? "Submit request" : method === "card" ? "Continue to payment" : `Pay ${egp(doc.fee)} and submit`}
             </button>
           </div>
         </form>

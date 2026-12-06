@@ -55,3 +55,11 @@ export async function submitDocumentRequest(data) {
 export async function getMyDocumentRequests() {
   return (await api.get("/documents/requests")).data.requests;
 }
+
+export async function getMyDocumentRequest(id) {
+  return (await api.get(`/documents/requests/${id}`)).data.request;
+}
+
+export async function cancelDocumentRequest(id) {
+  return (await api.post(`/documents/requests/${id}/cancel`)).data.request;
+}

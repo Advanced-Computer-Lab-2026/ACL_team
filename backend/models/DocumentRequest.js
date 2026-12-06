@@ -1,9 +1,9 @@
 import mongoose from "mongoose";
 
-export const REQUEST_STATUSES = ["Pending", "MoreInfoNeeded", "Approved", "Rejected", "Issued", "Cancelled"];
-export const PAYMENT_STATUSES = ["NotRequired", "Paid", "Refunded"];
+export const REQUEST_STATUSES = ["AwaitingPayment", "Pending", "MoreInfoNeeded", "Approved", "Rejected", "Issued", "Cancelled"];
+export const PAYMENT_STATUSES = ["NotRequired", "Pending", "Paid", "Failed", "Refunded"];
 // A request is "open" while it is still on its way to a document
-export const OPEN_STATUSES = ["Pending", "MoreInfoNeeded", "Approved"];
+export const OPEN_STATUSES = ["AwaitingPayment", "Pending", "MoreInfoNeeded", "Approved"];
 
 /*
 | A student's request for an official document (feature 4, step 3). What the document type said at the moment of the
@@ -44,11 +44,19 @@ const documentRequestSchema = new mongoose.Schema(
 
     paymentStatus: { type: String, enum: PAYMENT_STATUSES, required: true },
     amountPaid: { type: Number, default: 0, min: 0 },
-    // How the fee was paid. Only the last four digits of a card are ever kept.
+    // How the fee was paid. A card is entered on Paymob's own page: only the last four digits ever reach us.
     paymentMethod: { type: String, enum: ["none", "wallet", "card"], default: "none" },
     cardLast4: { type: String },
     cardBrand: { type: String },
-    paymentReference: { type: String },
+    // The card payment with Paymob: our reference for it, and what Paymob answers with
+    gateway: {
+      _id: false,
+      reference: { type: String },
+      amountPiastres: { type: Number },
+      intentionId: { type: String },
+      orderId: { type: String },
+      transactionId: { type: String },
+    },
     paymentTransaction: { type: mongoose.Schema.Types.ObjectId, ref: "WalletTransaction" },
     // true while the request is on its way; the index below allows one open request per student and document
     open: { type: Boolean, default: true },
@@ -59,6 +67,7 @@ const documentRequestSchema = new mongoose.Schema(
 
 documentRequestSchema.index({ student: 1, submittedAt: -1 });
 documentRequestSchema.index({ awaiting: 1, status: 1 });
+documentRequestSchema.index({ "gateway.reference": 1 }, { unique: true, sparse: true });
 documentRequestSchema.index({ student: 1, typeKey: 1 }, { unique: true, partialFilterExpression: { open: true } });
 
 export default mongoose.model("DocumentRequest", documentRequestSchema);

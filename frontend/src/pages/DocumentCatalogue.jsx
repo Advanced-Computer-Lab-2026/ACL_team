@@ -93,7 +93,8 @@ function MyRequests() {
               </li>
             ))}
           </ol>
-          <p className="dc-help">{r.fee === 0 ? "Free" : r.paymentMethod === "card" ? `${egp(r.fee)} paid by ${r.cardBrand} card ending ${r.cardLast4}` : `${egp(r.fee)} paid from your wallet`}</p>
+          {r.status === "AwaitingPayment" && <p className="dc-help dc-warn">Waiting for your card payment to be confirmed. If you did not finish paying, the request cancels itself after 30 minutes.</p>}
+          <p className="dc-help">{r.fee === 0 ? "Free" : r.paymentStatus === "Failed" ? "Not paid. Nothing was charged." : r.paymentMethod === "card" ? `${egp(r.fee)} paid by card${r.cardLast4 ? ` ending ${r.cardLast4}` : ""}` : `${egp(r.fee)} paid from your wallet`}</p>
         </article>
       ))}
     </div>

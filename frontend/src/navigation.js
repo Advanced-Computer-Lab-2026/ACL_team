@@ -67,6 +67,7 @@ const ROUTE_ACCESS = [
   // Milestone 3, feature 4: official documents
   { path: "/documents", roles: ["student"] },
   { path: "/documents/:key/request", roles: ["student"] },
+  { path: "/documents/payment/:id", roles: ["student"] },
   { path: "/document-types", roles: ["administrator"] },
   { path: "/document-types/new", roles: ["administrator"] },
   { path: "/document-types/:typeId", roles: ["administrator"] },

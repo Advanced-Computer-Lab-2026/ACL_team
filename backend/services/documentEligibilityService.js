@@ -3,6 +3,7 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import DocumentType, { DISCLOSURE_FIELDS, ELIGIBILITY_RULES } from "../models/DocumentType.js";
 import DocumentTemplate from "../models/DocumentTemplate.js";
 import User from "../models/User.js";
+import { paymobRuntime } from "./paymobAdapter.js";
 import GraduationPlan from "../models/GraduationPlan.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 
@@ -105,5 +106,5 @@ export async function catalogueEntryFor(user, key) {
   const entry = (await catalogueFor(user)).find((d) => d.key === String(key).toLowerCase());
   if (!entry) return null;
   const student = await User.findById(user._id).select("walletBalance").lean();
-  return { ...entry, walletBalance: student?.walletBalance ?? 0 };
+  return { ...entry, walletBalance: student?.walletBalance ?? 0, cardAvailable: paymobRuntime().config != null };
 }
