@@ -25,6 +25,7 @@ import pendingWorkRoutes from "./routes/pendingWorkRoutes.js";
 import slotChangeRequestRoutes from "./routes/slotChangeRequestRoutes.js";
 import projectAllocationRoutes from "./routes/projectAllocationRoutes.js";
 import courseProjectRoutes from "./routes/courseProjectRoutes.js";
+import documentRoutes from "./routes/documentRoutes.js";
 import swapRequestRoutes from "./routes/swapRequestRoutes.js";
 import advisingScheduleRoutes from "./routes/advisingScheduleRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
@@ -128,6 +129,7 @@ app.use("/api/schedule-history", scheduleHistoryRoutes);
 app.use("/api/slot-change-requests", slotChangeRequestRoutes);
 app.use("/api/project-allocation", projectAllocationRoutes);
 app.use("/api/course-projects", courseProjectRoutes);
+app.use("/api/documents", documentRoutes);
 app.use("/api/advising-schedules", advisingScheduleRoutes);
 
 // =========================

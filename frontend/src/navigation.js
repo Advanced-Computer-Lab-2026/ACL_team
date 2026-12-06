@@ -64,6 +64,8 @@ const ROUTE_ACCESS = [
   { path: "/course-projects", roles: ["coordinator", "administrator", "student"] },
   { path: "/course-projects/:projectId", roles: ["student"] },
   { path: "/group-finder", roles: ["student"] },
+  // Milestone 3, feature 4: official documents
+  { path: "/document-types", roles: ["administrator"] },
   { path: "/advising-schedules/:studentId", roles: ["advisor", "coordinator"] },
   { path: "/schedule-templates", roles: ["coordinator"] },
   { path: "/schedule-history", roles: ["coordinator", "administrator"] },

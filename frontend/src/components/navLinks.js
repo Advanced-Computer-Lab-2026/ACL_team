@@ -19,7 +19,7 @@ import {
   UsersRound,
   WalletCards,
 } from "lucide-react";
-import { Inbox } from "lucide-react";
+import { FileCheck, Inbox } from "lucide-react";
 
 export const NAV_LINKS = [
   {
@@ -151,6 +151,14 @@ export const NAV_LINKS = [
     label: "Team Projects",
     icon: UsersRound,
     roles: ["coordinator", "administrator", "student"],
+  },
+
+  // Milestone 3, feature 4: official documents
+  {
+    to: "/document-types",
+    label: "Official Documents",
+    icon: FileCheck,
+    roles: ["administrator"],
   },
 
   {

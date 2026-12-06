@@ -161,8 +161,12 @@ export async function listMyProjects(student) {
   const leading = memberships.filter((m) => m.role === "leader").map((m) => m.group?._id);
   const waiting = await JoinRequest.aggregate([{ $match: { group: { $in: leading }, status: "Pending" } }, { $group: { _id: "$group", n: { $sum: 1 } } }]);
   const waitingFor = new Map(waiting.map((w) => [String(w._id), w.n]));
+  // the people in each of those groups, so a student sees their team without opening anything
+  const teammates = await GroupMember.find({ group: { $in: memberships.map((m) => m.group?._id) }, membershipStatus: "Active" }).sort({ joinedAt: 1 }).populate("student", "fullName studentId").lean();
+  const teamOf = new Map();
+  for (const t of teammates) teamOf.set(String(t.group), [...(teamOf.get(String(t.group)) ?? []), { name: t.student?.fullName ?? "Student", studentId: t.student?.studentId ?? "", role: t.role }]);
   const requestIn = new Map(myRequests.map((r) => [String(r.project), r.group?.name ?? "a group"]));
-  const groupOf = new Map(memberships.map((m) => [String(m.project), { name: m.group?.name, role: m.role, memberCount: m.group?.memberCount ?? 0, origin: m.group?.origin ?? "students", pendingRequests: m.role === "leader" ? waitingFor.get(String(m.group?._id)) ?? 0 : 0 }]));
+  const groupOf = new Map(memberships.map((m) => [String(m.project), { name: m.group?.name, role: m.role, memberCount: m.group?.memberCount ?? 0, origin: m.group?.origin ?? "students", members: teamOf.get(String(m.group?._id)) ?? [], pendingRequests: m.role === "leader" ? waitingFor.get(String(m.group?._id)) ?? 0 : 0 }]));
   const invitedIn = new Map();
   for (const i of invitations) invitedIn.set(String(i.project), (invitedIn.get(String(i.project)) ?? 0) + 1);
 

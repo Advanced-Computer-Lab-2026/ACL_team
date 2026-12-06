@@ -1,0 +1,39 @@
+import api from "./api.js";
+
+// Verifiable official documents, step 1: the Administrator configures the types and templates
+
+export async function getDocumentMeta() {
+  return (await api.get("/documents/meta")).data;
+}
+
+export async function getDocumentTypes() {
+  return (await api.get("/documents/types")).data.types;
+}
+
+export async function createDocumentType(data) {
+  return (await api.post("/documents/types", data)).data.type;
+}
+
+export async function updateDocumentType(id, data) {
+  return (await api.patch(`/documents/types/${id}`, data)).data.type;
+}
+
+export async function setDocumentTypeActive(id, active) {
+  return (await api.post(`/documents/types/${id}/${active ? "activate" : "deactivate"}`)).data.type;
+}
+
+export async function getDocumentTemplates() {
+  return (await api.get("/documents/templates")).data.templates;
+}
+
+export async function getTemplateVersions(key) {
+  return (await api.get(`/documents/templates/${key}/versions`)).data.versions;
+}
+
+export async function saveDocumentTemplate(key, data) {
+  return (await api.post(`/documents/templates/${key}`, data)).data;
+}
+
+export async function getDocumentEvents() {
+  return (await api.get("/documents/events")).data.events;
+}

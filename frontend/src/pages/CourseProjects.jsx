@@ -313,6 +313,15 @@ function ProjectCard({ project, canEdit, student, onChange, onExpire }) {
           {project.finalization ? ` · formed automatically at close: ${project.finalization.mergedGroups} merged, ${project.finalization.studentsAdded} placed, ${project.finalization.leftoverGroups} leftover group${project.finalization.leftoverGroups === 1 ? "" : "s"}` : ""}
         </p>
       )}
+      {student && project.myGroup?.members?.length > 0 && (
+        <ul className="cp-team">
+          {project.myGroup.members.map((m) => (
+            <li key={m.studentId + m.name}>
+              <strong>{m.name}</strong> <small>{m.studentId}{m.role === "leader" ? " · leader" : ""}</small>
+            </li>
+          ))}
+        </ul>
+      )}
       {student && project.myGroup && project.myGroup.origin && project.myGroup.origin !== "students" && (
         <p className="cp-closed">
           <Users size={14} aria-hidden="true" /> Your group was arranged automatically when team formation closed.

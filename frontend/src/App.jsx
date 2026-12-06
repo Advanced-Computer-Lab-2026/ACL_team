@@ -46,6 +46,7 @@ import CourseOfferings from "./pages/CourseOfferings.jsx";
 import PendingWork from "./pages/PendingWork.jsx";
 import ProjectAllocation from "./pages/ProjectAllocation.jsx";
 import CourseProjects from "./pages/CourseProjects.jsx";
+import DocumentTypes from "./pages/DocumentTypes.jsx";
 import ProjectGroup from "./pages/ProjectGroup.jsx";
 import GroupFinder from "./pages/GroupFinder.jsx";
 import BuildSchedule from "./pages/BuildSchedule.jsx";
@@ -298,6 +299,11 @@ function App() {
                       <Route
                         path="/course-projects"
                         element={<CourseProjects />}
+                      />
+
+                      <Route
+                        path="/document-types"
+                        element={<DocumentTypes />}
                       />
 
                       <Route

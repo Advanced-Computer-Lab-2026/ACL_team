@@ -1,0 +1,22 @@
+.dc-card .dc-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.86rem; font-weight: 700; }
+.dc-step { padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); }
+.dc-step.auto { background: rgba(46, 157, 98, 0.15); color: #1f7a49; }
+.dc-arrow { color: var(--muted); }
+.dc-rules { display: flex; flex-wrap: wrap; gap: 6px; }
+.dc-rules span { padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: 0.78rem; }
+.dc-card.hidden { opacity: 0.65; border-top-color: var(--muted); }
+.dc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dc-chip { padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+.dc-chip.on { background: var(--blue); border-color: var(--blue); color: var(--on-primary); }
+.dc-modal-wide { width: min(760px, 100%) !important; }
+.dc-fieldset { display: grid; gap: 6px; font-size: 0.88rem; font-weight: 600; }
+.dc-fieldset > small { color: var(--muted); font-weight: 400; }
+.dc-tpl { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 760px) { .dc-tpl { grid-template-columns: 1fr; } }
+.dc-paper { padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px; background: #fff; color: #222; font-family: Georgia, serif; font-size: 0.9rem; line-height: 1.5; white-space: pre-wrap; }
+.dc-paper h4 { margin: 0 0 8px; font-size: 1.05rem; text-align: center; }
+.dc-ph { display: flex; flex-wrap: wrap; gap: 5px; }
+.dc-ph button { padding: 2px 8px; border: 1px dashed var(--border); border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 0.76rem; cursor: pointer; }
+.dc-ph button:hover { border-color: var(--blue); color: var(--blue); }
+.dc-versions { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 0.86rem; color: var(--muted); }
+.dc-versions b { color: var(--text); }

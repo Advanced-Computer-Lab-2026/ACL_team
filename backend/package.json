@@ -19,6 +19,8 @@
     "seed:unified": "node seed/unified/run.js",
     "seed:projects": "node seed/projects/run.js",
     "seed:groups": "node seed/groups/run.js",
+    "seed:documents": "node seed/documents/run.js",
+    "demo:groups": "node seed/groups/demoFinalize.js",
     "seed:topup": "node seed/topup/run.js",
     "seed:verify": "node seed/topup/verify.js",
     "probation:add": "node seed/probationTestStudent.js",
