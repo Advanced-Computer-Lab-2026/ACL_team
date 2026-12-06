@@ -1,0 +1,384 @@
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Lock, QrCode } from "lucide-react";
+
+import {
+  createDocumentType,
+  getDocumentMeta,
+  getDocumentTypes,
+  getTemplateVersions,
+  saveDocumentTemplate,
+  updateDocumentType,
+} from "../services/documentService.js";
+import { useToast } from "../components/feedbackContext.js";
+import "../styles/course-projects.css";
+import "../styles/documents.css";
+
+/*
+| One page to create or change a document type (feature 4, step 1): the settings, and the wording of the paper.
+| In the wording, fields are written in plain words between square brackets, like [Student name]. They are stored
+| as {{studentName}} and replaced by the real data when the document is issued.
+*/
+
+const message = (err, fallback) => err?.response?.data?.error?.message || err?.response?.data?.message || fallback;
+const formatDate = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+const ISSUERS = [
+  { id: "auto", flow: [], title: "The system, instantly", text: "Issued as soon as the student is eligible and has paid." },
+  { id: "advisor", flow: ["advisor"], title: "The student's advisor", text: "The advisor reviews the request, then it is issued." },
+  { id: "coordinator", flow: ["coordinator"], title: "The coordinator", text: "The coordinator reviews the request, then it is issued." },
+  { id: "both", flow: ["advisor", "coordinator"], title: "Advisor, then coordinator", text: "Both must approve, in this order." },
+];
+const issuerOf = (flow) => ISSUERS.find((i) => i.flow.join() === flow.join())?.id ?? "auto";
+
+const DEFAULT_BODY = "This is to certify that [Student name], student ID [Student ID], ...\n\nIssued on [Issue date] for: [Purpose].";
+
+// {{studentName}} <-> [Student name]
+const toLabels = (text, placeholders) => text.replace(/\{\{\s*(\w+)\s*\}\}/g, (all, key) => { const p = placeholders.find((x) => x.key === key); return p ? `[${p.label}]` : all; });
+const toKeys = (text, placeholders) => text.replace(/\[([^\]\n]+)\]/g, (all, label) => { const p = placeholders.find((x) => x.label === label.trim()); return p ? `{{${p.key}}}` : all; });
+
+// The document as the student will see it, with every field replaced by a sample and highlighted
+function Paper({ title, body, placeholders }) {
+  const bySample = Object.fromEntries(placeholders.map((p) => [p.label, p.sample]));
+  const parts = body.split(/(\[[^\]\n]+\])/g);
+  return (
+    <div className="dc-paper">
+      <div className="dc-letterhead">German University in Cairo</div>
+      <h4>{title || "Document title"}</h4>
+      <div className="dc-text">
+        {parts.map((part, i) => {
+          const label = part.startsWith("[") && part.endsWith("]") ? part.slice(1, -1).trim() : null;
+          return label && bySample[label] !== undefined ? <mark key={i}>{bySample[label]}</mark> : <Fragment key={i}>{part}</Fragment>;
+        })}
+      </div>
+      <div className="dc-seal">
+        <QrCode size={46} aria-hidden="true" />
+        <small>Document ID, issue date and a QR code to verify this document are added automatically.</small>
+      </div>
+    </div>
+  );
+}
+
+function DocumentTypeEditor() {
+  const { typeId } = useParams();
+  const creating = !typeId;
+  const navigate = useNavigate();
+  const toast = useToast();
+
+  const [meta, setMeta] = useState(null);
+  const [type, setType] = useState(null);
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState("settings");
+  const [busy, setBusy] = useState(false);
+
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [fee, setFee] = useState(0);
+  const [expires, setExpires] = useState(true);
+  const [validity, setValidity] = useState(90);
+  const [issuer, setIssuer] = useState("auto");
+  const [eligibility, setEligibility] = useState(["activeStudent"]);
+  const [disclosed, setDisclosed] = useState(["studentName", "issueDate"]);
+  const [requiresPurpose, setRequiresPurpose] = useState(true);
+
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState(DEFAULT_BODY);
+  const [note, setNote] = useState("");
+  const [versions, setVersions] = useState([]);
+  const area = useRef(null);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const [m, types] = await Promise.all([getDocumentMeta(), creating ? [] : getDocumentTypes()]);
+        if (!live) return;
+        setMeta(m);
+        if (creating) return;
+        const t = types.find((x) => x.id === typeId);
+        if (!t) return setError("This document type does not exist.");
+        setType(t);
+        setName(t.name);
+        setDescription(t.description);
+        setFee(t.fee);
+        setExpires(t.validityDays !== null);
+        setValidity(t.validityDays ?? 90);
+        setIssuer(issuerOf(t.approvalFlow));
+        setEligibility(t.eligibility);
+        setDisclosed(t.disclosedFields);
+        setRequiresPurpose(t.requiresPurpose);
+        setTitle(t.template?.title ?? "");
+        setBody(toLabels(t.template?.body ?? "", m.placeholders));
+        setVersions(await getTemplateVersions(t.templateKey));
+      } catch (err) {
+        if (live) setError(message(err, "The document type could not be loaded."));
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [typeId, creating]);
+
+  const flow = ISSUERS.find((i) => i.id === issuer).flow;
+  const ruleLabel = useMemo(() => Object.fromEntries((meta?.eligibilityRules ?? []).map((r) => [r.key, r.label])), [meta]);
+
+  // A field can only be used when this document guarantees the data behind it
+  const blockedReason = (p) => {
+    if (p.needsRule && !eligibility.includes(p.needsRule)) return `Needs the requirement "${ruleLabel[p.needsRule]}" (Settings tab)`;
+    if (p.needsApprover && !flow.includes(p.needsApprover)) return `Needs the ${p.needsApprover} to approve (Settings tab)`;
+    return null;
+  };
+
+  const insert = (p) => {
+    const el = area.current;
+    const at = el?.selectionStart ?? body.length;
+    const end = el?.selectionEnd ?? at;
+    setBody(`${body.slice(0, at)}[${p.label}]${body.slice(end)}`);
+    requestAnimationFrame(() => el?.focus());
+  };
+
+  const settings = () => ({
+    name,
+    description,
+    fee: Number(fee),
+    validityDays: expires ? Number(validity) : null,
+    approvalFlow: flow,
+    eligibility,
+    disclosedFields: disclosed,
+    requiresPurpose,
+  });
+
+  async function run(work, done) {
+    setBusy(true);
+    try {
+      await work();
+      toast.success(done);
+    } catch (err) {
+      toast.error(message(err, "It could not be saved."), "Not saved");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const create = () =>
+    run(async () => {
+      await createDocumentType({ ...settings(), template: { title: title || name, body: toKeys(body, meta.placeholders) } });
+      navigate("/document-types");
+    }, "Document created.");
+
+  const saveSettings = () =>
+    run(async () => {
+      const saved = await updateDocumentType(type.id, settings());
+      setType(saved);
+    }, "Settings saved.");
+
+  const saveWording = () =>
+    run(async () => {
+      await saveDocumentTemplate(type.templateKey, { title, body: toKeys(body, meta.placeholders), note });
+      setNote("");
+      setVersions(await getTemplateVersions(type.templateKey));
+      setType((await getDocumentTypes()).find((x) => x.id === type.id));
+    }, "Wording saved as a new version. Documents issued earlier keep their old wording.");
+
+  const toggle = (list, setList, key) => setList(list.includes(key) ? list.filter((k) => k !== key) : [...list, key]);
+
+  if (error)
+    return (
+      <div className="cp-page">
+        <Link to="/document-types" className="gw-back">
+          <ArrowLeft size={16} aria-hidden="true" /> Back to official documents
+        </Link>
+        <p className="error-message" role="alert">
+          {error}
+        </p>
+      </div>
+    );
+  if (!meta || (!creating && !type)) return <p className="cp-note">Loading...</p>;
+
+  return (
+    <div className="cp-page dc-edit">
+      <Link to="/document-types" className="gw-back">
+        <ArrowLeft size={16} aria-hidden="true" /> Back to official documents
+      </Link>
+
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">ADMINISTRATOR · OFFICIAL DOCUMENTS</p>
+          <h1>{creating ? "New document" : type.name}</h1>
+          <p className="page-description">{creating ? "Describe the document, then write what it says." : "Change how this document is issued, or what it says."}</p>
+        </div>
+      </div>
+
+      <div className="template-tabs" role="tablist">
+        {[["settings", "1 · Settings"], ["wording", "2 · Wording of the document"]].map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "settings" && (
+        <div className="dc-sections">
+          <section className="dc-section">
+            <h3>About this document</h3>
+            <label>
+              <span>Name</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />
+            </label>
+            <label>
+              <span>What students are told about it</span>
+              <textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} rows={2} />
+            </label>
+            <label className="dc-check">
+              <input type="checkbox" checked={requiresPurpose} onChange={(e) => setRequiresPurpose(e.target.checked)} />
+              <span>Ask the student what the document is for</span>
+            </label>
+          </section>
+
+          <section className="dc-section">
+            <h3>Cost and validity</h3>
+            <div className="cp-two">
+              <label>
+                <span>Fee in EGP (0 means free)</span>
+                <input type="number" min="0" max="10000" step="0.01" value={fee} onChange={(e) => setFee(e.target.value)} />
+              </label>
+              <label>
+                <span>Valid for</span>
+                <span className="dc-inline">
+                  <input type="number" min="1" max="3650" value={validity} onChange={(e) => setValidity(e.target.value)} disabled={!expires} />
+                  <em>days</em>
+                </span>
+              </label>
+            </div>
+            <label className="dc-check">
+              <input type="checkbox" checked={!expires} onChange={(e) => setExpires(!e.target.checked)} />
+              <span>This document never expires</span>
+            </label>
+          </section>
+
+          <section className="dc-section">
+            <h3>Who issues it?</h3>
+            <div className="dc-radios" role="radiogroup" aria-label="Who issues it">
+              {ISSUERS.map((i) => (
+                <label key={i.id} className={`dc-radio${issuer === i.id ? " on" : ""}`}>
+                  <input type="radio" name="issuer" checked={issuer === i.id} onChange={() => setIssuer(i.id)} />
+                  <strong>{i.title}</strong>
+                  <small>{i.text}</small>
+                </label>
+              ))}
+            </div>
+          </section>
+
+          <section className="dc-section">
+            <h3>Who is allowed to ask for it?</h3>
+            <p className="dc-help">The system checks these before any payment. A student who does not qualify is told why and is not charged.</p>
+            <div className="dc-list">
+              {meta.eligibilityRules.map((r) => (
+                <label key={r.key} className="dc-check">
+                  <input type="checkbox" checked={eligibility.includes(r.key)} onChange={() => toggle(eligibility, setEligibility, r.key)} />
+                  <span>
+                    <strong>{r.label}</strong>
+                    <small>{r.description}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </section>
+
+          <section className="dc-section">
+            <h3>What a QR scan shows</h3>
+            <p className="dc-help">Anyone who scans the code sees whether the document is genuine and valid, its type, and who issued it. They also see what you tick below, and never grades or other private records.</p>
+            <div className="dc-list dc-row">
+              {meta.disclosureFields.map((f) => (
+                <label key={f.key} className="dc-check">
+                  <input type="checkbox" checked={disclosed.includes(f.key)} onChange={() => toggle(disclosed, setDisclosed, f.key)} />
+                  <span>{f.label}</span>
+                </label>
+              ))}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {tab === "wording" && (
+        <div className="dc-wording">
+          <div className="dc-editor">
+            <label>
+              <span>Title at the top of the document</span>
+              <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={name || "Document title"} />
+            </label>
+
+            <div>
+              <strong className="dc-label">Write the text</strong>
+              <p className="dc-help">Type normally. A blank line starts a new paragraph. To put the student's own data in, press one of the buttons below; it adds a field in square brackets that the system replaces when the document is issued.</p>
+              <textarea ref={area} value={body} onChange={(e) => setBody(e.target.value)} rows={12} maxLength={4000} aria-label="Text of the document" />
+            </div>
+
+            <div>
+              <strong className="dc-label">Add a field</strong>
+              <div className="dc-fields">
+                {meta.placeholders.map((p) => {
+                  const reason = blockedReason(p);
+                  return (
+                    <button key={p.key} type="button" className="dc-field" disabled={Boolean(reason)} title={reason ?? `Adds [${p.label}]`} onClick={() => insert(p)}>
+                      {reason && <Lock size={11} aria-hidden="true" />} {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="dc-help">A greyed button needs a setting first. For example the GPA needs "Has graded courses" ticked in Settings.</p>
+            </div>
+
+            {!creating && (
+              <label>
+                <span>What did you change? (optional)</span>
+                <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
+              </label>
+            )}
+          </div>
+
+          <div className="dc-side">
+            <strong className="dc-label">How it will look</strong>
+            <Paper title={title || name} body={body} placeholders={meta.placeholders} />
+            <p className="dc-help">The highlighted words are sample data.</p>
+            {!creating && versions.length > 0 && (
+              <>
+                <strong className="dc-label">Earlier versions</strong>
+                <ul className="dc-versions">
+                  {versions.map((v) => (
+                    <li key={v.version}>
+                      <b>Version {v.version}</b>
+                      {v.active ? " (current)" : ""} · {v.createdBy} · {formatDate(v.createdAt)}
+                      {v.note ? ` · ${v.note}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="dc-savebar">
+        <Link to="/document-types" className="button secondary">
+          Cancel
+        </Link>
+        {creating ? (
+          <button type="button" className="button primary" disabled={busy} onClick={create}>
+            {busy ? "Saving..." : "Create document"}
+          </button>
+        ) : tab === "settings" ? (
+          <button type="button" className="button primary" disabled={busy} onClick={saveSettings}>
+            {busy ? "Saving..." : "Save settings"}
+          </button>
+        ) : (
+          <button type="button" className="button primary" disabled={busy} onClick={saveWording}>
+            {busy ? "Saving..." : "Save wording as a new version"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default DocumentTypeEditor;

@@ -20,3 +20,44 @@
 .dc-ph button:hover { border-color: var(--blue); color: var(--blue); }
 .dc-versions { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 0.86rem; color: var(--muted); }
 .dc-versions b { color: var(--text); }
+
+/* the editing page */
+.dc-edit { max-width: 1100px; }
+.dc-sections { display: grid; gap: 14px; max-width: 760px; }
+.dc-section { display: grid; gap: 12px; padding: 18px 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.dc-section h3 { margin: 0; font-size: 1.05rem; }
+.dc-section label { display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600; }
+.dc-section input[type="text"], .dc-section input:not([type]), .dc-section input[type="number"], .dc-section textarea, .dc-editor input, .dc-editor textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 400; }
+.dc-help { margin: 0; color: var(--muted); font-size: 0.86rem; line-height: 1.45; font-weight: 400; }
+.dc-inline { display: flex !important; align-items: center; gap: 8px !important; }
+.dc-inline em { color: var(--muted); font-style: normal; font-weight: 400; }
+.dc-check { display: flex !important; align-items: flex-start; gap: 10px !important; font-weight: 400 !important; }
+.dc-check input { width: auto !important; margin-top: 3px; }
+.dc-check strong { display: block; font-weight: 700; }
+.dc-check small { display: block; color: var(--muted); }
+.dc-list { display: grid; gap: 10px; }
+.dc-list.dc-row { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.dc-radios { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.dc-radio { position: relative; display: grid !important; gap: 3px !important; padding: 12px 14px 12px 38px; border: 2px solid var(--border); border-radius: 14px; cursor: pointer; font-weight: 400 !important; }
+.dc-radio input { position: absolute; left: 13px; top: 15px; width: auto !important; }
+.dc-radio strong { font-weight: 700; }
+.dc-radio small { color: var(--muted); }
+.dc-radio.on { border-color: var(--blue); background: var(--accent-soft); }
+.dc-wording { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 900px) { .dc-wording { grid-template-columns: 1fr; } }
+.dc-editor { display: grid; gap: 16px; }
+.dc-editor label { display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600; }
+.dc-editor textarea { line-height: 1.55; resize: vertical; }
+.dc-label { display: block; margin-bottom: 4px; font-size: 0.92rem; }
+.dc-fields { display: flex; flex-wrap: wrap; gap: 7px; margin: 6px 0; }
+.dc-field { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border: 1px solid var(--blue); border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font: inherit; font-size: 0.84rem; font-weight: 700; cursor: pointer; }
+.dc-field:disabled { border-color: var(--border); background: none; color: var(--muted); cursor: not-allowed; }
+.dc-side { display: grid; gap: 8px; position: sticky; top: 12px; }
+.dc-paper { display: grid; gap: 12px; padding: 26px 30px; border: 1px solid var(--border); border-radius: 6px; background: #fff; color: #1d1d1d; font-family: Georgia, "Times New Roman", serif; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12); white-space: normal; }
+.dc-letterhead { text-align: center; font-size: 0.74rem; letter-spacing: 0.14em; text-transform: uppercase; color: #777; border-bottom: 1px solid #ddd; padding-bottom: 10px; }
+.dc-paper h4 { margin: 4px 0; text-align: center; font-size: 1.25rem; }
+.dc-text { white-space: pre-wrap; font-size: 0.95rem; line-height: 1.65; }
+.dc-text mark { background: #fff1b8; color: inherit; padding: 0 3px; border-radius: 3px; }
+.dc-seal { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding-top: 12px; border-top: 1px dashed #ccc; color: #777; }
+.dc-savebar { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 10px; padding: 12px 0; background: linear-gradient(transparent, var(--bg, #fff) 30%); }
+.dc-savebar .button { text-decoration: none; }
