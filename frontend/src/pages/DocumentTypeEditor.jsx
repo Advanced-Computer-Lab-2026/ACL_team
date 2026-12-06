@@ -87,6 +87,18 @@ function Paper({ title, body, placeholders }) {
   );
 }
 
+// A text box that grows with its text, so it never shows a scrollbar
+function AutoText({ value, onChange, ...rest }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 2}px`;
+  }, [value]);
+  return <textarea ref={ref} value={value} onChange={onChange} rows={1} className="dc-auto" {...rest} />;
+}
+
 function DocumentTypeEditor() {
   const { typeId } = useParams();
   const creating = !typeId;
@@ -266,7 +278,7 @@ function DocumentTypeEditor() {
             </label>
             <label>
               <span>What students are told about it</span>
-              <textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} rows={2} />
+              <AutoText value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} />
             </label>
           </section>
 
@@ -295,26 +307,23 @@ function DocumentTypeEditor() {
             <h3>Who issues it?</h3>
             <div className="dc-radios" role="radiogroup" aria-label="Who issues it">
               {ISSUERS.map((i) => (
-                <label key={i.id} className={`dc-radio${issuer === i.id ? " on" : ""}`}>
+                <label key={i.id} className={`dc-radio${issuer === i.id ? " on" : ""}`} title={i.text}>
                   <input type="radio" name="issuer" checked={issuer === i.id} onChange={() => setIssuer(i.id)} />
                   <strong>{i.title}</strong>
-                  <small>{i.text}</small>
                 </label>
               ))}
             </div>
+            <p className="dc-help">{ISSUERS.find((i) => i.id === issuer).text}</p>
           </section>
 
           <section className="dc-section">
             <h3>Who is allowed to ask for it?</h3>
-            <p className="dc-help">The system checks these before any payment. A student who does not qualify is told why and is not charged.</p>
+            <p className="dc-help">Checked before any payment. A student who does not qualify is told why and is not charged. Hover a rule to read what it checks.</p>
             <div className="dc-list">
               {meta.eligibilityRules.map((r) => (
-                <label key={r.key} className="dc-check">
+                <label key={r.key} className="dc-check" title={r.description}>
                   <input type="checkbox" checked={eligibility.includes(r.key)} onChange={() => toggle(eligibility, setEligibility, r.key)} />
-                  <span>
-                    <strong>{r.label}</strong>
-                    <small>{r.description}</small>
-                  </span>
+                  <span>{r.label}</span>
                 </label>
               ))}
             </div>

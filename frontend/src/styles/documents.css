@@ -24,7 +24,7 @@
 /* the editing page */
 .dc-edit { max-width: none; grid-template-columns: minmax(0, 1fr); }
 .dc-section, .dc-editor, .dc-side { min-width: 0; }
-.dc-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); grid-auto-rows: 1fr; gap: 14px; align-items: stretch; }
+.dc-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); grid-auto-rows: 1fr; gap: 12px; align-items: stretch; }
 .dc-section { display: grid; gap: 12px; padding: 18px 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
 .dc-section h3 { margin: 0; font-size: 1.05rem; }
 .dc-section label { display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600; }
@@ -95,3 +95,27 @@
 .dc-cat.on { background: var(--blue); border-color: var(--blue); color: var(--on-primary); }
 .dc-cat span { min-width: 17px; padding: 0 5px; border-radius: 999px; background: #2e9d62; color: #fff; font-size: 0.72rem; }
 .dc-picker .dc-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; margin: 0; }
+
+/* compact settings cards: everything fits, nothing scrolls inside a card */
+.dc-sections .dc-section { gap: 8px; padding: 12px 14px; border-radius: 14px; }
+.dc-sections .dc-section h3 { font-size: 0.98rem; }
+.dc-sections .dc-section label { font-size: 0.84rem; gap: 3px; }
+.dc-sections .dc-section input[type="text"], .dc-sections .dc-section input:not([type]), .dc-sections .dc-section input[type="number"], .dc-sections .dc-section textarea { padding: 6px 9px; border-radius: 9px; }
+.dc-sections .dc-help { font-size: 0.78rem; line-height: 1.35; }
+.dc-sections .dc-list { gap: 6px; }
+.dc-sections .dc-list.dc-row { grid-template-columns: 1fr; }
+.dc-sections .dc-check small { font-size: 0.74rem; line-height: 1.3; }
+.dc-sections .dc-radios { gap: 6px; }
+.dc-sections .dc-radio { padding: 8px 10px 8px 32px; border-radius: 11px; }
+.dc-sections .dc-radio input { left: 10px; top: 11px; }
+.dc-sections .dc-radio strong { font-size: 0.86rem; }
+.dc-sections .dc-radio small { font-size: 0.74rem; line-height: 1.3; }
+.dc-sections .cp-two { grid-template-columns: 1fr; gap: 8px; }
+.dc-summary { font-size: 0.82rem; gap: 4px; }
+.dc-auto { resize: none; overflow: hidden; min-height: 34px; }
+
+.dc-sections .dc-radio small { display: block; }
+.dc-sections .dc-check { cursor: default; }
+
+.dc-sections .dc-radio { padding: 7px 10px 7px 32px; }
+.dc-sections .dc-radio input { top: 9px; }
