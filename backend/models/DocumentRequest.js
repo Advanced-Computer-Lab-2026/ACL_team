@@ -44,6 +44,11 @@ const documentRequestSchema = new mongoose.Schema(
 
     paymentStatus: { type: String, enum: PAYMENT_STATUSES, required: true },
     amountPaid: { type: Number, default: 0, min: 0 },
+    // How the fee was paid. Only the last four digits of a card are ever kept.
+    paymentMethod: { type: String, enum: ["none", "wallet", "card"], default: "none" },
+    cardLast4: { type: String },
+    cardBrand: { type: String },
+    paymentReference: { type: String },
     paymentTransaction: { type: mongoose.Schema.Types.ObjectId, ref: "WalletTransaction" },
     // true while the request is on its way; the index below allows one open request per student and document
     open: { type: Boolean, default: true },

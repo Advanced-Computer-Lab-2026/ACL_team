@@ -147,3 +147,25 @@
 .dc-steps li.current { color: var(--text); font-weight: 800; }
 .dc-steps li.current i { border-color: var(--blue); background: var(--blue); }
 .dc-steps li.stopped { color: #b3302c; }
+
+/* clickable catalogue cards */
+.dc-link { color: inherit; text-decoration: none; cursor: pointer; transition: transform 0.12s, box-shadow 0.12s; }
+.dc-link:hover, .dc-link:focus-visible { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.12); border-color: var(--blue); }
+.dc-go { display: inline-flex; align-items: center; gap: 2px; margin-top: auto; color: var(--blue); font-weight: 800; font-size: 0.86rem; }
+
+/* request form: same cards as the settings page */
+.dc-sections + .dc-savebar { margin-top: 12px; }
+.dc-info { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 0.84rem; color: var(--muted); }
+.dc-info li { display: flex; align-items: center; gap: 8px; }
+.dc-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; }
+.dc-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 10px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: inherit; font-size: 0.86rem; font-weight: 700; cursor: pointer; }
+.dc-seg button.on { background: var(--blue); color: var(--on-primary); }
+.dc-card-form { display: grid; gap: 8px; }
+.dc-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dc-warn { color: #8a5a0a; }
+.dc-total { display: flex; justify-content: space-between; align-items: baseline; margin: auto 0 0; padding-top: 8px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.86rem; }
+.dc-total b { color: var(--text); font-size: 1.15rem; }
+.dc-sections .dc-section select, .dc-sections .dc-section input { width: 100%; padding: 6px 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; font-weight: 400; }
+.dc-sections .dc-section input[type="checkbox"], .dc-sections .dc-section input[type="radio"] { width: auto; }
+.dc-sections .dc-fieldset > span { font-size: 0.84rem; font-weight: 600; }
+.dc-sections .dc-pay li b { font-size: 0.98rem; }

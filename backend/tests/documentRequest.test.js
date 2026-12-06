@@ -224,6 +224,61 @@ describe("Official documents - requests", { concurrency: false }, () => {
     assert.equal(await DocumentRequest.countDocuments({ typeKey: { $in: ["paid-a", "paid-b"] } }), 1);
   });
 
+
+  const card = (number = "4242 4242 4242 4242", extra = {}) => ({ number, expMonth: 12, expYear: new Date().getFullYear() + 2, cvc: "123", holder: "Ready Student", ...extra });
+
+  test("a document can be paid by card instead of the wallet, and the card itself is never kept", async () => {
+    await User.updateOne({ email: BARE }, { walletBalance: 5 });
+    const eligible = await User.findOne({ email: PROB });
+    await User.updateOne({ _id: eligible._id }, { walletBalance: 77 });
+    const txBefore = await WalletTransaction.countDocuments({ student: eligible._id, relatedType: "documentRequest" });
+    const res = await ask(PROB, "paid-b", { paymentMethod: "card", card: card() });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.request.paymentMethod, "card");
+    assert.equal(res.body.request.cardLast4, "4242");
+    assert.equal(res.body.request.cardBrand, "Visa");
+    assert.equal(res.body.request.paymentStatus, "Paid");
+    // the wallet was not touched and no wallet transaction was written
+    assert.equal(await wallet(PROB), 77);
+    assert.equal(await WalletTransaction.countDocuments({ student: eligible._id, relatedType: "documentRequest" }), txBefore);
+    const stored = await DocumentRequest.findOne({ requestId: res.body.request.requestId });
+    assert.match(stored.paymentReference, /^CARD-[0-9A-F]{10}$/);
+    // nothing in the database or the log holds the card number or code
+    const everything = JSON.stringify([await DocumentRequest.find().lean(), await DocumentEvent.find().lean(), await Notification.find().lean()]);
+    assert.equal(everything.includes("4242424242424242"), false);
+    assert.equal(everything.includes("4242 4242 4242 4242"), false);
+    assert.ok(await DocumentEvent.findOne({ summary: /card ending 4242/ }));
+  });
+
+  test("a declined card, a bad number and an expired card stop the request without charging anything", async () => {
+    const others = await User.findOne({ email: READY });
+    await User.updateOne({ _id: others._id }, { walletBalance: 900 });
+    const declined = await ask(READY, "paid-a", { paymentMethod: "card", card: card("4000 0000 0000 0002") });
+    assert.equal(declined.status, 402);
+    assert.equal(declined.body.error.code, "CARD_DECLINED");
+    const noFunds = await ask(READY, "paid-a", { paymentMethod: "card", card: card("4000000000009995") });
+    assert.equal(noFunds.body.error.code, "CARD_DECLINED");
+    assert.equal((await ask(READY, "paid-a", { paymentMethod: "card", card: card("1234 5678 9012 3456") })).body.error.code, "CARD_INVALID");
+    assert.equal((await ask(READY, "paid-a", { paymentMethod: "card", card: card("4242424242424242", { expYear: 2020 }) })).body.error.code, "CARD_INVALID");
+    assert.equal((await ask(READY, "paid-a", { paymentMethod: "card", card: card("4242424242424242", { cvc: "1" }) })).body.error.code, "CARD_INVALID");
+    assert.equal((await ask(READY, "paid-a", { paymentMethod: "card" })).body.error.code, "CARD_INVALID");
+    assert.equal(await wallet(READY), 900);
+    assert.equal(await DocumentRequest.countDocuments({ student: others._id, typeKey: "paid-a" }), 0);
+  });
+
+  test("a free document needs no payment method, even if a card is sent", async () => {
+    const res = await ask(BARE, "enrollment-certificate", { paymentMethod: "card", card: card() });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.request.paymentMethod, "none");
+    assert.equal(res.body.request.paymentStatus, "NotRequired");
+  });
+
+  test("a student who pays by card does not need money in the wallet", async () => {
+    const res = await ask(BARE, "paid-a", { paymentMethod: "card", card: card() });
+    assert.equal(res.status, 201);
+    assert.equal(await wallet(BARE), 5);
+  });
+
   test("a student sees only their own requests, newest first, with where each one stands", async () => {
     const mine = (await call("GET", "/requests", READY)).body.requests;
     assert.ok(mine.length >= 4);
@@ -231,14 +286,15 @@ describe("Official documents - requests", { concurrency: false }, () => {
     assert.ok(mine.some((r) => r.status === "Pending" && r.awaiting === "advisor"));
     for (let i = 1; i < mine.length; i++) assert.ok(new Date(mine[i - 1].submittedAt) >= new Date(mine[i].submittedAt));
     const bare = (await call("GET", "/requests", BARE)).body.requests;
-    assert.equal(bare.length, 0);
+    assert.equal(bare.length, await DocumentRequest.countDocuments({ student: (await User.findOne({ email: BARE }))._id }));
+    assert.ok(bare.every((r) => !mine.some((m) => m.id === r.id)));
     assert.equal((await call("GET", "/requests", "admin@guc.edu.eg")).status, 403);
   });
 
   test("the request form can read one document with the student's wallet", async () => {
     const res = await call("GET", "/catalogue/official-transcript", READY);
     assert.equal(res.status, 200);
-    assert.equal(res.body.document.walletBalance, 50);
+    assert.equal(res.body.document.walletBalance, 900);
     assert.equal(res.body.document.fee, 150);
     assert.equal((await call("GET", "/catalogue/nothing", READY)).status, 404);
   });

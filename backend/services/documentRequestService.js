@@ -8,6 +8,7 @@ import DocumentType from "../models/DocumentType.js";
 import User from "../models/User.js";
 import WalletTransaction from "../models/WalletTransaction.js";
 import { DocumentError } from "./documentConfigService.js";
+import { cardProblem, chargeCard, voidCharge } from "./documentCardGateway.js";
 import { evaluateEligibility } from "./documentEligibilityService.js";
 import { createNotification, notifyRole } from "./notificationService.js";
 
@@ -71,14 +72,27 @@ export async function submitRequest(user, body = {}) {
   if (type.approvalFlow.includes("advisor") && !student.assignedAdvisor) fail(422, "NO_ADVISOR", "This document needs your advisor's approval, and no advisor is assigned to you yet.");
   if (await DocumentRequest.exists({ student: student._id, typeKey: type.key, open: true })) fail(409, "ALREADY_REQUESTED", "You already have an open request for this document.");
 
-  // 4. payment: one conditional update, so two requests at once cannot overspend the wallet
+  // 4. payment, by wallet or by card. Nothing has been created yet, so a failure leaves no trace.
   const fee = type.fee;
+  const method = fee === 0 ? "none" : body.paymentMethod === "card" ? "card" : "wallet";
   let balanceAfter = student.walletBalance ?? 0;
-  if (fee > 0) {
+  let card = null;
+  if (method === "wallet") {
+    // one conditional update, so two requests at once cannot overspend the wallet
     const paid = await User.findOneAndUpdate({ _id: student._id, walletBalance: { $gte: fee } }, { $inc: { walletBalance: -fee } }, { new: true }).select("walletBalance");
     if (!paid) fail(402, "INSUFFICIENT_FUNDS", `This document costs ${money(fee)} and your wallet has ${money(student.walletBalance ?? 0)}. Nothing was charged.`);
     balanceAfter = paid.walletBalance;
+  } else if (method === "card") {
+    const problem = cardProblem(body.card);
+    if (problem) fail(400, "CARD_INVALID", problem);
+    const charge = await chargeCard({ card: body.card, amount: fee });
+    if (!charge.approved) fail(402, "CARD_DECLINED", `${charge.reason} Nothing was charged.`);
+    card = charge;
   }
+  const giveBack = async () => {
+    if (method === "wallet") await refund(student._id, fee);
+    if (method === "card") await voidCharge(card?.reference);
+  };
 
   // 5. create and route
   const autoIssue = type.approvalFlow.length === 0;
@@ -103,21 +117,24 @@ export async function submitRequest(user, body = {}) {
       awaiting: autoIssue ? null : type.approvalFlow[0],
       paymentStatus: fee > 0 ? "Paid" : "NotRequired",
       amountPaid: fee,
+      paymentMethod: method,
+      ...(card ? { cardLast4: card.last4, cardBrand: card.brand, paymentReference: card.reference } : {}),
     });
-    if (fee > 0) {
+    if (method === "wallet") {
       const tx = await WalletTransaction.create({ student: student._id, type: "debit", amount: fee, description: `Official document: ${type.name} (${request.requestId})`, balanceAfter, relatedType: "documentRequest", relatedId: request._id });
       request.paymentTransaction = tx._id;
       await request.save();
     }
   } catch (error) {
-    if (fee > 0) await refund(student._id, fee);
+    await giveBack();
     if (request) await DocumentRequest.deleteOne({ _id: request._id });
     if (isDuplicateKey(error)) fail(409, "ALREADY_REQUESTED", "You already have an open request for this document.");
     throw error;
   }
 
   await event("Request submitted", `${student.fullName} asked for "${type.name}"${purpose ? ` (${purpose})` : ""}.`, request, student._id);
-  if (fee > 0) await event("Payment received", `${money(fee)} paid from the wallet.`, request, student._id);
+  if (method === "wallet") await event("Payment received", `${money(fee)} paid from the wallet.`, request, student._id);
+  if (method === "card") await event("Payment received", `${money(fee)} paid by ${card.brand} card ending ${card.last4} (${card.reference}).`, request, student._id);
 
   if (autoIssue) {
     await event("Approved automatically", "No approval is needed for this document; it goes straight to issuing.", request);
@@ -170,6 +187,9 @@ export function requestView(r) {
     language: r.language,
     fee: r.fee,
     paymentStatus: r.paymentStatus,
+    paymentMethod: r.paymentMethod ?? "none",
+    cardLast4: r.cardLast4 ?? null,
+    cardBrand: r.cardBrand ?? null,
     status: r.status,
     statusLabel: STATUS_LABEL[r.status] ?? r.status,
     awaiting: r.awaiting ?? null,

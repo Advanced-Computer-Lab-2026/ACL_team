@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowRight, Check, Hourglass, X, Zap } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Hourglass, X, Zap } from "lucide-react";
 
 import { getDocumentCatalogue, getMyDocumentRequests } from "../services/documentService.js";
 import "../styles/course-projects.css";
@@ -40,7 +40,7 @@ function DocumentCard({ doc }) {
   }
 
   return (
-    <article className="cp-card dc-card open">
+    <Link to={`/documents/${doc.key}/request`} className="cp-card dc-card open dc-link" aria-label={`Request ${doc.name}`}>
       <header>
         <h3>{doc.name}</h3>
         <span className="cp-code">{doc.free ? "Free" : `${doc.fee} EGP`}</span>
@@ -55,10 +55,10 @@ function DocumentCard({ doc }) {
           <Hourglass size={15} aria-hidden="true" /> {doc.validityDays ? `Valid for ${doc.validityDays} days` : "Never expires"}
         </div>
       </div>
-      <Link to={`/documents/${doc.key}/request`} className="button primary dc-request-btn">
-        Request
-      </Link>
-    </article>
+      <span className="dc-go">
+        Request this document <ChevronRight size={15} aria-hidden="true" />
+      </span>
+    </Link>
   );
 }
 
@@ -93,7 +93,7 @@ function MyRequests() {
               </li>
             ))}
           </ol>
-          <p className="dc-help">{r.fee === 0 ? "Free" : `${egp(r.fee)} paid from your wallet`}</p>
+          <p className="dc-help">{r.fee === 0 ? "Free" : r.paymentMethod === "card" ? `${egp(r.fee)} paid by ${r.cardBrand} card ending ${r.cardLast4}` : `${egp(r.fee)} paid from your wallet`}</p>
         </article>
       ))}
     </div>
