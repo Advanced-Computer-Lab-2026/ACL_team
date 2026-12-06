@@ -71,3 +71,13 @@
 .dc-field:not(:disabled):hover { background: var(--blue); color: var(--on-primary); }
 .dc-field:not(:disabled):hover small { color: var(--on-primary); }
 .dc-field.locked { opacity: 0.75; }
+
+.dc-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.dc-filter { display: inline-flex; align-items: center; gap: 5px; padding: 3px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font: inherit; font-size: 0.8rem; cursor: pointer; }
+.dc-filter b { color: var(--text); }
+.dc-filter:hover { border-color: var(--blue); }
+.dc-filter.on { background: var(--blue); border-color: var(--blue); color: var(--on-primary); }
+.dc-filter.on b { color: var(--on-primary); }
+.dc-filter.clear { border-style: dashed; }
+.dc-field.used { border-color: #2e9d62; background: rgba(46, 157, 98, 0.12); color: #1f7a49; }
+.dc-field.used small { color: #1f7a49; }

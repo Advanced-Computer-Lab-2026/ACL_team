@@ -114,6 +114,7 @@ function DocumentTypes() {
   const [types, setTypes] = useState(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("types");
+  const [filter, setFilter] = useState("");
   const [version, setVersion] = useState(0);
 
   const reload = useCallback(async () => {
@@ -132,6 +133,7 @@ function DocumentTypes() {
     reload();
   }, [reload]);
 
+  const shown = types?.filter((t) => (filter === "available" ? t.active : filter === "hidden" ? !t.active : filter === "auto" ? t.autoIssue && t.active : true));
   const count = (active) => types?.filter((t) => t.active === active).length ?? 0;
 
   return (
@@ -156,10 +158,21 @@ function DocumentTypes() {
       )}
 
       {types && (
-        <div className="cp-summary">
-          <div><b>{count(true)}</b> available to students</div>
-          <div><b>{count(false)}</b> hidden</div>
-          <div><b>{types.filter((t) => t.autoIssue && t.active).length}</b> issued automatically</div>
+        <div className="dc-filters" role="group" aria-label="Filter the documents">
+          {[
+            ["available", count(true), "available to students"],
+            ["hidden", count(false), "hidden"],
+            ["auto", types.filter((t) => t.autoIssue && t.active).length, "issued automatically"],
+          ].map(([id, n, label]) => (
+            <button key={id} type="button" className={`dc-filter${filter === id ? " on" : ""}`} aria-pressed={filter === id} onClick={() => setFilter(filter === id ? "" : id)}>
+              <b>{n}</b> {label}
+            </button>
+          ))}
+          {filter && (
+            <button type="button" className="dc-filter clear" onClick={() => setFilter("")}>
+              Show all
+            </button>
+          )}
         </div>
       )}
 
@@ -173,9 +186,10 @@ function DocumentTypes() {
 
       {tab === "types" && meta && (
         <div className="cp-grid">
-          {types?.map((t) => (
+          {shown?.map((t) => (
             <TypeCard key={t.id} type={t} meta={meta} onChange={reload} />
           ))}
+          {shown?.length === 0 && <p className="cp-note">No documents match this filter.</p>}
         </div>
       )}
       {tab === "activity" && <Activity version={version} />}

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Lock, QrCode } from "lucide-react";
+import { Check, Lock, QrCode } from "lucide-react";
 
 import {
   createDocumentType,
@@ -38,6 +38,26 @@ const FIELD_GROUPS = [
   { title: "Studies and grades", keys: ["currentTerm", "registeredCourses", "gpa", "standing", "transcriptTable", "expectedGraduation"] },
   { title: "The advisor", keys: ["advisorName", "recommendationText"] },
 ];
+
+// Where each field belongs in a document, top to bottom: who it is about, their studies, then the request details
+const FIELD_ORDER = ["studentName", "studentId", "faculty", "currentTerm", "registeredCourses", "gpa", "standing", "transcriptTable", "expectedGraduation", "recommendationText", "advisorName", "purpose", "issueDate", "documentId"];
+const rankOf = (key) => FIELD_ORDER.indexOf(key);
+
+// The fields a line of text uses, as ranks
+const ranksIn = (line, placeholders) => [...line.matchAll(/\[([^\]\n]+)\]/g)].map((m) => rankOf(placeholders.find((p) => p.label === m[1].trim())?.key)).filter((r) => r >= 0);
+
+// The line a field adds: "GPA: [Cumulative GPA]". A text written by the advisor stands alone.
+const lineFor = (p) => (p.key === "recommendationText" || p.key === "transcriptTable" ? `[${p.label}]` : `${p.label}: [${p.label}]`);
+
+// Puts a new field's line before the first line that holds a field which comes later in a document, else at the end
+function addField(body, p, placeholders) {
+  const lines = body.split("\n");
+  const mine = rankOf(p.key);
+  let at = lines.findIndex((line) => ranksIn(line, placeholders).some((r) => r > mine));
+  if (at === -1) at = lines.length;
+  lines.splice(at, 0, lineFor(p));
+  return lines.join("\n");
+}
 
 const DEFAULT_BODY = "This is to certify that [Student name], student ID [Student ID], ...\n\nIssued on [Issue date] for: [Purpose].";
 
@@ -137,12 +157,20 @@ function DocumentTypeEditor() {
     return null;
   };
 
+  const labelsIn = useMemo(() => new Set([...body.matchAll(/\[([^\]\n]+)\]/g)].map((m) => m[1].trim())), [body]);
+
+  // Pressing a field puts it in its place in the text; pressing one already there takes its line away again
   const insert = (p) => {
-    const el = area.current;
-    const at = el?.selectionStart ?? body.length;
-    const end = el?.selectionEnd ?? at;
-    setBody(`${body.slice(0, at)}[${p.label}]${body.slice(end)}`);
-    requestAnimationFrame(() => el?.focus());
+    if (labelsIn.has(p.label)) {
+      const own = lineFor(p);
+      if (body.split("\n").includes(own)) {
+        const lines = body.split("\n");
+        lines.splice(lines.indexOf(own), 1);
+        setBody(lines.join("\n"));
+      } else toast.info?.(`"${p.label}" is already used inside your text. Edit it there.`);
+      return;
+    }
+    setBody(addField(body, p, meta.placeholders));
   };
 
   const settings = () => ({
@@ -193,9 +221,6 @@ function DocumentTypeEditor() {
   if (error)
     return (
       <div className="cp-page">
-        <Link to="/document-types" className="gw-back">
-          <ArrowLeft size={16} aria-hidden="true" /> Back to official documents
-        </Link>
         <p className="error-message" role="alert">
           {error}
         </p>
@@ -205,10 +230,6 @@ function DocumentTypeEditor() {
 
   return (
     <div className="cp-page dc-edit">
-      <Link to="/document-types" className="gw-back">
-        <ArrowLeft size={16} aria-hidden="true" /> Back to official documents
-      </Link>
-
       <div className="page-heading">
         <div>
           <p className="eyebrow">ADMINISTRATOR · OFFICIAL DOCUMENTS</p>
@@ -324,7 +345,7 @@ function DocumentTypeEditor() {
 
             <div>
               <strong className="dc-label">Add the student's data</strong>
-              <p className="dc-help">Press a field to put it where your cursor is. The system fills it in for each student when the document is issued.</p>
+              <p className="dc-help">Press a field to add it. It goes in its proper place in the document (the student first, the request details last), and the system fills it in for each student when the document is issued.</p>
               {FIELD_GROUPS.map((g) => (
                 <div key={g.title} className="dc-group">
                   <h5>{g.title}</h5>
@@ -333,10 +354,11 @@ function DocumentTypeEditor() {
                       const p = meta.placeholders.find((x) => x.key === key);
                       if (!p) return null;
                       const reason = blockedReason(p);
+                      const used = labelsIn.has(p.label);
                       return (
-                        <button key={key} type="button" className={`dc-field${reason ? " locked" : ""}`} disabled={Boolean(reason)} onClick={() => insert(p)}>
-                          <strong>{p.label}</strong>
-                          <small>{reason ? <><Lock size={11} aria-hidden="true" /> {reason}</> : `e.g. ${p.sample}`}</small>
+                        <button key={key} type="button" className={`dc-field${reason ? " locked" : ""}${used ? " used" : ""}`} disabled={Boolean(reason)} onClick={() => insert(p)}>
+                          <strong>{used && <Check size={13} aria-hidden="true" />} {p.label}</strong>
+                          <small>{reason ? <><Lock size={11} aria-hidden="true" /> {reason}</> : used ? "In the document. Press to remove its line." : `e.g. ${p.sample}`}</small>
                         </button>
                       );
                     })}
