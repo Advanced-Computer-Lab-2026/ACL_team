@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Check, Coins, Hourglass, ShieldCheck, X, Zap } from "lucide-react";
+import { ArrowRight, Hourglass, X, Zap } from "lucide-react";
 
 import { getDocumentCatalogue } from "../services/documentService.js";
 import "../styles/course-projects.css";
@@ -16,14 +16,35 @@ const message = (err, fallback) => err?.response?.data?.error?.message || err?.r
 const ROLE = { advisor: "Advisor", coordinator: "Coordinator" };
 
 function DocumentCard({ doc }) {
+  // A document the student cannot get yet shows only its name and what is missing
+  if (!doc.eligible) {
+    return (
+      <article className="cp-card dc-card hidden">
+        <header>
+          <h3>{doc.name}</h3>
+        </header>
+        <ul className="dc-checks" aria-label="Why it is not available">
+          {doc.requirements
+            .filter((r) => !r.met)
+            .map((r) => (
+              <li key={r.key} className="unmet">
+                <X size={14} aria-hidden="true" />
+                <span>{r.reason}</span>
+              </li>
+            ))}
+        </ul>
+        <p className="dc-state no">Not available</p>
+      </article>
+    );
+  }
+
   return (
-    <article className={`cp-card dc-card ${doc.eligible ? "open" : "hidden"}`}>
+    <article className="cp-card dc-card open">
       <header>
         <h3>{doc.name}</h3>
         <span className="cp-code">{doc.free ? "Free" : `${doc.fee} EGP`}</span>
       </header>
       <p className="cp-desc">{doc.description}</p>
-
       <div className="cp-facts">
         <div>
           {doc.autoIssue ? <Zap size={15} aria-hidden="true" /> : <ArrowRight size={15} aria-hidden="true" />}
@@ -32,27 +53,8 @@ function DocumentCard({ doc }) {
         <div>
           <Hourglass size={15} aria-hidden="true" /> {doc.validityDays ? `Valid for ${doc.validityDays} days` : "Never expires"}
         </div>
-        <div>
-          <Coins size={15} aria-hidden="true" /> {doc.free ? "No payment needed" : "Paid from your wallet"}
-        </div>
       </div>
-
-      <ul className="dc-checks" aria-label="What you need">
-        {doc.requirements.map((r) => (
-          <li key={r.key} className={r.met ? "met" : "unmet"}>
-            {r.met ? <Check size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />}
-            <span>
-              {r.label}
-              {!r.met && <small>{r.reason}</small>}
-            </span>
-          </li>
-        ))}
-      </ul>
-
-      <p className={`dc-state ${doc.eligible ? "ok" : "no"}`}>{doc.eligible ? "You can request this document" : "Not available to you yet"}</p>
-      <small className="dc-verifier">
-        <ShieldCheck size={12} aria-hidden="true" /> Anyone who verifies it sees: {doc.verifierSees.length ? doc.verifierSees.join(", ").toLowerCase() : "only that it is valid"}. Never your grades.
-      </small>
+      <p className="dc-state ok">Available for request</p>
     </article>
   );
 }
@@ -66,8 +68,6 @@ function DocumentCatalogue() {
     getDocumentCatalogue().then(setDocuments).catch((err) => setError(message(err, "The documents could not be loaded.")));
   }, []);
 
-  const can = documents?.filter((d) => d.eligible).length ?? 0;
-  const cannot = (documents?.length ?? 0) - can;
   const shown = documents?.filter((d) => (filter === "can" ? d.eligible : filter === "cannot" ? !d.eligible : true));
 
   return (
@@ -77,7 +77,7 @@ function DocumentCatalogue() {
           <p className="eyebrow">STUDENT · OFFICIAL DOCUMENTS</p>
           <h1>Official documents</h1>
           <p className="page-description">
-            Documents the university can issue to you, each with a QR code anyone can scan to check it is genuine. See what each one costs and what you need first, so you only pay for a document you can get.
+            Documents the university can issue to you, each with a QR code anyone can scan to check it is genuine. A document you cannot get yet shows what is missing.
           </p>
         </div>
       </div>
@@ -90,9 +90,9 @@ function DocumentCatalogue() {
 
       {documents && (
         <div className="dc-filters" role="group" aria-label="Filter the documents">
-          {[["", documents.length, "all"], ["can", can, "I can request"], ["cannot", cannot, "not available yet"]].map(([id, n, label]) => (
+          {[["", "All"], ["can", "Available"], ["cannot", "Not available"]].map(([id, label]) => (
             <button key={id || "all"} type="button" className={`dc-filter${filter === id ? " on" : ""}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>
-              <b>{n}</b> {label}
+              {label}
             </button>
           ))}
         </div>
