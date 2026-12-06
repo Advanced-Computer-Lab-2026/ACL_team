@@ -46,6 +46,7 @@ import CourseOfferings from "./pages/CourseOfferings.jsx";
 import PendingWork from "./pages/PendingWork.jsx";
 import ProjectAllocation from "./pages/ProjectAllocation.jsx";
 import CourseProjects from "./pages/CourseProjects.jsx";
+import DocumentRequestForm from "./pages/DocumentRequestForm.jsx";
 import DocumentCatalogue from "./pages/DocumentCatalogue.jsx";
 import DocumentTypes from "./pages/DocumentTypes.jsx";
 import DocumentTypeEditor from "./pages/DocumentTypeEditor.jsx";
@@ -306,6 +307,11 @@ function App() {
                       <Route
                         path="/documents"
                         element={<DocumentCatalogue />}
+                      />
+
+                      <Route
+                        path="/documents/:key/request"
+                        element={<DocumentRequestForm />}
                       />
 
                       <Route

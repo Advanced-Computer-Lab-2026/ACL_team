@@ -42,3 +42,16 @@ export async function getDocumentEvents() {
 export async function getDocumentCatalogue() {
   return (await api.get("/documents/catalogue")).data.documents;
 }
+
+// Asking for a document (step 3)
+export async function getCatalogueEntry(key) {
+  return (await api.get(`/documents/catalogue/${key}`)).data.document;
+}
+
+export async function submitDocumentRequest(data) {
+  return (await api.post("/documents/requests", data)).data.request;
+}
+
+export async function getMyDocumentRequests() {
+  return (await api.get("/documents/requests")).data.requests;
+}

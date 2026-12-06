@@ -2,7 +2,8 @@ import { Router } from "express";
 
 import requireRole from "../middleware/requireRole.js";
 import * as service from "../services/documentConfigService.js";
-import { catalogueFor } from "../services/documentEligibilityService.js";
+import * as requests from "../services/documentRequestService.js";
+import { catalogueEntryFor, catalogueFor } from "../services/documentEligibilityService.js";
 
 /*
 | Verifiable Official Documents (Milestone 3, feature 4), step 1.
@@ -14,7 +15,7 @@ const anyone = requireRole("student", "advisor", "coordinator", "administrator")
 
 function handleError(res, error) {
   if (error instanceof service.DocumentError) {
-    return res.status(error.status).json({ error: { code: error.code, message: error.message } });
+    return res.status(error.status).json({ error: { code: error.code, message: error.message, ...(error.reasons ? { reasons: error.reasons } : {}) } });
   }
   console.error("Documents error:", error);
   return res.status(500).json({ error: { code: "INTERNAL_SERVER_ERROR", message: "An unexpected error occurred." } });
@@ -38,6 +39,16 @@ router.get("/events", admin, handle(async (req) => ({ events: await service.list
 
 // What a student can ask for, and whether they qualify (step 2)
 router.get("/catalogue", requireRole("student"), handle(async (req) => ({ documents: await catalogueFor(req.user) })));
+
+router.get("/catalogue/:key", requireRole("student"), handle(async (req) => {
+  const document = await catalogueEntryFor(req.user, req.params.key);
+  if (!document) throw new service.DocumentError(404, "TYPE_NOT_FOUND", "That document is not available.");
+  return { document };
+}));
+
+// Asking for a document and following the request (step 3)
+router.post("/requests", requireRole("student"), handle(async (req) => ({ request: await requests.submitRequest(req.user, req.body) }), 201));
+router.get("/requests", requireRole("student"), handle(async (req) => ({ requests: await requests.listMyRequests(req.user) })));
 
 router.get("/types", anyone, handle(async (req) => ({ types: await service.listTypes(req.user) })));
 router.post("/types", admin, handle(async (req) => ({ type: await service.createType(req.user, req.body) }), 201));

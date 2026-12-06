@@ -132,3 +132,18 @@
 .dc-state.no { background: rgba(214, 140, 40, 0.16); color: #8a5a0a; }
 .dc-verifier { display: flex; gap: 5px; align-items: flex-start; color: var(--muted); font-size: 0.74rem; line-height: 1.35; }
 .dc-verifier svg { flex: none; margin-top: 2px; }
+
+.dc-request-btn { margin-top: auto; text-align: center; text-decoration: none; }
+.dc-request { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px; align-items: start; }
+.dc-request .dc-section select, .dc-request .dc-section input { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 400; }
+.dc-pay { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dc-pay li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); color: var(--muted); }
+.dc-pay li b { color: var(--text); font-size: 1.05rem; }
+.dc-pay li b.short { color: #b3302c; }
+.dc-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 0.86rem; }
+.dc-steps li { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.dc-steps li i { width: 10px; height: 10px; margin: 0 2px; border-radius: 50%; border: 2px solid var(--border); }
+.dc-steps li.done { color: #1f7a49; }
+.dc-steps li.current { color: var(--text); font-weight: 800; }
+.dc-steps li.current i { border-color: var(--blue); background: var(--blue); }
+.dc-steps li.stopped { color: #b3302c; }

@@ -99,3 +99,11 @@ export async function catalogueFor(user) {
   }
   return entries;
 }
+
+// One document with this student's eligibility and wallet, for the request form
+export async function catalogueEntryFor(user, key) {
+  const entry = (await catalogueFor(user)).find((d) => d.key === String(key).toLowerCase());
+  if (!entry) return null;
+  const student = await User.findById(user._id).select("walletBalance").lean();
+  return { ...entry, walletBalance: student?.walletBalance ?? 0 };
+}

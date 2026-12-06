@@ -387,6 +387,15 @@ export const NAV_GROUPS = [
     labels: { "/swap-groups": "Eligible groups", "/swap-requests": "Requests" },
   },
   {
+    // Team projects and the group finder together, so forming a team is one place
+    id: "team-formation",
+    label: "Team formation",
+    icon: UsersRound,
+    roles: ["student"],
+    paths: ["/course-projects", "/group-finder"],
+    labels: { "/course-projects": "Team projects", "/group-finder": "Group finder" },
+  },
+  {
     id: "payments",
     label: "Payments",
     icon: WalletCards,

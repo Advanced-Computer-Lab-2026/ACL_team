@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Hourglass, X, Zap } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowRight, Check, Hourglass, X, Zap } from "lucide-react";
 
-import { getDocumentCatalogue } from "../services/documentService.js";
+import { getDocumentCatalogue, getMyDocumentRequests } from "../services/documentService.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
 
@@ -54,12 +55,54 @@ function DocumentCard({ doc }) {
           <Hourglass size={15} aria-hidden="true" /> {doc.validityDays ? `Valid for ${doc.validityDays} days` : "Never expires"}
         </div>
       </div>
-      <p className="dc-state ok">Available for request</p>
+      <Link to={`/documents/${doc.key}/request`} className="button primary dc-request-btn">
+        Request
+      </Link>
     </article>
   );
 }
 
+const egp = (n) => `${Number(n).toLocaleString("en-GB", { maximumFractionDigits: 2 })} EGP`;
+const formatDate = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+// The student's requests, with the path each one follows
+function MyRequests() {
+  const [requests, setRequests] = useState(null);
+  useEffect(() => {
+    getMyDocumentRequests().then(setRequests).catch(() => setRequests([]));
+  }, []);
+  if (!requests) return <p className="cp-note">Loading...</p>;
+  if (requests.length === 0) return <p className="cp-note">You have not requested any document yet.</p>;
+  return (
+    <div className="cp-grid">
+      {requests.map((r) => (
+        <article key={r.id} className="cp-card dc-card open">
+          <header>
+            <h3>{r.typeName}</h3>
+            <span className="cp-code">{r.statusLabel}</span>
+          </header>
+          <small className="dc-verifier">
+            {r.requestId} · {formatDate(r.submittedAt)}
+          </small>
+          {r.purpose && <p className="cp-desc">For: {r.purpose}</p>}
+          <ol className="dc-steps" aria-label="Progress">
+            {r.steps.map((st) => (
+              <li key={st.label} className={st.state}>
+                {st.state === "done" ? <Check size={13} aria-hidden="true" /> : <i aria-hidden="true" />}
+                {st.label}
+              </li>
+            ))}
+          </ol>
+          <p className="dc-help">{r.fee === 0 ? "Free" : `${egp(r.fee)} paid from your wallet`}</p>
+        </article>
+      ))}
+    </div>
+  );
+}
+
 function DocumentCatalogue() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "requests" ? "requests" : "catalogue";
   const [documents, setDocuments] = useState(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
@@ -88,7 +131,17 @@ function DocumentCatalogue() {
         </p>
       )}
 
-      {documents && (
+      <div className="template-tabs" role="tablist">
+        {[["catalogue", "Documents"], ["requests", "My requests"]].map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setParams(id === "requests" ? { tab: "requests" } : {})}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "requests" && <MyRequests />}
+
+      {tab === "catalogue" && documents && (
         <div className="dc-filters" role="group" aria-label="Filter the documents">
           {[["", "All"], ["can", "Available"], ["cannot", "Not available"]].map(([id, label]) => (
             <button key={id || "all"} type="button" className={`dc-filter${filter === id ? " on" : ""}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>
@@ -98,13 +151,15 @@ function DocumentCatalogue() {
         </div>
       )}
 
-      {documents?.length === 0 && <p className="cp-note">No documents are available right now.</p>}
-      <div className="cp-grid">
-        {shown?.map((d) => (
-          <DocumentCard key={d.id} doc={d} />
-        ))}
-      </div>
-      {shown?.length === 0 && documents?.length > 0 && <p className="cp-note">No documents match this filter.</p>}
+      {tab === "catalogue" && documents?.length === 0 && <p className="cp-note">No documents are available right now.</p>}
+      {tab === "catalogue" && (
+        <div className="cp-grid">
+          {shown?.map((d) => (
+            <DocumentCard key={d.id} doc={d} />
+          ))}
+        </div>
+      )}
+      {tab === "catalogue" && shown?.length === 0 && documents?.length > 0 && <p className="cp-note">No documents match this filter.</p>}
     </div>
   );
 }
