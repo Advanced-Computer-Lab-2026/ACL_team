@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Check, Lock, QrCode } from "lucide-react";
+import { Check, ChevronDown, Lock, Plus, QrCode } from "lucide-react";
 
 import {
   createDocumentType,
@@ -114,6 +114,8 @@ function DocumentTypeEditor() {
   const [note, setNote] = useState("");
   const [versions, setVersions] = useState([]);
   const area = useRef(null);
+  const [fieldsOpen, setFieldsOpen] = useState(false);
+  const [category, setCategory] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -266,10 +268,6 @@ function DocumentTypeEditor() {
               <span>What students are told about it</span>
               <textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} rows={2} />
             </label>
-            <label className="dc-check">
-              <input type="checkbox" checked={requiresPurpose} onChange={(e) => setRequiresPurpose(e.target.checked)} />
-              <span>Ask the student what the document is for</span>
-            </label>
           </section>
 
           <section className="dc-section">
@@ -293,7 +291,7 @@ function DocumentTypeEditor() {
             </label>
           </section>
 
-          <section className="dc-section dc-wide">
+          <section className="dc-section">
             <h3>Who issues it?</h3>
             <div className="dc-radios" role="radiogroup" aria-label="Who issues it">
               {ISSUERS.map((i) => (
@@ -334,6 +332,21 @@ function DocumentTypeEditor() {
               ))}
             </div>
           </section>
+
+          <section className="dc-section">
+            <h3>How students will see it</h3>
+            <label className="dc-check">
+              <input type="checkbox" checked={requiresPurpose} onChange={(e) => setRequiresPurpose(e.target.checked)} />
+              <span>Ask the student what the document is for</span>
+            </label>
+            <ul className="dc-summary">
+              <li><b>Cost:</b> {Number(fee) === 0 ? "free" : `${fee} EGP`}</li>
+              <li><b>Valid:</b> {expires ? `${validity} days` : "never expires"}</li>
+              <li><b>Issued by:</b> {ISSUERS.find((i) => i.id === issuer).title.toLowerCase()}</li>
+              <li><b>Requirements:</b> {eligibility.length} to check before payment</li>
+              <li><b>QR scan shows:</b> {disclosed.length ? disclosed.map((d) => meta.disclosureFields.find((f) => f.key === d)?.label.toLowerCase()).join(", ") : "only whether it is valid"}</li>
+            </ul>
+          </section>
         </div>
       )}
 
@@ -352,13 +365,25 @@ function DocumentTypeEditor() {
             </div>
 
             <div>
-              <strong className="dc-label">Add the student's data</strong>
-              <p className="dc-help">Press a field to add it. It goes in its proper place in the document (the student first, the request details last), and the system fills it in for each student when the document is issued.</p>
-              {FIELD_GROUPS.map((g) => (
-                <div key={g.title} className="dc-group">
-                  <h5>{g.title}</h5>
+              <button type="button" className={`dc-addbtn${fieldsOpen ? " open" : ""}`} aria-expanded={fieldsOpen} onClick={() => setFieldsOpen(!fieldsOpen)}>
+                <Plus size={15} aria-hidden="true" /> Add the student's data <ChevronDown size={15} className="dc-caret" aria-hidden="true" />
+              </button>
+              {fieldsOpen && (
+                <div className="dc-picker">
+                  <p className="dc-help">Pick a category, then press a field. It goes in its proper place in the document and the system fills it in for each student.</p>
+                  <div className="dc-cats" role="tablist" aria-label="Field categories">
+                    {FIELD_GROUPS.map((g, i) => {
+                      const added = g.keys.filter((k) => labelsIn.has(meta.placeholders.find((x) => x.key === k)?.label)).length;
+                      return (
+                        <button key={g.title} type="button" role="tab" aria-selected={category === i} className={`dc-cat${category === i ? " on" : ""}`} onClick={() => setCategory(i)}>
+                          {g.title}
+                          {added > 0 && <span>{added}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
                   <div className="dc-fields">
-                    {g.keys.map((key) => {
+                    {FIELD_GROUPS[category].keys.map((key) => {
                       const p = meta.placeholders.find((x) => x.key === key);
                       if (!p) return null;
                       const reason = blockedReason(p);
@@ -372,7 +397,7 @@ function DocumentTypeEditor() {
                     })}
                   </div>
                 </div>
-              ))}
+              )}
             </div>
 
             {!creating && (
