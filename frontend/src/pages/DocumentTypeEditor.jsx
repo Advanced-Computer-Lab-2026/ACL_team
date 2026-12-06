@@ -31,6 +31,14 @@ const ISSUERS = [
 ];
 const issuerOf = (flow) => ISSUERS.find((i) => i.flow.join() === flow.join())?.id ?? "auto";
 
+// How the fields are grouped for the person writing, in plain words
+const FIELD_GROUPS = [
+  { title: "About the student", keys: ["studentName", "studentId", "faculty"] },
+  { title: "About the request", keys: ["purpose", "issueDate", "documentId"] },
+  { title: "Studies and grades", keys: ["currentTerm", "registeredCourses", "gpa", "standing", "transcriptTable", "expectedGraduation"] },
+  { title: "The advisor", keys: ["advisorName", "recommendationText"] },
+];
+
 const DEFAULT_BODY = "This is to certify that [Student name], student ID [Student ID], ...\n\nIssued on [Issue date] for: [Purpose].";
 
 // {{studentName}} <-> [Student name]
@@ -124,8 +132,8 @@ function DocumentTypeEditor() {
 
   // A field can only be used when this document guarantees the data behind it
   const blockedReason = (p) => {
-    if (p.needsRule && !eligibility.includes(p.needsRule)) return `Needs the requirement "${ruleLabel[p.needsRule]}" (Settings tab)`;
-    if (p.needsApprover && !flow.includes(p.needsApprover)) return `Needs the ${p.needsApprover} to approve (Settings tab)`;
+    if (p.needsRule && !eligibility.includes(p.needsRule)) return `Turn on "${ruleLabel[p.needsRule]}" in Settings first`;
+    if (p.needsApprover && !flow.includes(p.needsApprover)) return `Set the ${p.needsApprover} as issuer in Settings first`;
     return null;
   };
 
@@ -315,18 +323,26 @@ function DocumentTypeEditor() {
             </div>
 
             <div>
-              <strong className="dc-label">Add a field</strong>
-              <div className="dc-fields">
-                {meta.placeholders.map((p) => {
-                  const reason = blockedReason(p);
-                  return (
-                    <button key={p.key} type="button" className="dc-field" disabled={Boolean(reason)} title={reason ?? `Adds [${p.label}]`} onClick={() => insert(p)}>
-                      {reason && <Lock size={11} aria-hidden="true" />} {p.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="dc-help">A greyed button needs a setting first. For example the GPA needs "Has graded courses" ticked in Settings.</p>
+              <strong className="dc-label">Add the student's data</strong>
+              <p className="dc-help">Press a field to put it where your cursor is. The system fills it in for each student when the document is issued.</p>
+              {FIELD_GROUPS.map((g) => (
+                <div key={g.title} className="dc-group">
+                  <h5>{g.title}</h5>
+                  <div className="dc-fields">
+                    {g.keys.map((key) => {
+                      const p = meta.placeholders.find((x) => x.key === key);
+                      if (!p) return null;
+                      const reason = blockedReason(p);
+                      return (
+                        <button key={key} type="button" className={`dc-field${reason ? " locked" : ""}`} disabled={Boolean(reason)} onClick={() => insert(p)}>
+                          <strong>{p.label}</strong>
+                          <small>{reason ? <><Lock size={11} aria-hidden="true" /> {reason}</> : `e.g. ${p.sample}`}</small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
 
             {!creating && (
