@@ -113,3 +113,7 @@ export async function downloadDocumentPdf(id, filename, admin = false) {
 export async function verifyDocument(code) {
   return (await api.get(`/verify/${encodeURIComponent(code)}`)).data;
 }
+
+export async function getMyDocument(id) {
+  return (await api.get(`/documents/my-documents/${id}`)).data.document;
+}

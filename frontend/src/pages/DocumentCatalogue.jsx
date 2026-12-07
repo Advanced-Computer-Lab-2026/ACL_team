@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowRight, Check, ChevronRight, Download, Hourglass, ShieldCheck, X, Zap } from "lucide-react";
+import { ArrowRight, Award, Check, ChevronRight, Hourglass, X, Zap } from "lucide-react";
 
-import { downloadDocumentPdf, getDocumentCatalogue, getMyDocumentRequests, getMyDocuments, replyToDocumentRequest } from "../services/documentService.js";
+import { getDocumentCatalogue, getMyDocumentRequests, getMyDocuments, replyToDocumentRequest } from "../services/documentService.js";
 import { useToast } from "../components/feedbackContext.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
@@ -154,51 +154,30 @@ function MyRequests() {
 const STATE = { Active: ["Valid", "ok"], Expired: ["Expired", "wait"], Revoked: ["Revoked", "bad"], Replaced: ["Replaced", "wait"] };
 const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-// The documents that were issued to the student: download the PDF, or open the page anyone scanning the QR sees
+// The documents that were issued to the student, each a small certificate. Click one to see everything on it.
 function MyDocuments() {
-  const toast = useToast();
   const [documents, setDocuments] = useState(null);
-  const [busy, setBusy] = useState("");
   useEffect(() => {
     getMyDocuments().then(setDocuments).catch(() => setDocuments([]));
   }, []);
 
-  async function download(d) {
-    setBusy(d.id);
-    try {
-      await downloadDocumentPdf(d.id, `${d.documentId}.pdf`);
-    } catch (err) {
-      toast.error(message(err, "The document could not be downloaded."), "Not downloaded");
-    } finally {
-      setBusy("");
-    }
-  }
-
   if (!documents) return <p className="cp-note">Loading...</p>;
   if (documents.length === 0) return <p className="cp-note">No document has been issued to you yet. Once a request is approved, it appears here.</p>;
   return (
-    <div className="cp-grid">
+    <div className="dc-certs">
       {documents.map((d) => {
         const [label, tone] = STATE[d.status];
         return (
-          <article key={d.id} className={`cp-card dc-card ${d.status === "Active" ? "open" : d.status === "Revoked" ? "stopped" : "hidden"}`}>
-            <header>
-              <h3>{d.typeName}</h3>
-              <span className={`dc-state ${tone}`}>{label}</span>
-            </header>
-            <small className="dc-verifier">
-              {d.documentId} · {d.expiresAt ? `${d.status === "Expired" ? "expired" : "until"} ${day(d.expiresAt)}` : "no expiry"}
-            </small>
-            {d.statusReason && <p className="dc-help dc-warn">{d.statusReason}</p>}
-            <div className="dc-actions">
-              <button type="button" className="button primary" onClick={() => download(d)} disabled={busy === d.id}>
-                <Download size={14} aria-hidden="true" /> {busy === d.id ? "Preparing..." : "Download PDF"}
-              </button>
-              <Link className="button secondary" to={new URL(d.verifyUrl).pathname}>
-                <ShieldCheck size={14} aria-hidden="true" /> Check page
-              </Link>
-            </div>
-          </article>
+          <Link key={d.id} to={`/documents/mine/${d.id}`} className={`dc-cert ${tone}`} aria-label={`Open ${d.typeName}, ${label}`}>
+            <span className={`dc-cert-ribbon ${tone}`}>{label}</span>
+            <span className="dc-cert-seal" aria-hidden="true">
+              <Award size={22} />
+            </span>
+            <small className="dc-cert-kicker">German University in Cairo</small>
+            <strong className="dc-cert-title">{d.typeName}</strong>
+            <span className="dc-cert-id">{d.documentId}</span>
+            <span className="dc-cert-foot">{d.expiresAt ? `${d.status === "Expired" ? "Expired" : "Valid until"} ${day(d.expiresAt)}` : "Never expires"}</span>
+          </Link>
         );
       })}
     </div>

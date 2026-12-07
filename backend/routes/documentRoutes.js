@@ -72,6 +72,7 @@ const sendPdf = (work) => async (req, res) => {
   }
 };
 router.get("/my-documents", requireRole("student"), handle(async (req) => ({ documents: await issue.listMyDocuments(req.user) })));
+router.get("/my-documents/:id", requireRole("student", "administrator"), handle(async (req) => issue.getDocumentDetail(req.user, req.params.id)));
 router.get("/my-documents/:id/download", requireRole("student", "administrator"), sendPdf((req) => issue.downloadDocument(req.user, req.params.id)));
 router.get("/issued", admin, handle(async (req) => ({ documents: await issue.listAllDocuments(req.query) })));
 router.get("/issued/:id/download", admin, sendPdf((req) => issue.downloadDocument(req.user, req.params.id)));

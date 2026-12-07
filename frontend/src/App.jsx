@@ -49,6 +49,7 @@ import CourseProjects from "./pages/CourseProjects.jsx";
 import DocumentPaymentReturn from "./pages/DocumentPaymentReturn.jsx";
 import DocumentRequestForm from "./pages/DocumentRequestForm.jsx";
 import DocumentCatalogue from "./pages/DocumentCatalogue.jsx";
+import DocumentDetail from "./pages/DocumentDetail.jsx";
 import DocumentReview from "./pages/DocumentReview.jsx";
 import DocumentReviewDetail from "./pages/DocumentReviewDetail.jsx";
 import DocumentVerify from "./pages/DocumentVerify.jsx";
@@ -315,6 +316,11 @@ function App() {
                       <Route
                         path="/documents"
                         element={<DocumentCatalogue />}
+                      />
+
+                      <Route
+                        path="/documents/mine/:id"
+                        element={<DocumentDetail />}
                       />
 
                       <Route

@@ -144,6 +144,11 @@ describe("Official documents - review and issue", { concurrency: false }, () => 
     assert.ok(ok.type.includes("application/pdf"));
     assert.equal(ok.pdf.subarray(0, 4).toString(), "%PDF");
     assert.equal(crypto.createHash("sha256").update(ok.pdf).digest("hex"), mine[0].pdfHash);
+    const detail = await call("GET", `/my-documents/${mine[0].id}`, S);
+    assert.equal(detail.status, 200);
+    assert.ok(detail.body.document.qr.startsWith("data:image/png;base64,"));
+    assert.ok(detail.body.document.paragraphs.join(" ").includes("Ready Student"));
+    assert.equal((await call("GET", `/my-documents/${mine[0].id}`, S2)).status, 404);
     assert.equal((await call("GET", `/my-documents/${mine[0].id}/download`, S2)).status, 404);
     assert.equal((await call("GET", `/my-documents/${mine[0].id}/download`, ADV)).status, 403);
     assert.equal((await call("GET", "/my-documents", undefined)).status, 401);

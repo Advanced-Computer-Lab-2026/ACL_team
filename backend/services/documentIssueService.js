@@ -261,6 +261,16 @@ export async function listMyDocuments(user) {
   return docs.map(documentView);
 }
 
+// One document with everything on it, for the page that opens when a student clicks a certificate
+export async function getDocumentDetail(user, id) {
+  const doc = mongoose.isValidObjectId(id) ? await IssuedDocument.findById(id).populate("student", "fullName studentId").lean() : null;
+  const mine = doc && String(doc.student?._id) === String(user._id);
+  if (!doc || (!mine && user.role !== "administrator")) fail(404, "DOCUMENT_NOT_FOUND", "That document does not exist.");
+  const verification = verifyUrl(doc.verificationCode);
+  const qr = await QRCode.toDataURL(qrText({ doc, typeName: doc.typeName, disclosed: doc.disclosed, verification }), { margin: 1, width: 300, errorCorrectionLevel: "M" });
+  return { document: { ...documentView({ ...doc, studentName: doc.student?.fullName, studentNumber: doc.student?.studentId }), title: doc.title, paragraphs: doc.paragraphs, table: doc.table ?? null, disclosed: doc.disclosed, qr } };
+}
+
 export async function downloadDocument(user, id) {
   const doc = mongoose.isValidObjectId(id) ? await IssuedDocument.findById(id).select("+pdf").lean() : null;
   const mine = doc && String(doc.student) === String(user._id);
