@@ -294,3 +294,33 @@
 .dc-cert-facts.equal span.t-wait { border-color: #b07a14; color: #8a5f0c; background: rgba(176, 122, 20, 0.1); }
 .dc-cert-facts.equal span.t-bad { border-color: #b3302c; color: #b3302c; background: rgba(179, 48, 44, 0.08); }
 .dc-cert-line { overflow-wrap: anywhere; }
+
+/* the request form: one sheet, numbered blocks, tiles of equal size */
+.af-form { width: min(860px, 100%); border: 1px solid var(--border); border-radius: 16px; background: var(--surface); overflow: hidden; }
+.af-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 14px 22px; background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface)); border-bottom: 1px solid var(--border); }
+.af-head span { color: var(--muted); font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; }
+.af-head b { font-family: Georgia, "Times New Roman", serif; font-size: 1.05rem; }
+.af-block { display: grid; gap: 10px; margin: 0; padding: 14px 22px; border: 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.af-block legend { float: left; width: 100%; padding: 0; margin-bottom: 2px; display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 0.95rem; }
+.af-block legend + * { clear: both; }
+.af-block legend i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--blue); color: var(--on-primary); font-style: normal; font-size: 0.76rem; }
+.af-block legend em { margin-left: auto; color: var(--muted); font-style: normal; font-weight: 600; font-size: 0.78rem; }
+.af-grid { display: grid; gap: 10px; }
+.af-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.af-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.af-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 720px) { .af-grid.three, .af-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } .af-grid.two { grid-template-columns: 1fr; } }
+.af-tile { display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 58px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; text-align: center; cursor: pointer; transition: border-color 0.12s, background 0.12s; }
+.af-tile b { font-size: 0.88rem; line-height: 1.2; }
+.af-tile small { color: var(--muted); font-size: 0.74rem; line-height: 1.2; }
+.af-tile:hover { border-color: var(--blue); }
+.af-tile.on { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 10%, var(--surface)); box-shadow: 0 0 0 1px var(--blue) inset; }
+.af-field { display: grid; gap: 4px; align-content: start; font-size: 0.84rem; font-weight: 600; min-width: 0; }
+.af-field input, .af-field textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-weight: 400; box-sizing: border-box; }
+.af-field input { height: 40px; }
+.af-field textarea { resize: vertical; }
+.af-field small { color: var(--muted); font-weight: 400; font-size: 0.74rem; text-align: right; }
+.af-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.af-fixed { margin: 0; height: 40px; display: flex; align-items: center; padding: 0 10px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted); font-weight: 400; }
+.af-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 22px; background: color-mix(in srgb, var(--accent-soft) 35%, var(--surface)); }
+.af-foot .button { min-width: 130px; text-align: center; text-decoration: none; }
