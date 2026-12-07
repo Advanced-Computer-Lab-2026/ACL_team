@@ -107,7 +107,7 @@ function Activity({ version }) {
   );
 }
 
-const STATE = { Active: ["Valid", "ok"], Expired: ["Expired", "no"], Revoked: ["Revoked", "no"], Replaced: ["Replaced", "no"] };
+const STATE = { Active: ["Valid", "ok"], Expired: ["Expired", "wait"], Revoked: ["Revoked", "bad"], Replaced: ["Replaced", "wait"] };
 const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 // Every document that was issued: find one by its ID or the student, download it, revoke it or replace it
@@ -162,7 +162,7 @@ function IssuedDocuments({ onChange }) {
         {documents?.map((d) => {
           const [label, tone] = STATE[d.status];
           return (
-            <article key={d.id} className={`cp-card dc-card ${d.status === "Active" ? "open" : "hidden"}`}>
+            <article key={d.id} className={`cp-card dc-card ${d.status === "Active" ? "open" : d.status === "Revoked" ? "stopped" : "hidden"}`}>
               <header>
                 <h3>{d.typeName}</h3>
                 <span className={`dc-state ${tone}`}>{label}</span>
@@ -171,8 +171,7 @@ function IssuedDocuments({ onChange }) {
                 <b>{d.studentName}</b> · {d.studentId}
               </p>
               <small className="dc-verifier">
-                {d.documentId} · issued {day(d.issuedAt)}
-                {d.expiresAt ? ` · until ${day(d.expiresAt)}` : ""}
+                {d.documentId} · {day(d.issuedAt)}
               </small>
               {d.statusReason && <p className="dc-help dc-warn">{d.statusReason}</p>}
               {open?.id === d.id ? (

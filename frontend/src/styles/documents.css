@@ -226,3 +226,11 @@
 .vf-hash { word-break: break-all; font-size: 0.75rem; color: var(--muted); }
 .vf-form { display: flex; gap: 8px; }
 .vf-form input { flex: 1; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
+
+/* status badges: green = good, amber = waiting, red = stopped */
+.dc-state.ok { background: rgba(46, 157, 98, 0.14); color: #1f7a49; }
+.dc-state.wait { background: rgba(214, 140, 40, 0.16); color: #8a5a0a; }
+.dc-state.bad { background: rgba(179, 48, 44, 0.14); color: #b3302c; }
+.dc-card.stopped { border-color: rgba(179, 48, 44, 0.35); }
+.dc-progress { margin: 0; font-size: 0.86rem; color: var(--muted); }
+.vf-back { display: inline-flex; align-items: center; gap: 6px; width: fit-content; color: var(--blue); font-weight: 700; font-size: 0.9rem; text-decoration: none; }

@@ -23,7 +23,7 @@ import verifyRoutes from "../routes/verifyRoutes.js";
 import authenticate from "../middleware/authenticate.js";
 import { signToken } from "../services/authService.js";
 import { resetPaymobTestOverrides, setPaymobTestOverrides } from "../services/paymobAdapter.js";
-import { sweepExpiry } from "../services/documentIssueService.js";
+import { qrText, sweepExpiry } from "../services/documentIssueService.js";
 import { DOCUMENTS } from "../seed/documents/catalogue.js";
 
 /* Feature 4, steps 4 to 8: reviewing, issuing, the public check, revoking, replacing and expiry. In-memory MongoDB only. */
@@ -127,6 +127,14 @@ describe("Official documents - review and issue", { concurrency: false }, () => 
     assert.ok(await DocumentEvent.findOne({ eventType: "Document issued" }));
   });
 
+  test("the QR code carries the document's facts, only the allowed ones, and the link", async () => {
+    const doc = await IssuedDocument.findOne({ typeKey: "enrollment-certificate" });
+    const text = qrText({ doc, typeName: doc.typeName, disclosed: doc.disclosed, verification: `http://x/verify/${doc.verificationCode}` });
+    assert.ok(text.includes("Enrollment Certificate") && text.includes(`ID: ${doc.documentId}`) && text.includes("Student name: Ready Student"));
+    assert.ok(text.includes(`http://x/verify/${doc.verificationCode}`));
+    assert.ok(!text.toLowerCase().includes("gpa"));
+  });
+
   test("the student downloads it; nobody else can", async () => {
     const mine = (await call("GET", "/my-documents", S)).body.documents;
     assert.equal(mine.length, 1);
@@ -183,7 +191,8 @@ describe("Official documents - review and issue", { concurrency: false }, () => 
     assert.equal(doc.table[1][1], "CSEN 603");
     assert.ok(doc.issuer.includes("Dr Coordinator"));
     assert.equal((await decide(COORD, req._id, { decision: "approve" })).status, 409);
-    assert.equal((await call("GET", "/review?scope=decided", COORD)).body.requests.length, 1);
+    assert.equal((await call("GET", "/review?scope=accepted", COORD)).body.requests.length, 1);
+    assert.equal((await call("GET", "/review?scope=rejected", COORD)).body.requests.length, 0);
   });
 
   test("a recommendation letter needs the advisor's own text, and prints it", async () => {

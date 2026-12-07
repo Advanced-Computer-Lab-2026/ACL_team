@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react";
 
+import { getToken } from "../utils/session.js";
 import { verifyDocument } from "../services/documentService.js";
 import "../styles/documents.css";
 
@@ -9,6 +10,18 @@ import "../styles/documents.css";
 | The public page behind the QR code on an official document (feature 4). No login.
 | It says whether the document is genuine and still valid, and shows only the facts the document type allows.
 */
+
+// Back goes to the page the person came from in our system: a student's documents, a staff member's dashboard, or the login
+function backTarget() {
+  if (!getToken()) return ["/login", "Back to the university system"];
+  let role = "";
+  try {
+    role = JSON.parse(localStorage.getItem("user") ?? "{}").role;
+  } catch {
+    role = "";
+  }
+  return role === "student" ? ["/documents?tab=documents", "Back to my documents"] : ["/dashboard", "Back to the dashboard"];
+}
 
 const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
@@ -43,6 +56,9 @@ function DocumentVerify() {
   return (
     <main className="vf-page">
       <div className="vf-card">
+        <Link to={backTarget()[0]} className="vf-back">
+          <ArrowLeft size={15} aria-hidden="true" /> {backTarget()[1]}
+        </Link>
         <div className="vf-brand">German University in Cairo · Document check</div>
 
         {!code && <p className="dc-help">Type the Document ID printed on the document (for example GUC-2026-000123), or scan its QR code.</p>}

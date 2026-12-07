@@ -13,11 +13,10 @@ import "../styles/documents.css";
 */
 
 const message = (err, fallback) => err?.response?.data?.error?.message || err?.response?.data?.message || fallback;
-const formatDate = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-const DECISION = { approved: "Approved", rejected: "Rejected", moreInfo: "More information asked" };
+const formatDate = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 function DocumentReview() {
-  const [scope, setScope] = useState("waiting");
+  const [scope, setScope] = useState("pending");
   const [requests, setRequests] = useState(null);
   const [error, setError] = useState("");
 
@@ -48,7 +47,7 @@ function DocumentReview() {
       )}
 
       <div className="template-tabs" role="tablist">
-        {[["waiting", "Waiting for me"], ["decided", "Decided by me"]].map(([id, label]) => (
+        {[["pending", "Pending"], ["accepted", "Accepted"], ["rejected", "Rejected"]].map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={scope === id} className={scope === id ? "active" : ""} onClick={() => { setRequests(null); setScope(id); }}>
             {label}
           </button>
@@ -56,25 +55,21 @@ function DocumentReview() {
       </div>
 
       {!requests && !error && <p className="cp-note">Loading...</p>}
-      {requests?.length === 0 && <p className="cp-note">{scope === "waiting" ? "Nothing is waiting for you right now." : "You have not decided on any request yet."}</p>}
+      {requests?.length === 0 && <p className="cp-note">{{ pending: "Nothing is waiting for you right now.", accepted: "You have not accepted any request yet.", rejected: "You have not rejected any request yet." }[scope]}</p>}
 
       <div className="cp-grid">
         {requests?.map((r) => (
-          <Link key={r.id} to={`/documents/review/${r.id}`} className="cp-card dc-card open dc-link" aria-label={`Open the request of ${r.studentName}`}>
+          <Link key={r.id} to={`/documents/review/${r.id}`} className={`cp-card dc-card dc-link ${scope === "rejected" ? "stopped" : "open"}`} aria-label={`Open the request of ${r.studentName}`}>
             <header>
               <h3>{r.typeName}</h3>
-              <span className="cp-code">{scope === "decided" ? DECISION[r.myDecision] ?? r.status : r.status === "MoreInfoNeeded" ? "Waiting for student" : "Needs your decision"}</span>
+              <span className={`dc-state ${scope === "accepted" ? "ok" : scope === "rejected" ? "bad" : "wait"}`}>
+                {scope === "accepted" ? "Accepted" : scope === "rejected" ? "Rejected" : r.status === "MoreInfoNeeded" ? "Waiting for student" : "Pending"}
+              </span>
             </header>
             <p className="cp-desc">
               <b>{r.studentName}</b> · {r.studentId}
             </p>
-            {r.purpose && <p className="dc-help">For: {r.purpose}</p>}
-            <small className="dc-verifier">
-              {r.requestId} · {formatDate(scope === "decided" && r.decidedAt ? r.decidedAt : r.submittedAt)}
-            </small>
-            <span className="dc-go">
-              {scope === "waiting" ? "Review" : "View"} <ChevronRight size={15} aria-hidden="true" />
-            </span>
+            <small className="dc-verifier">{formatDate(scope === "pending" ? r.submittedAt : r.decidedAt ?? r.submittedAt)}</small>
           </Link>
         ))}
       </div>

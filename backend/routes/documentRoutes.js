@@ -57,7 +57,7 @@ router.get("/requests", requireRole("student"), handle(async (req) => ({ request
 
 // Advisors and the Coordinator decide on requests (step 4)
 const reviewer = requireRole("advisor", "coordinator");
-router.get("/review", reviewer, handle(async (req) => ({ requests: await review.listForReview(req.user, req.query.scope === "decided" ? "decided" : "waiting") })));
+router.get("/review", reviewer, handle(async (req) => ({ requests: await review.listForReview(req.user, ["accepted", "rejected"].includes(req.query.scope) ? req.query.scope : "pending") })));
 router.get("/review/:id", reviewer, handle(async (req) => review.getForReview(req.user, req.params.id)));
 router.post("/review/:id/decision", reviewer, handle(async (req) => review.decide(req.user, req.params.id, req.body)));
 

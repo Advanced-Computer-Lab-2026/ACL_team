@@ -16,6 +16,16 @@ import "../styles/documents.css";
 
 const message = (err, fallback) => err?.response?.data?.error?.message || err?.response?.data?.message || fallback;
 const ROLE = { advisor: "Advisor", coordinator: "Coordinator" };
+const REQUEST_TONE = { Issued: "ok", Approved: "ok", Rejected: "bad", Cancelled: "bad", Pending: "wait", MoreInfoNeeded: "wait", AwaitingPayment: "wait" };
+
+// One line instead of the whole path: where the request is now
+function progressOf(r) {
+  const done = r.steps.filter((s) => s.state === "done").length;
+  const current = r.steps.find((s) => s.state === "current");
+  if (r.status === "Issued") return "Done: your document is ready";
+  if (r.status === "Rejected" || r.status === "Cancelled") return "Stopped";
+  return `Step ${done + 1} of ${r.steps.length}${current ? ` · ${current.label}` : ""}`;
+}
 
 function DocumentCard({ doc }) {
   // A document the student cannot get yet shows only its name and what is missing
@@ -87,23 +97,15 @@ function RequestCard({ r, onChange }) {
   }
 
   return (
-    <article className="cp-card dc-card open">
+    <article className={`cp-card dc-card ${["Rejected", "Cancelled"].includes(r.status) ? "stopped" : "open"}`}>
       <header>
         <h3>{r.typeName}</h3>
-        <span className="cp-code">{r.statusLabel}</span>
+        <span className={`dc-state ${REQUEST_TONE[r.status] ?? "wait"}`}>{r.statusLabel}</span>
       </header>
       <small className="dc-verifier">
         {r.requestId} · {formatDate(r.submittedAt)}
       </small>
-      {r.purpose && <p className="cp-desc">For: {r.purpose}</p>}
-      <ol className="dc-steps" aria-label="Progress">
-        {r.steps.map((st) => (
-          <li key={st.label} className={st.state}>
-            {st.state === "done" ? <Check size={13} aria-hidden="true" /> : <i aria-hidden="true" />}
-            {st.label}
-          </li>
-        ))}
-      </ol>
+      <p className="dc-progress">{progressOf(r)}</p>
       {r.status === "AwaitingPayment" && <p className="dc-help dc-warn">Waiting for your card payment to be confirmed. If you did not finish paying, the request cancels itself after 30 minutes.</p>}
       {r.status === "Rejected" && r.lastDecision && (
         <p className="dc-help dc-warn">
@@ -149,7 +151,7 @@ function MyRequests() {
   );
 }
 
-const STATE = { Active: ["Valid", "ok"], Expired: ["Expired", "no"], Revoked: ["Revoked", "no"], Replaced: ["Replaced", "no"] };
+const STATE = { Active: ["Valid", "ok"], Expired: ["Expired", "wait"], Revoked: ["Revoked", "bad"], Replaced: ["Replaced", "wait"] };
 const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 // The documents that were issued to the student: download the PDF, or open the page anyone scanning the QR sees
@@ -179,24 +181,22 @@ function MyDocuments() {
       {documents.map((d) => {
         const [label, tone] = STATE[d.status];
         return (
-          <article key={d.id} className={`cp-card dc-card ${d.status === "Active" ? "open" : "hidden"}`}>
+          <article key={d.id} className={`cp-card dc-card ${d.status === "Active" ? "open" : d.status === "Revoked" ? "stopped" : "hidden"}`}>
             <header>
               <h3>{d.typeName}</h3>
               <span className={`dc-state ${tone}`}>{label}</span>
             </header>
-            <small className="dc-verifier">{d.documentId}</small>
-            <div className="cp-facts">
-              <div>Issued {day(d.issuedAt)}</div>
-              <div>{d.expiresAt ? `${d.status === "Expired" ? "Expired" : "Valid until"} ${day(d.expiresAt)}` : "Never expires"}</div>
-            </div>
+            <small className="dc-verifier">
+              {d.documentId} · {d.expiresAt ? `${d.status === "Expired" ? "expired" : "until"} ${day(d.expiresAt)}` : "no expiry"}
+            </small>
             {d.statusReason && <p className="dc-help dc-warn">{d.statusReason}</p>}
             <div className="dc-actions">
               <button type="button" className="button primary" onClick={() => download(d)} disabled={busy === d.id}>
                 <Download size={14} aria-hidden="true" /> {busy === d.id ? "Preparing..." : "Download PDF"}
               </button>
-              <a className="button secondary" href={new URL(d.verifyUrl).pathname} target="_blank" rel="noreferrer">
+              <Link className="button secondary" to={new URL(d.verifyUrl).pathname}>
                 <ShieldCheck size={14} aria-hidden="true" /> Check page
-              </a>
+              </Link>
             </div>
           </article>
         );

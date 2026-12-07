@@ -113,8 +113,13 @@ async function buildContent({ request, student, documentId, issuedAt, recommenda
 
 /* --------------------------------------------------------------------------------------- the PDF */
 
-async function makePdf({ doc, title, paragraphs, table, verification }) {
-  const qr = await QRCode.toBuffer(verification, { margin: 1, width: 240 });
+// What a phone shows when it scans the code: the facts the document type allows, then the link that proves it
+export function qrText({ doc, typeName, disclosed, verification }) {
+  return ["GUC Official Document", typeName, `ID: ${doc.documentId}`, ...disclosed.map((d) => `${d.label}: ${d.value}`), `Check it: ${verification}`].join("\n");
+}
+
+async function makePdf({ doc, title, paragraphs, table, verification, disclosed = [] }) {
+  const qr = await QRCode.toBuffer(qrText({ doc, typeName: title, disclosed, verification }), { margin: 1, width: 300, errorCorrectionLevel: "M" });
   const pdf = new PDFDocument({ size: "A4", margin: 56, info: { Title: `${title} ${doc.documentId}`, Author: "German University in Cairo", CreationDate: doc.issuedAt, Producer: "GUC Official Documents" } });
   const chunks = [];
   pdf.on("data", (c) => chunks.push(c));
@@ -176,7 +181,8 @@ async function createDocument({ request, student, issuer, recommendationText, re
   const { template, title, paragraphs, table } = await buildContent({ request, student, documentId, issuedAt, recommendationText });
   const verificationCode = crypto.randomBytes(18).toString("base64url");
   const base = { documentId, issuedAt, expiresAt, issuer };
-  const pdf = await makePdf({ doc: base, title, paragraphs, table, verification: verifyUrl(verificationCode) });
+  const disclosed = disclosedFor(request.disclosedFields ?? [], { student, issuedAt, expiresAt });
+  const pdf = await makePdf({ doc: base, title, paragraphs, table, disclosed, verification: verifyUrl(verificationCode) });
   return IssuedDocument.create({
     documentId,
     verificationCode,
@@ -190,7 +196,7 @@ async function createDocument({ request, student, issuer, recommendationText, re
     title,
     paragraphs,
     table,
-    disclosed: disclosedFor(request.disclosedFields ?? [], { student, issuedAt, expiresAt }),
+    disclosed,
     issuer,
     issuedAt,
     expiresAt,

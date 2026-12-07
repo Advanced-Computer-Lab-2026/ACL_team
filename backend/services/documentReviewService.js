@@ -55,17 +55,18 @@ function row(r, student) {
   };
 }
 
-// scope "waiting": needs this person; "decided": what this person already decided
-export async function listForReview(user, scope = "waiting") {
+// scope "pending": needs this person; "accepted" / "rejected": what this person already decided
+export async function listForReview(user, scope = "pending") {
   const students = new Map();
   const attach = async (requests) => {
     const users = await User.find({ _id: { $in: requests.map((r) => r.student) } }).select("fullName studentId").lean();
     users.forEach((u) => students.set(String(u._id), u));
   };
-  if (scope === "decided") {
-    const requests = await DocumentRequest.find({ "approvals.approver": user._id }).sort({ updatedAt: -1 }).limit(100).lean();
+  if (scope === "accepted" || scope === "rejected") {
+    const wanted = scope === "accepted" ? "approved" : "rejected";
+    const requests = await DocumentRequest.find({ approvals: { $elemMatch: { approver: user._id, decision: wanted } } }).sort({ updatedAt: -1 }).limit(100).lean();
     await attach(requests);
-    return requests.map((r) => ({ ...row(r, students.get(String(r.student))), myDecision: [...r.approvals].reverse().find((a) => String(a.approver) === String(user._id))?.decision ?? null }));
+    return requests.map((r) => ({ ...row(r, students.get(String(r.student))), myDecision: wanted }));
   }
   const requests = await DocumentRequest.find({ ...(await visibleFilter(user)), awaiting: user.role, status: { $in: ["Pending", "MoreInfoNeeded"] } }).sort({ submittedAt: 1 }).lean();
   await attach(requests);
