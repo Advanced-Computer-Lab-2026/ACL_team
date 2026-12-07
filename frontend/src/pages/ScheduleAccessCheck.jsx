@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
-import { Accessibility, Footprints, Pause, Play, RotateCcw } from "lucide-react";
+import { Link, useParams } from "react-router-dom";
+import { Accessibility, Footprints, Pause, Play, RotateCcw, Shuffle, Sparkles } from "lucide-react";
 
 import CampusMap, { usePlayback } from "../components/CampusMap.jsx";
 import { message } from "../components/accommodationBits.jsx";
-import { getScheduleCheck } from "../services/accessibilityService.js";
+import { useToast } from "../components/feedbackContext.js";
+import { cancelCross, getCross, getScheduleCheck, startCross } from "../services/accessibilityService.js";
 import { getCampus } from "../services/campusService.js";
 import "../styles/campus-map.css";
 import "../styles/course-projects.css";
@@ -24,8 +25,13 @@ export default function ScheduleAccessCheck() {
   const [campus, setCampus] = useState(null);
   const [error, setError] = useState("");
   const [picked, setPicked] = useState(null);
+  const [cross, setCross] = useState(null);
+  const [choice, setChoice] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const loadCross = () => getCross(studentId).then(setCross).catch(() => setCross(null));
 
-  useEffect(() => { getCampus().then(setCampus).catch(() => {}); }, []);
+  useEffect(() => { getCampus().then(setCampus).catch(() => {}); loadCross(); }, [studentId]);
   useEffect(() => {
     let alive = true;
     getScheduleCheck(studentId, mode)
@@ -33,6 +39,32 @@ export default function ScheduleAccessCheck() {
       .catch((err) => alive && setError(message(err, "The schedule could not be checked.")));
     return () => { alive = false; };
   }, [studentId, mode]);
+
+  async function confirm() {
+    setBusy(true);
+    try {
+      await startCross(choice.slot, choice.alt);
+      toast.success("Done. You will attend that group for as long as your arrangement lasts.");
+      setChoice(null);
+      await loadCross();
+      setData(await getScheduleCheck(studentId, mode));
+    } catch (err) {
+      setError(message(err, "That could not be arranged."));
+      loadCross();
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function undo(id) {
+    try {
+      await cancelCross(id);
+      toast.success("You attend your registered group again.");
+      await loadCross();
+      setData(await getScheduleCheck(studentId, mode));
+    } catch (err) {
+      setError(message(err, "That could not be undone."));
+    }
+  }
 
   const transitions = useMemo(() => data?.days.flatMap((d) => d.transitions.map((t) => ({ ...t, day: d.day }))) ?? [], [data]);
   const selected = picked ?? transitions.find((t) => ["short", "blocked"].includes(t.status)) ?? transitions.find((t) => t.status === "tight") ?? transitions[0];
@@ -72,6 +104,7 @@ export default function ScheduleAccessCheck() {
         </ul>
       </div>
 
+      {!studentId && <p className="dc-help"><Sparkles size={13} aria-hidden="true" /> Want a better timetable? <Link to="/accessibility/planner">Ask Karim, the Schedule Planner</Link>.</p>}
       {data.days.length === 0 ? <p className="cp-note">There are no classes in this schedule yet.</p> : (
         <div className="cm-layout">
           <div className="ac-days">
@@ -91,7 +124,7 @@ export default function ScheduleAccessCheck() {
                         )}
                         <div className="ac-class">
                           <time>{sl.startTime}–{sl.endTime}</time>
-                          <span><b>{sl.courseCode}</b> {sl.type}{sl.instructor ? ` · ${sl.instructor}` : ""}</span>
+                          <span><b>{sl.courseCode}</b> {sl.type}{sl.instructor ? ` · ${sl.instructor}` : ""}{sl.crossId && <small className="ac-temp">Group {sl.groupNumber} instead of group {sl.replacesGroup}</small>}</span>
                           <em className={sl.stepFree === false ? "bad" : ""}>{sl.room}{sl.stepFree === false ? " · steps" : ""}</em>
                         </div>
                       </li>
@@ -117,6 +150,54 @@ export default function ScheduleAccessCheck() {
             ) : <p className="dc-help">Pick a break to see the walk.</p>}
           </aside>
         </div>
+      )}
+
+      {cross?.eligible && (
+        <section className="dc-section ac-cross">
+          <h3><Shuffle size={16} aria-hidden="true" /> Same instructor, another group</h3>
+          <p className="dc-help">While your arrangement lasts (until {new Date(cross.until).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}), a class that is hard to reach can be attended in another group of the same course taught by the same instructor. Your registered group does not change.</p>
+          {cross.active.length > 0 && (
+            <ul className="ac-cross-list">
+              {cross.active.map((a) => (
+                <li key={a.id} className="ac-cross-card on">
+                  <b>{a.course} {a.type}: group {a.group}{a.replaces ? ` instead of group ${a.replaces}` : ""}</b>
+                  <span>{a.day} {a.startTime}–{a.endTime} · {a.room} · {a.instructor}</span>
+                  <small>Until {new Date(a.until).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</small>
+                  <button type="button" className="ep-link" onClick={() => undo(a.id)}>Go back to my own group</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {cross.items.length === 0 && cross.active.length === 0 && <p className="cp-note">None of your classes needs this right now.</p>}
+          {!studentId && cross.items.map((it) => (
+            <div key={it.slot.id} className="ac-cross-item">
+              <p><b>{it.slot.courseCode} {it.slot.type}, group {it.slot.groupNumber}</b> ({it.slot.day} {it.slot.startTime}, {it.slot.room}): {it.reasons[0]}.</p>
+              {it.options.length === 0 ? <p className="cp-note">No other group with the same instructor fits.</p> : (
+                <ul className="ac-cross-list">
+                  {it.options.map((o) => {
+                    const on = choice?.alt === o.slot.id;
+                    return (
+                      <li key={o.slot.id}>
+                        <button type="button" className={`ac-cross-card${on ? " on" : ""}`} onClick={() => setChoice({ slot: it.slot.id, alt: o.slot.id, text: `${it.slot.courseCode} ${it.slot.type} group ${o.slot.groupNumber}, ${o.slot.day} ${o.slot.startTime} in ${o.slot.room}` })}>
+                          <b>Group {o.slot.groupNumber}</b>
+                          <span>{o.slot.day} {o.slot.startTime}–{o.slot.endTime}</span>
+                          <small>{o.slot.room} · {o.remaining} seat{o.remaining === 1 ? "" : "s"} free · {o.problemsAfter === 0 ? "fixes the problem" : "fewer problems"}</small>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {choice && it.options.some((o) => o.slot.id === choice.alt) && (
+                <div className="dc-card-actions">
+                  <span className="dc-help">Attend {choice.text} until your arrangement ends?</span>
+                  <button type="button" className="button primary" disabled={busy} onClick={confirm}>{busy ? "Saving..." : "Yes, attend this group"}</button>
+                  <button type="button" className="button secondary" onClick={() => setChoice(null)}>Cancel</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </section>
       )}
     </div>
   );

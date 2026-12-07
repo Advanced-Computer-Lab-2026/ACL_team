@@ -68,6 +68,8 @@ describe("Schedule walking checks and exam placement", { concurrency: false }, (
     const slot = (d, s, e, room, g) => ({ offering: offering._id, course: course._id, term: term._id, type: "Tutorial", groupNumber: g, lectureGroup: 1, day: d, startTime: s, endTime: e, room, maxCapacity: 30, instructor: "Dr Tarek" });
     // a long walk in a short break (T5 is far from H14), a comfortable break, and a room with no lift
     const slots = await Slot.create([slot("Sunday", "08:30", "10:00", "H14", 1), slot("Sunday", "10:05", "11:35", "T5", 2), slot("Monday", "08:30", "10:00", "H1", 3), slot("Monday", "11:30", "13:00", "H14", 4), slot("Tuesday", "09:00", "10:30", "UP1", 5)]);
+    // other groups: one with the same instructor in a good time, one with another instructor at the same time (must never be offered)
+    await Slot.create([{ ...slot("Sunday", "10:30", "12:00", "H14", 6) }, { ...slot("Sunday", "10:30", "12:00", "H14", 7), instructor: "Dr Other" }, { ...slot("Sunday", "10:30", "12:00", "H14", 8), maxCapacity: 1, assignedCount: 1 }]);
     for (const n of names) {
       const s = await User.findOne({ email: mail(n) });
       await StudentSchedule.create({ student: s._id, term: term._id, studentType: "advising", status: "Processed", courses: [course._id], slots: slots.map((x) => x._id) });
@@ -205,5 +207,49 @@ describe("Schedule walking checks and exam placement", { concurrency: false }, (
     assert.equal((await call("POST", `/api/exams/mine/${exam}/gate`, mail("b"), { gate: "3" })).body.error.code, "ALREADY_PLACED");
     // the Coordinator can take a placement back
     assert.equal((await call("POST", `/api/exams/${exam}/clear`, COORD, { student: bId })).body.summary.placed, 3);
+  });
+
+  test("cross attendance offers only same-instructor groups with a free seat that really fix the problem", async () => {
+    const plan = await call("GET", "/api/accessibility/cross", mail("a"));
+    assert.equal(plan.status, 200);
+    assert.equal(plan.body.eligible, true);
+    const item = plan.body.items.find((i) => i.slot.room === "T5");
+    assert.ok(item, "the class after the too-short break is flagged");
+    const offered = item.options.map((o) => o.slot.groupNumber);
+    assert.ok(offered.includes(6));
+    assert.ok(!offered.includes(7), "another instructor");
+    assert.ok(!offered.includes(8), "no free seat");
+    assert.ok(!offered.includes(2), "not the group the student is in");
+    const none = await call("GET", "/api/accessibility/cross", mail("e"));
+    assert.equal(none.body.eligible, false);
+  });
+
+  test("a student moves to the other group, the check follows, and it can be undone", async () => {
+    const plan = await call("GET", "/api/accessibility/cross", mail("a"));
+    const item = plan.body.items.find((i) => i.slot.room === "T5");
+    const bad = await call("POST", "/api/accessibility/cross", mail("a"), { slot: item.slot.id, altSlot: String((await Slot.findOne({ groupNumber: 7 }))._id) });
+    assert.equal(bad.status, 409);
+    const forbidden = await call("POST", "/api/accessibility/cross", COORD, { slot: item.slot.id, altSlot: item.options.find((o) => o.slot.groupNumber === 6).slot.id });
+    assert.equal(forbidden.status, 403);
+    const ok = await call("POST", "/api/accessibility/cross", mail("a"), { slot: item.slot.id, altSlot: item.options.find((o) => o.slot.groupNumber === 6).slot.id });
+    assert.equal(ok.status, 200);
+    const check = await call("GET", "/api/accessibility/schedule-check", mail("a"));
+    assert.equal(check.body.summary.short, 0);
+    assert.ok(check.body.days.flatMap((d) => d.slots).some((s) => s.crossId && s.replacesGroup === 2));
+    assert.equal((await call("GET", "/api/accessibility/cross", mail("a"))).body.active.length, 1);
+    // another student sees nothing of it
+    assert.equal((await call("GET", "/api/accessibility/schedule-check", mail("b"))).body.summary.short, 1);
+    assert.equal((await call("POST", `/api/accessibility/cross/${ok.body.id}/cancel`, mail("b"))).status, 404);
+    assert.equal((await call("POST", `/api/accessibility/cross/${ok.body.id}/cancel`, mail("a"))).status, 200);
+    assert.equal((await call("GET", "/api/accessibility/schedule-check", mail("a"))).body.summary.short, 1);
+  });
+
+  test("Karim proposes plans built by the server and his choice must be one of them", async () => {
+    setAiTestOverride(async () => ({ best: 99, reason: "x", headlines: ["one"] }));
+    const r = await call("GET", "/api/accessibility/plan", mail("e"));
+    assert.equal(r.status, 200);
+    assert.equal(r.body.agent.name, "Karim");
+    if (r.body.plans.length) assert.ok(r.body.best >= 0 && r.body.best < r.body.plans.length);
+    resetAiTestOverride();
   });
 });

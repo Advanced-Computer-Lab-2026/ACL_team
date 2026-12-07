@@ -91,6 +91,7 @@ import AccommodationForm from "./pages/AccommodationForm.jsx";
 import AccommodationReview from "./pages/AccommodationReview.jsx";
 import AccommodationDetail from "./pages/AccommodationDetail.jsx";
 import ScheduleAccessCheck from "./pages/ScheduleAccessCheck.jsx";
+import SchedulePlanner from "./pages/SchedulePlanner.jsx";
 import StudentExams from "./pages/StudentExams.jsx";
 import StudentExamDetail from "./pages/StudentExamDetail.jsx";
 import ExamManage from "./pages/ExamManage.jsx";
@@ -328,6 +329,8 @@ function App() {
                       <Route path="/campus-map" element={<CampusMapPage />} />
                       <Route path="/accessibility/schedule" element={<ScheduleAccessCheck />} />
                       <Route path="/accessibility/schedule/:studentId" element={<ScheduleAccessCheck />} />
+                      <Route path="/accessibility/planner" element={<SchedulePlanner />} />
+                      <Route path="/accessibility/planner/:studentId" element={<SchedulePlanner />} />
                       <Route path="/exams" element={<StudentExams />} />
                       <Route path="/exams/manage" element={<ExamManage />} />
                       <Route path="/exams/manage/new" element={<ExamNew />} />

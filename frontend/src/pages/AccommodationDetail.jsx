@@ -106,7 +106,7 @@ export default function AccommodationDetail() {
             <div><dt>Covers</dt><dd>{r.kind === "planned" ? "The whole term" : `${shortDate(r.startDate)} – ${shortDate(r.endDate)}`}</dd></div>
           </dl>
           <p className="dc-help">{r.details}</p>
-          {staff && r.studentRef && <Link to={`/accessibility/schedule/${r.studentRef}`} className="button secondary">Check this student's walking times</Link>}
+          {staff && r.studentRef && <><Link to={`/accessibility/schedule/${r.studentRef}`} className="button secondary">Check this student's walking times</Link><Link to={`/accessibility/planner/${r.studentRef}`} className="button secondary">Plan this student's schedule</Link></>}
           {r.hasEvidence && <button type="button" className="button secondary" onClick={() => openEvidence(id).catch((err) => setError(message(err, "The file could not be opened.")))}><FileText size={15} aria-hidden="true" /> Open medical document</button>}
         </section>
         <section className="dc-section">

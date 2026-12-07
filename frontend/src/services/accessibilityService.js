@@ -4,3 +4,19 @@ import api from "./api.js";
 export async function getScheduleCheck(studentId, mode) {
   return (await api.get("/accessibility/schedule-check", { params: { ...(studentId ? { student: studentId } : {}), ...(mode ? { mode } : {}) } })).data;
 }
+
+// Step 6: attend another group of the same course with the same instructor while an arrangement lasts
+export async function getCross(studentId) {
+  return (await api.get("/accessibility/cross", { params: studentId ? { student: studentId } : {} })).data;
+}
+export async function startCross(slot, altSlot) {
+  return (await api.post("/accessibility/cross", { slot, altSlot })).data;
+}
+export async function cancelCross(id) {
+  return (await api.post(`/accessibility/cross/${id}/cancel`)).data;
+}
+
+// Karim, the Schedule Planner
+export async function getPlan(studentId) {
+  return (await api.get("/accessibility/plan", { params: studentId ? { student: studentId } : {} })).data;
+}
