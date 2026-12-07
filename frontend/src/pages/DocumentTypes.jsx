@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Coins, Download, Eye, EyeOff, Hourglass, Pencil, Plus, UserCheck, Zap } from "lucide-react";
+import { Plus } from "lucide-react";
 
-import { downloadDocumentPdf, getDocumentEvents, getDocumentMeta, getDocumentTypes, getIssuedDocuments, replaceIssuedDocument, revokeIssuedDocument, setDocumentTypeActive } from "../services/documentService.js";
+import { getDocumentEvents, getDocumentMeta, getDocumentTypes, getIssuedDocuments } from "../services/documentService.js";
 import { CertCard } from "../components/CertCard.jsx";
-import { useToast } from "../components/feedbackContext.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
 
@@ -17,48 +16,19 @@ import "../styles/documents.css";
 
 const message = (err, fallback) => err?.response?.data?.error?.message || err?.response?.data?.message || fallback;
 const formatDate = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-const ROLE = { advisor: "Advisor", coordinator: "Coordinator" };
 
 /* ------------------------------------------------------------------------------ type card */
 
-function TypeCard({ type, onChange }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-
-  async function flip() {
-    setBusy(true);
-    try {
-      await setDocumentTypeActive(type.id, !type.active);
-      toast.success(type.active ? "Hidden from students." : "Students can ask for it again.");
-      onChange();
-    } catch (err) {
-      toast.error(message(err, "The change could not be saved."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+function TypeCard({ type }) {
+  // Fee, validity and who approves are on the page that opens, where the document can also be edited
   return (
     <CertCard
+      to={`/document-types/${type.id}`}
       typeKey={type.key}
       title={type.name}
       state={type.active ? "" : "muted"}
       ribbon={{ label: type.active ? "Available" : "Hidden", tone: type.active ? "ok" : "wait" }}
-      facts={[
-        { icon: Coins, text: type.fee === 0 ? "Free" : `${type.fee} EGP` },
-        { icon: Hourglass, text: type.validityDays ? `${type.validityDays} days` : "No expiry" },
-        { icon: type.autoIssue ? Zap : UserCheck, text: type.autoIssue ? "Automatic" : type.approvalFlow.map((r) => ROLE[r]).join(" + ") },
-      ]}
-    >
-      <div className="dc-actions">
-        <Link to={`/document-types/${type.id}`} className="button primary">
-          <Pencil size={14} aria-hidden="true" /> Edit
-        </Link>
-        <button type="button" className="button secondary" onClick={flip} disabled={busy}>
-          {type.active ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />} {type.active ? "Hide" : "Show"}
-        </button>
-      </div>
-    </CertCard>
+    />
   );
 }
 
@@ -85,41 +55,17 @@ function Activity({ version }) {
 }
 
 const STATE = { Active: ["Valid", "ok"], Expired: ["Expired", "wait"], Revoked: ["Revoked", "bad"], Replaced: ["Replaced", "wait"] };
-const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-// Every document that was issued: find one by its ID or the student, download it, revoke it or replace it
-function IssuedDocuments({ onChange }) {
-  const toast = useToast();
+// Every document that was issued: find one by its ID or the student. Open one to download, revoke or replace it.
+function IssuedDocuments() {
   const [documents, setDocuments] = useState(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
-  const [open, setOpen] = useState(null); // { id, action }
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     const t = setTimeout(() => getIssuedDocuments({ search, status }).then(setDocuments).catch(() => setDocuments([])), 250);
     return () => clearTimeout(t);
-  }, [search, status, version]);
-
-  async function submit(event) {
-    event.preventDefault();
-    setBusy(true);
-    try {
-      if (open.action === "revoke") await revokeIssuedDocument(open.id, reason);
-      else await replaceIssuedDocument(open.id, reason);
-      toast.success(open.action === "revoke" ? "The document was revoked and the student was told." : "A new document was issued and the old one was retired.");
-      setOpen(null);
-      setReason("");
-      setVersion((v) => v + 1);
-      onChange();
-    } catch (err) {
-      toast.error(message(err, "The change could not be saved."), "Not saved");
-    } finally {
-      setBusy(false);
-    }
-  }
+  }, [search, status]);
 
   return (
     <>
@@ -138,34 +84,7 @@ function IssuedDocuments({ onChange }) {
       <div className="dc-certs">
         {documents?.map((d) => {
           const [label, tone] = STATE[d.status];
-          return (
-            <CertCard key={d.id} typeKey={d.typeKey} title={d.typeName} state={tone === "bad" ? "stopped" : ""} ribbon={{ label, tone }} kicker={d.studentName} lines={[d.studentId, d.statusReason]} foot={`${d.documentId} · ${day(d.issuedAt)}`}>
-              {open?.id === d.id ? (
-                <form onSubmit={submit} className="dc-revoke">
-                  <label className="dc-help">{open.action === "revoke" ? "Why is this document revoked? The student will read it." : "Why is it replaced? A new document with a new ID is issued from the current records."}</label>
-                  <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="At least 5 characters" aria-label="Reason" />
-                  <div className="dc-actions">
-                    <button type="submit" className={`button ${open.action === "revoke" ? "danger" : "primary"}`} disabled={busy || reason.trim().length < 5}>
-                      {busy ? "Please wait..." : open.action === "revoke" ? "Revoke" : "Replace"}
-                    </button>
-                    <button type="button" className="button secondary" onClick={() => { setOpen(null); setReason(""); }}>Cancel</button>
-                  </div>
-                </form>
-              ) : (
-                <div className="dc-actions">
-                  <button type="button" className="button secondary" onClick={() => downloadDocumentPdf(d.id, `${d.documentId}.pdf`, true).catch(() => toast.error("The document could not be downloaded."))}>
-                    <Download size={14} aria-hidden="true" /> PDF
-                  </button>
-                  {d.status === "Active" && (
-                    <>
-                      <button type="button" className="button secondary" onClick={() => { setOpen({ id: d.id, action: "replace" }); setReason(""); }}>Replace</button>
-                      <button type="button" className="button secondary" onClick={() => { setOpen({ id: d.id, action: "revoke" }); setReason(""); }}>Revoke</button>
-                    </>
-                  )}
-                </div>
-              )}
-            </CertCard>
-          );
+          return <CertCard key={d.id} to={`/document-types/issued/${d.id}`} typeKey={d.typeKey} title={d.typeName} state={tone === "bad" ? "stopped" : ""} ribbon={{ label, tone }} kicker={d.studentName} foot={d.documentId} label={`${d.typeName} of ${d.studentName}, ${label}`} />;
         })}
       </div>
     </>
@@ -252,12 +171,12 @@ function DocumentTypes() {
       {tab === "types" && meta && (
         <div className="dc-certs">
           {shown?.map((t) => (
-            <TypeCard key={t.id} type={t} onChange={reload} />
+            <TypeCard key={t.id} type={t} />
           ))}
           {shown?.length === 0 && <p className="cp-note">No documents match this filter.</p>}
         </div>
       )}
-      {tab === "issued" && <IssuedDocuments onChange={() => setVersion((v) => v + 1)} />}
+      {tab === "issued" && <IssuedDocuments />}
       {tab === "activity" && <Activity version={version} />}
 
     </div>

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { Award, Download, ShieldCheck } from "lucide-react";
 
-import { downloadDocumentPdf, getMyDocument } from "../services/documentService.js";
+import { downloadDocumentPdf, getMyDocument, replaceIssuedDocument, revokeIssuedDocument } from "../services/documentService.js";
+import { useAuth } from "../context/useAuth.js";
 import { useToast } from "../components/feedbackContext.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
@@ -18,7 +19,12 @@ const STATE = { Active: ["Valid", "ok"], Expired: ["Expired", "wait"], Revoked: 
 
 function DocumentDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const toast = useToast();
+  const { user } = useAuth();
+  const admin = user?.role === "administrator";
+  const [action, setAction] = useState(null);
+  const [reason, setReason] = useState("");
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,11 +44,28 @@ function DocumentDetail() {
     }
   }
 
+  async function change(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const result = await (action === "revoke" ? revokeIssuedDocument : replaceIssuedDocument)(doc.id, reason);
+      toast.success(action === "revoke" ? "The document was revoked and the student was told." : "A new document was issued and this one was retired.");
+      setAction(null);
+      setReason("");
+      if (action === "replace") navigate(`/document-types/issued/${result.id}`);
+      else setDoc(await getMyDocument(doc.id));
+    } catch (err) {
+      toast.error(message(err, "The change could not be saved."), "Not saved");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (error)
     return (
       <div className="cp-page">
         <p className="error-message" role="alert">{error}</p>
-        <Link to="/documents?tab=documents" className="button secondary" style={{ width: "fit-content" }}>Back to my documents</Link>
+        <Link to={admin ? "/document-types" : "/documents?tab=documents"} className="button secondary" style={{ width: "fit-content" }}>Back</Link>
       </div>
     );
   if (!doc) return <div className="cp-page"><p className="cp-note">Loading...</p></div>;
@@ -54,7 +77,7 @@ function DocumentDetail() {
         <div>
           <p className="eyebrow">OFFICIAL DOCUMENT</p>
           <h1>{doc.typeName}</h1>
-          <p className="page-description">{doc.documentId}</p>
+          <p className="page-description">{doc.documentId}{admin && doc.studentName ? ` · ${doc.studentName} (${doc.studentId})` : ""}</p>
         </div>
         <span className={`dc-state ${tone}`} style={{ alignSelf: "start" }}>{label}</span>
       </div>
@@ -103,6 +126,22 @@ function DocumentDetail() {
               <ShieldCheck size={14} aria-hidden="true" /> Check page
             </Link>
           </div>
+          {admin && doc.status === "Active" && !action && (
+            <div className="dc-actions">
+              <button type="button" className="button secondary" onClick={() => setAction("replace")}>Replace</button>
+              <button type="button" className="button secondary" onClick={() => setAction("revoke")}>Revoke</button>
+            </div>
+          )}
+          {admin && action && (
+            <form onSubmit={change} className="dc-revoke">
+              <label className="dc-help">{action === "revoke" ? "Why is this document revoked? The student will read it." : "Why is it replaced? A new document with a new ID is issued from the current records."}</label>
+              <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="At least 5 characters" aria-label="Reason" />
+              <div className="dc-actions">
+                <button type="submit" className={`button ${action === "revoke" ? "danger" : "primary"}`} disabled={busy || reason.trim().length < 5}>{busy ? "Please wait..." : action === "revoke" ? "Revoke" : "Replace"}</button>
+                <button type="button" className="button secondary" onClick={() => { setAction(null); setReason(""); }}>Cancel</button>
+              </div>
+            </form>
+          )}
         </aside>
       </div>
     </div>

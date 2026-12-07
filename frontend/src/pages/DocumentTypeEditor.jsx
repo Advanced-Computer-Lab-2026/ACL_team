@@ -6,6 +6,7 @@ import {
   createDocumentType,
   getDocumentMeta,
   getDocumentTypes,
+  setDocumentTypeActive,
   getTemplateVersions,
   saveDocumentTemplate,
   updateDocumentType,
@@ -248,6 +249,19 @@ function DocumentTypeEditor() {
         </p>
       </div>
     );
+  async function flipActive() {
+    setBusy(true);
+    try {
+      await setDocumentTypeActive(type.id, !type.active);
+      toast.success(type.active ? "Hidden from students." : "Students can ask for it again.");
+      setType((await getDocumentTypes()).find((x) => x.id === type.id));
+    } catch (err) {
+      toast.error(message(err, "The change could not be saved."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!meta || (!creating && !type)) return <p className="cp-note">Loading...</p>;
 
   return (
@@ -258,6 +272,11 @@ function DocumentTypeEditor() {
           <h1>{creating ? "New document" : type.name}</h1>
           <p className="page-description">{creating ? "Describe the document, then write what it says." : "Change how this document is issued, or what it says."}</p>
         </div>
+        {!creating && (
+          <button type="button" className="button secondary" disabled={busy} onClick={flipActive}>
+            {type.active ? "Hide from students" : "Show to students"}
+          </button>
+        )}
       </div>
 
       <div className="template-tabs" role="tablist">

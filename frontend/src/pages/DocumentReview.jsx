@@ -66,8 +66,6 @@ function DocumentReview() {
             state={scope === "rejected" ? "stopped" : ""}
             ribbon={{ label: scope === "accepted" ? "Accepted" : scope === "rejected" ? "Rejected" : r.status === "MoreInfoNeeded" ? "Waiting for student" : "Pending", tone: scope === "accepted" ? "ok" : scope === "rejected" ? "bad" : "wait" }}
             kicker={r.studentName}
-            lines={[r.studentId]}
-            foot={formatDate(scope === "pending" ? r.submittedAt : r.decidedAt ?? r.submittedAt)}
             label={`Open the request of ${r.studentName}`}
           />
         ))}

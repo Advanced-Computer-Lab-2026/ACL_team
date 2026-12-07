@@ -50,6 +50,7 @@ import DocumentPaymentReturn from "./pages/DocumentPaymentReturn.jsx";
 import DocumentRequestForm from "./pages/DocumentRequestForm.jsx";
 import DocumentCatalogue from "./pages/DocumentCatalogue.jsx";
 import DocumentDetail from "./pages/DocumentDetail.jsx";
+import DocumentRequestDetail from "./pages/DocumentRequestDetail.jsx";
 import DocumentReview from "./pages/DocumentReview.jsx";
 import DocumentReviewDetail from "./pages/DocumentReviewDetail.jsx";
 import DocumentVerify from "./pages/DocumentVerify.jsx";
@@ -319,6 +320,11 @@ function App() {
                       />
 
                       <Route
+                        path="/documents/requests/:id"
+                        element={<DocumentRequestDetail />}
+                      />
+
+                      <Route
                         path="/documents/mine/:id"
                         element={<DocumentDetail />}
                       />
@@ -346,6 +352,11 @@ function App() {
                       <Route
                         path="/document-types"
                         element={<DocumentTypes />}
+                      />
+
+                      <Route
+                        path="/document-types/issued/:id"
+                        element={<DocumentDetail />}
                       />
 
                       <Route

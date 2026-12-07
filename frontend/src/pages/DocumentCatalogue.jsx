@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ChevronRight, Coins, Hourglass, UserCheck, Wallet, Zap } from "lucide-react";
 
-import { getDocumentCatalogue, getMyDocumentRequests, getMyDocuments, replyToDocumentRequest } from "../services/documentService.js";
+import { getDocumentCatalogue, getMyDocumentRequests, getMyDocuments } from "../services/documentService.js";
 import { CertCard } from "../components/CertCard.jsx";
-import { useToast } from "../components/feedbackContext.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
 
@@ -19,109 +17,49 @@ const message = (err, fallback) => err?.response?.data?.error?.message || err?.r
 const ROLE = { advisor: "Advisor", coordinator: "Coordinator" };
 const REQUEST_TONE = { Issued: "ok", Approved: "ok", Rejected: "bad", Cancelled: "bad", Pending: "wait", MoreInfoNeeded: "wait", AwaitingPayment: "wait" };
 
-// One line instead of the whole path: where the request is now
-function progressOf(r) {
-  const done = r.steps.filter((s) => s.state === "done").length;
-  const current = r.steps.find((s) => s.state === "current");
-  if (r.status === "Issued") return "Done: your document is ready";
-  if (r.status === "Rejected" || r.status === "Cancelled") return "Stopped";
-  return `Step ${done + 1} of ${r.steps.length}${current ? ` · ${current.label}` : ""}`;
-}
 
 function DocumentCard({ doc }) {
-  // A document the student cannot get yet shows only its name and what is missing
-  if (!doc.eligible) {
-    return (
-      <CertCard typeKey={doc.key} title={doc.name} state="muted" ribbon={{ label: "Not available", tone: "wait" }} lines={doc.requirements.filter((r) => !r.met).map((r) => r.reason)} />
-    );
-  }
-  const facts = [
-    { icon: Coins, text: doc.free ? "Free" : `${doc.fee} EGP` },
-    { icon: Hourglass, text: doc.validityDays ? `${doc.validityDays} days` : "No expiry" },
-    { icon: doc.autoIssue ? Zap : UserCheck, text: doc.autoIssue ? "Issued at once" : doc.approvalFlow.map((r) => ROLE[r]).join(" + ") },
-  ];
+  // Everything about the document (cost, review, what is missing) is on the page that opens
   return (
-    <CertCard to={`/documents/${doc.key}/request`} typeKey={doc.key} title={doc.name} ribbon={{ label: "Available", tone: "ok" }} facts={facts} label={`Request ${doc.name}`}>
-      <span className="dc-cert-go">
-        Request <ChevronRight size={14} aria-hidden="true" />
-      </span>
-    </CertCard>
+    <CertCard
+      to={`/documents/${doc.key}/request`}
+      typeKey={doc.key}
+      title={doc.name}
+      state={doc.eligible ? "" : "muted"}
+      ribbon={doc.eligible ? { label: "Available", tone: "ok" } : { label: "Not available", tone: "wait" }}
+      label={`${doc.name}, ${doc.eligible ? "available" : "not available"}`}
+    />
   );
 }
 
-const egp = (n) => `${Number(n).toLocaleString("en-GB", { maximumFractionDigits: 2 })} EGP`;
 const formatDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-// One request, with the path it follows. A question from a reviewer is answered right on the card.
-function RequestCard({ r, onChange }) {
-  const toast = useToast();
-  const [answer, setAnswer] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function send(event) {
-    event.preventDefault();
-    setBusy(true);
-    try {
-      await replyToDocumentRequest(r.id, answer);
-      toast.success("Your answer was sent.");
-      onChange();
-    } catch (err) {
-      toast.error(message(err, "Your answer could not be sent."), "Not sent");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const payment = r.fee === 0 ? "Free" : r.paymentStatus === "Failed" ? "Not paid" : r.paymentStatus === "Refunded" ? `${egp(r.fee)} refunded` : r.paymentMethod === "card" ? `${egp(r.fee)} by card` : `${egp(r.fee)} from wallet`;
+// A request is a small certificate; its progress, payment and any question open on the page behind it
+function RequestCard({ r }) {
   return (
     <CertCard
+      to={`/documents/requests/${r.id}`}
       typeKey={r.typeKey}
       title={r.typeName}
       state={["Rejected", "Cancelled"].includes(r.status) ? "stopped" : ""}
       ribbon={{ label: r.statusLabel, tone: REQUEST_TONE[r.status] ?? "wait" }}
-      lines={[progressOf(r)]}
-      facts={[{ icon: Wallet, text: payment }]}
-      foot={`${r.requestId} · ${formatDate(r.submittedAt)}`}
-    >
-      {r.status === "AwaitingPayment" && <p className="dc-help dc-warn">Waiting for your card payment. It cancels itself after 30 minutes.</p>}
-      {r.status === "Rejected" && r.lastDecision && (
-        <p className="dc-help dc-warn">
-          {ROLE[r.lastDecision.role]}: {r.lastDecision.reason}
-          {r.refunded ? " Your fee was given back." : ""}
-        </p>
-      )}
-      {r.status === "MoreInfoNeeded" && r.lastDecision && (
-        <form onSubmit={send} className="dc-reply">
-          <p className="dc-help dc-warn">
-            The {ROLE[r.lastDecision.role]} asks: {r.lastDecision.reason}
-          </p>
-          <textarea rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={1000} placeholder="Type your answer" aria-label="Your answer" />
-          <button type="submit" className="button primary" disabled={busy || answer.trim().length < 2}>
-            {busy ? "Sending..." : "Send answer"}
-          </button>
-        </form>
-      )}
-      {r.status === "Issued" && (
-        <Link to="/documents?tab=documents" className="dc-cert-go">
-          Open it in My documents <ChevronRight size={14} aria-hidden="true" />
-        </Link>
-      )}
-    </CertCard>
+      foot={formatDate(r.submittedAt)}
+      label={`${r.typeName}, ${r.statusLabel}`}
+    />
   );
 }
 
 function MyRequests() {
   const [requests, setRequests] = useState(null);
-  const [version, setVersion] = useState(0);
   useEffect(() => {
     getMyDocumentRequests().then(setRequests).catch(() => setRequests([]));
-  }, [version]);
+  }, []);
   if (!requests) return <p className="cp-note">Loading...</p>;
   if (requests.length === 0) return <p className="cp-note">You have not requested any document yet.</p>;
   return (
     <div className="dc-certs">
       {requests.map((r) => (
-        <RequestCard key={r.id} r={r} onChange={() => setVersion((v) => v + 1)} />
+        <RequestCard key={r.id} r={r} />
       ))}
     </div>
   );
@@ -151,7 +89,6 @@ function MyDocuments() {
             title={d.typeName}
             state={tone === "bad" ? "stopped" : ""}
             ribbon={{ label, tone }}
-            lines={[d.documentId]}
             foot={d.expiresAt ? `${d.status === "Expired" ? "Expired" : "Valid until"} ${day(d.expiresAt)}` : "Never expires"}
             label={`Open ${d.typeName}, ${label}`}
           />
