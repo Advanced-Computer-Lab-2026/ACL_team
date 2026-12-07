@@ -20,6 +20,7 @@
     "seed:projects": "node seed/projects/run.js",
     "seed:groups": "node seed/groups/run.js",
     "seed:documents": "node seed/documents/run.js",
+    "docs:rebuild-pdfs": "node seed/documents/rebuildPdfs.js",
     "demo:groups": "node seed/groups/demoFinalize.js",
     "seed:topup": "node seed/topup/run.js",
     "seed:verify": "node seed/topup/verify.js",

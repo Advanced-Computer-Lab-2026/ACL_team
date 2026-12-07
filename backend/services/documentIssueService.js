@@ -389,3 +389,17 @@ export async function issuePendingApproved() {
   }
   return issued;
 }
+
+// Draw the PDF of already issued documents again from what each one stored (same wording, same ID and dates).
+// Needed only when the layout of the PDF changes, for example what the QR code carries. The fingerprint is updated.
+export async function rebuildPdfs() {
+  const docs = await IssuedDocument.find({}).select("+pdf");
+  for (const doc of docs) {
+    const pdf = await makePdf({ doc, title: doc.title, paragraphs: doc.paragraphs, table: doc.table?.length ? doc.table : undefined, disclosed: doc.disclosed, verification: verifyUrl(doc.verificationCode) });
+    doc.pdf = pdf;
+    doc.pdfHash = crypto.createHash("sha256").update(pdf).digest("hex");
+    await doc.save();
+    await log("Document file rebuilt", "The PDF was drawn again from the stored wording; the QR code now carries the document's facts.", doc, null, { pdfHash: doc.pdfHash });
+  }
+  return docs.length;
+}
