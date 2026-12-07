@@ -381,3 +381,13 @@
 .ag-orb.off .b1, .ag-orb.off .b2, .ag-orb.off .b3 { background: #94a3b8; }
 .ag-orb:not(.thinking) .ag-wave u { animation: none; height: 6px; opacity: 0.85; }
 @media (prefers-reduced-motion: reduce) { .ag-orb i, .ag-wave u, .ag-panel, .ag-step, .ag-title, .ag-range, .ag-issues, .ag-body { animation: none !important; } }
+
+.dc-analysis { margin-top: 12px; }
+.ag-checks { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+.ag-check { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); animation: ag-in 0.4s ease both; }
+.ag-check:nth-child(2) { animation-delay: 0.08s; } .ag-check:nth-child(3) { animation-delay: 0.16s; } .ag-check:nth-child(4) { animation-delay: 0.24s; } .ag-check:nth-child(5) { animation-delay: 0.32s; } .ag-check:nth-child(6) { animation-delay: 0.4s; }
+.ag-check span { display: grid; gap: 1px; min-width: 0; font-size: 0.86rem; }
+.ag-check small { color: var(--muted); font-size: 0.78rem; overflow-wrap: anywhere; }
+.ag-check.ok svg { color: #1f7a49; } .ag-check.warn svg { color: #b07a14; } .ag-check.bad svg { color: #b3302c; }
+.ag-check.bad { border-color: #b3302c; background: rgba(179, 48, 44, 0.05); }
+.ag-check.warn { border-color: #c98a1a; }

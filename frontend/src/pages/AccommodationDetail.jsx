@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { FileText } from "lucide-react";
 
-import { AgentNote, message, shortDate } from "../components/accommodationBits.jsx";
+import { AgentThinking, ExcuseAnalysis } from "../components/AgentOrb.jsx";
+import { message, shortDate } from "../components/accommodationBits.jsx";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
-import { cancelAccommodation, decideAccommodation, getAccommodation, openEvidence } from "../services/accommodationService.js";
+import { analyzeAccommodation, cancelAccommodation, decideAccommodation, getAccommodation, openEvidence } from "../services/accommodationService.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
 
@@ -21,8 +22,39 @@ export default function AccommodationDetail() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const [analysis, setAnalysis] = useState(null);
+  const [block, setBlock] = useState(null);
+  const [analyzing, setAnalyzing] = useState(false);
+
   const load = useCallback(() => getAccommodation(id).then((d) => { setData(d); setError(""); }).catch((err) => setError(message(err, "This request could not be loaded."))), [id]);
   useEffect(() => { load(); }, [load]);
+
+  // Staff get the analyst's reading of the excuse. It runs once per request, and the animation is always shown briefly.
+  const requestId = data?.request?.id;
+  const needsAnalysis = Boolean(data) && user?.role !== "student" && data.request.hasEvidence;
+  useEffect(() => {
+    if (!needsAnalysis) return undefined;
+    if (data.analysis) {
+      setAnalysis(data.analysis);
+      setBlock(data.approvalBlock);
+      return undefined;
+    }
+    let alive = true;
+    setAnalyzing(true);
+    Promise.all([analyzeAccommodation(requestId), new Promise((resolve) => setTimeout(resolve, 2600))])
+      .then(([res]) => alive && (setAnalysis(res.analysis), setBlock(res.approvalBlock)))
+      .catch((err) => alive && setError(message(err, "The excuse could not be analysed.")))
+      .finally(() => alive && setAnalyzing(false));
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsAnalysis, requestId]);
+
+  // when the excuse has no stamp the only possible decision is to reject
+  useEffect(() => {
+    if (!block) return;
+    setChoice("rejected");
+    setNote((n) => n || (block.includes("no medical stamp") ? "The excuse has no medical stamp." : "The excuse is not a readable medical document."));
+  }, [block]);
 
   if (error && !data) return <div className="cp-page"><p className="error-message" role="alert">{error}</p></div>;
   if (!data) return <div className="cp-page"><p className="cp-note">Loading...</p></div>;
@@ -74,11 +106,6 @@ export default function AccommodationDetail() {
             <div><dt>Covers</dt><dd>{r.kind === "planned" ? "The whole term" : `${shortDate(r.startDate)} – ${shortDate(r.endDate)}`}</dd></div>
           </dl>
           <p className="dc-help">{r.details}</p>
-          {r.agentReading && (
-            <AgentNote agent={r.agentReading.agent} tone={r.agentReading.edited ? "warn" : "ok"}>
-              I read <b>{shortDate(r.agentReading.startDate)}</b> to <b>{shortDate(r.agentReading.endDate)}</b> in the excuse ({r.agentReading.confidence} confidence). {r.agentReading.edited ? "The student then changed the dates, so please check the document." : "The student kept these dates."}
-            </AgentNote>
-          )}
           {r.hasEvidence && <button type="button" className="button secondary" onClick={() => openEvidence(id).catch((err) => setError(message(err, "The file could not be opened.")))}><FileText size={15} aria-hidden="true" /> Open medical document</button>}
         </section>
         <section className="dc-section">
@@ -95,18 +122,26 @@ export default function AccommodationDetail() {
         </section>
       </div>
 
+      {staff && r.hasEvidence && (
+        <div className="dc-analysis">
+          {analyzing && <AgentThinking agent={{ name: "Verity", role: "Medical Excuse Analyst", color: "#2a7f9e" }} />}
+          {!analyzing && analysis && <ExcuseAnalysis analysis={analysis} approvalBlock={block} emergency={r.kind === "emergency"} />}
+        </div>
+      )}
+
       {data.canDecide && (
         <form onSubmit={decide} className="dc-section dc-decide" style={{ marginTop: 12 }}>
           <h3>Your decision</h3>
           {data.canGrantNow && <p className="dc-help">This is an emergency. If you approve now, it starts immediately and the advisor is told.</p>}
+          {block && <p className="error-message" role="alert">{block}</p>}
           <div className="dc-chips" role="radiogroup" aria-label="Decision">
             {[["approved", "Approve"], ["rejected", "Reject"]].map(([key, label]) => (
-              <button key={key} type="button" role="radio" aria-checked={choice === key} className={`dc-chip${choice === key ? " on" : ""}`} onClick={() => setChoice(key)}>{label}</button>
+              <button key={key} type="button" role="radio" aria-checked={choice === key} disabled={key === "approved" && Boolean(block)} className={`dc-chip${choice === key ? " on" : ""}`} onClick={() => setChoice(key)}>{label}</button>
             ))}
           </div>
           <label>
             <span>{choice === "rejected" ? "Why is it rejected? The student will read this." : "Note (optional)"}</span>
-            <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+            <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder={block ? "For example: The excuse has no medical stamp." : ""} />
           </label>
           <div className="dc-card-actions">
             <button type="submit" className={`button ${choice === "rejected" ? "danger" : "primary"}`} disabled={!ready || busy}>{busy ? "Please wait..." : choice === "approved" ? "Approve" : "Reject"}</button>

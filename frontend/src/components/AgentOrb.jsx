@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CalendarCheck, CircleCheck, CircleX, WifiOff } from "lucide-react";
+import { AlertTriangle, CircleCheck, CircleX, WifiOff } from "lucide-react";
 
 import { shortDate } from "./accommodationBits.jsx";
 
@@ -21,7 +21,7 @@ export function Orb({ state = "thinking" }) {
   );
 }
 
-const STEPS = ["Opening the document", "Reading the text", "Looking for the dates", "Checking them against the rules"];
+const STEPS = ["Opening the document", "Reading the text", "Looking for the dates", "Looking for the medical stamp", "Checking the signature"];
 
 export function AgentThinking({ agent }) {
   const [step, setStep] = useState(0);
@@ -42,61 +42,56 @@ export function AgentThinking({ agent }) {
 
 const days = (n) => `${n} day${n === 1 ? "" : "s"}`;
 
-// result: what the server returned from reading the excuse
-export function AgentResult({ result }) {
-  const { agent } = result;
-  let tone = "ok";
-  let Icon = CircleCheck;
-  let title;
-  let body;
+// One line of the checklist: good, a warning, or a failure
+function Check({ tone, label, children }) {
+  const Icon = tone === "ok" ? CircleCheck : tone === "bad" ? CircleX : AlertTriangle;
+  return (
+    <li className={`ag-check ${tone}`}>
+      <Icon size={16} aria-hidden="true" />
+      <span><b>{label}</b><small>{children}</small></span>
+    </li>
+  );
+}
 
-  if (result.unavailable) {
-    tone = "off";
-    Icon = WifiOff;
-    title = "Not available right now";
-    body = "Enter the dates from your excuse yourself and carry on.";
-  } else if (!result.readable) {
-    tone = "bad";
-    Icon = CircleX;
-    title = "This does not look like a medical excuse";
-    body = "The file is not readable or is not a medical document. Upload a clearer copy.";
-  } else if (!result.found) {
-    tone = "warn";
-    Icon = AlertTriangle;
-    title = "I could not find the dates";
-    body = "The excuse is readable but no period is written in it. Enter the dates yourself or upload another copy.";
-  } else if (!result.accepted) {
-    tone = "warn";
-    Icon = AlertTriangle;
-    title = "These dates cannot be accepted";
-    body = null;
-  } else {
-    title = result.confidence === "high" ? "Dates confirmed" : "Dates found, please double-check";
-    body = result.confidence === "high"
-      ? `The excuse is clear and the period fits the rules. ${result.summary}`
-      : `I had to work some of this out, so check the dates against your document. ${result.summary}`;
+// What the analyst found in the medical excuse, for the advisor and the Coordinator
+export function ExcuseAnalysis({ analysis: a, approvalBlock, emergency }) {
+  const { agent } = a;
+  if (a.unavailable) {
+    return (
+      <div className="ag-panel result off" style={{ "--agent": agent.color }}>
+        <Orb state="off" />
+        <div className="ag-result">
+          <p className="ag-who"><b>{agent.name}</b> · {agent.role}</p>
+          <p className="ag-title"><WifiOff size={16} aria-hidden="true" /> Not available right now</p>
+          <p className="ag-body">Please read the medical document yourself and decide.</p>
+        </div>
+      </div>
+    );
   }
+  const problems = Boolean(approvalBlock);
+  const doubts = !problems && (a.issues?.length > 0 || a.matchesStudent === false || a.confidence === "low" || a.signaturePresent === false);
+  const tone = problems ? "bad" : doubts ? "warn" : "ok";
+  const title = problems ? "Cannot be approved" : doubts ? "Check before deciding" : "The excuse looks valid";
 
   return (
     <div className={`ag-panel result ${tone}`} role="status" aria-live="polite" style={{ "--agent": agent.color }}>
       <Orb state={tone} />
       <div className="ag-result">
         <p className="ag-who"><b>{agent.name}</b> · {agent.role}</p>
-        <p className="ag-title"><Icon size={16} aria-hidden="true" /> {title}</p>
-        {result.found && (
-          <p className="ag-range">
-            <CalendarCheck size={15} aria-hidden="true" />
-            <b>{shortDate(result.startDate)}</b> <span>→</span> <b>{shortDate(result.endDate)}</b>
-            <em>{days(result.days)}</em>
-          </p>
-        )}
-        {result.found && !result.accepted && (
-          <ul className="ag-issues">
-            {result.issues.map((i) => <li key={i}>{i}</li>)}
-          </ul>
-        )}
-        {body && <p className="ag-body">{body}</p>}
-        {result.found && !result.accepted && <p className="ag-body">Change the dates below or upload a different excuse.</p>}
+        <p className="ag-title">{title}</p>
+        {a.summary && <p className="ag-body">{a.summary}{a.issuer ? ` Issued by ${a.issuer}.` : ""}</p>}
+        <ul className="ag-checks">
+          <Check tone={a.readable ? "ok" : "bad"} label="Medical document">{a.readable ? "Readable" : "Not readable or not a medical document"}</Check>
+          <Check tone={!a.readable ? "bad" : a.stampPresent ? "ok" : "bad"} label="Medical stamp">{a.stampPresent ? a.stampNote || "Stamp found" : "No stamp found"}</Check>
+          <Check tone={!a.readable ? "bad" : a.signaturePresent ? "ok" : "warn"} label="Signature">{a.signaturePresent ? "Signed" : "No signature found"}</Check>
+          <Check tone={!a.found ? "warn" : emergency && !a.accepted ? "warn" : "ok"} label="Dates in the excuse">
+            {a.found ? `${shortDate(a.startDate)} → ${shortDate(a.endDate)} · ${days(a.days)}${a.confidence === "high" ? "" : ` · ${a.confidence} confidence`}` : "No period written in it"}
+          </Check>
+          {emergency && a.found && (
+            <Check tone={a.matchesStudent ? "ok" : "warn"} label="Student's dates">{a.matchesStudent ? "Match the excuse" : "Different from the excuse"}</Check>
+          )}
+          {emergency && a.found && a.issues?.length > 0 && <Check tone="warn" label="Date rules">{a.issues.join(" ")}</Check>}
+        </ul>
       </div>
     </div>
   );

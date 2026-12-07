@@ -155,55 +155,77 @@ describe("Special arrangements requests", { concurrency: false }, () => {
     assert.equal((await call("GET", "/review", S)).status, 403);
   });
 
-  test("Nour reads the excuse and the dates are kept for the reviewers", async () => {
-    await AccommodationRequest.deleteMany({});
-    setAiTestOverride(async () => ({ readable: true, startDate: iso(1), endDate: iso(15), confidence: "high", summary: "An injury, rest advised." }));
-    const read = await call("POST", "/read-excuse", S, formFor({}, true, "a"));
-    assert.equal(read.body.agent.name, "Nour");
-    assert.equal(read.body.found, true);
-    assert.equal(read.body.startDate, iso(1));
-    assert.equal(read.body.accepted, true);
-    assert.equal(read.body.days, 15);
+  const good = (extra = {}) => async () => ({ readable: true, startDate: iso(1), endDate: iso(15), confidence: "high", stampPresent: true, stampNote: "Round clinic stamp", signaturePresent: true, issuer: "Al Nour Clinic", summary: "An injury, rest advised.", ...extra });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-    // the student keeps Nour's dates
-    const kept = await call("POST", "/", S, formFor({ ...base, kind: "emergency", startDate: iso(1), endDate: iso(15) }, true, "a"));
-    assert.equal(kept.status, 200);
-    assert.equal(kept.body.request.agentReading.edited, false);
-    assert.equal(kept.body.request.agentReading.agent.name, "Nour");
+  test("the student never talks to the analyst, the reviewers see its analysis", async () => {
     await AccommodationRequest.deleteMany({});
-    // the student changes them: the reviewers can see it
-    const changed = await call("POST", "/", S, formFor({ ...base, kind: "emergency", startDate: iso(1), endDate: iso(40) }, true, "a"));
-    assert.equal(changed.body.request.agentReading.edited, true);
+    let calls = 0;
+    setAiTestOverride(async (...a) => { calls += 1; return good()(...a); });
+    const made = await call("POST", "/", S, formFor({ ...base, kind: "emergency", startDate: iso(1), endDate: iso(15) }, true, "a"));
+    assert.equal(made.status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/accommodations/read-excuse`, { method: "POST" })).status, 404);
+    await wait(300);
+    // the student sees nothing of it
+    const mine = await call("GET", `/${made.body.request.id}`, S);
+    assert.equal(mine.body.analysis, null);
+    assert.equal(mine.body.approvalBlock, null);
+    // the advisor does, and it was read only once
+    const seen = await call("POST", `/${made.body.request.id}/analyze`, ADV, {});
+    assert.equal(seen.body.analysis.agent.name, "Verity");
+    assert.equal(seen.body.analysis.stampPresent, true);
+    assert.equal(seen.body.analysis.accepted, true);
+    assert.equal(seen.body.analysis.matchesStudent, true);
+    assert.equal(calls, 1);
+    // another advisor, and the student, cannot ask for it
+    assert.equal((await call("POST", `/${made.body.request.id}/analyze`, ADV2, {})).status, 404);
+    assert.equal((await call("POST", `/${made.body.request.id}/analyze`, S, {})).status, 403);
   });
 
-  test("a made-up or unreadable answer from the model is not trusted", async () => {
-    setAiTestOverride(async () => ({ readable: true, startDate: "next week", endDate: iso(3), confidence: "high", summary: "x" }));
-    const bad = await call("POST", "/read-excuse", S, formFor({}, true, "b"));
-    assert.equal(bad.body.found, false);
-    assert.equal(bad.body.startDate, null);
-    setAiTestOverride(async () => ({ readable: true, startDate: iso(9), endDate: iso(2), confidence: "high", summary: "x" }));
-    assert.equal((await call("POST", "/read-excuse", S, formFor({}, true, "c"))).body.found, false);
+  test("an excuse without a medical stamp can only be rejected", async () => {
+    await AccommodationRequest.deleteMany({});
+    setAiTestOverride(good({ stampPresent: false, stampNote: "Only a letterhead" }));
+    const id = (await emergency()).body.request.id;
+    await wait(300);
+    const a = await call("POST", `/${id}/analyze`, COORD, {});
+    assert.equal(a.body.analysis.stampPresent, false);
+    assert.match(a.body.approvalBlock, /no medical stamp/);
+    assert.equal((await call("GET", `/${id}`, COORD)).body.approvalBlock.includes("no medical stamp"), true);
+    const tried = await call("POST", `/${id}/decision`, ADV, { decision: "approved" });
+    assert.equal(tried.body.error.code, "EXCUSE_NOT_VALID");
+    assert.equal((await call("POST", `/${id}/decision`, COORD, { decision: "approved" })).body.error.code, "EXCUSE_NOT_VALID");
+    const rej = await call("POST", `/${id}/decision`, ADV, { decision: "rejected", note: "The excuse has no medical stamp." });
+    assert.equal(rej.body.request.status, "Rejected");
   });
 
-  test("when the assistant is down the student can still enter dates", async () => {
+  test("dates that differ from the student's, or break the rules, are flagged", async () => {
+    await AccommodationRequest.deleteMany({});
+    setAiTestOverride(good({ startDate: iso(1), endDate: iso(10) }));
+    const id = (await emergency(S, { startDate: iso(1), endDate: iso(20) })).body.request.id;
+    await wait(300);
+    const a = await call("POST", `/${id}/analyze`, ADV, {});
+    assert.equal(a.body.analysis.matchesStudent, false);
+    assert.equal(a.body.analysis.accepted, true);
+    setAiTestOverride(good({ startDate: iso(-30), endDate: iso(-10) }));
+    const again = await call("POST", `/${id}/analyze`, ADV, { force: true });
+    assert.equal(again.body.analysis.accepted, false);
+    assert.match(again.body.analysis.issues[0], /ended on/);
+  });
+
+  test("an unreadable file blocks approval, and a missing assistant blocks nothing", async () => {
+    await AccommodationRequest.deleteMany({});
+    setAiTestOverride(good({ readable: false }));
+    const id = (await emergency()).body.request.id;
+    await wait(300);
+    assert.equal((await call("POST", `/${id}/decision`, ADV, { decision: "approved" })).body.error.code, "EXCUSE_NOT_VALID");
+    await AccommodationRequest.deleteMany({});
     resetAiTestOverride();
+    delete process.env.GEMINI_API_KEY;
     delete process.env.ANTHROPIC_API_KEY;
-    const down = await call("POST", "/read-excuse", S, formFor({}, true, "d"));
-    assert.equal(down.status, 200);
-    assert.equal(down.body.unavailable, true);
-    await AccommodationRequest.deleteMany({});
-    assert.equal((await emergency()).status, 200);
-  });
-
-  test("dates that break the rules are read but not accepted, with the reason", async () => {
-    setAiTestOverride(async () => ({ readable: true, startDate: iso(-30), endDate: iso(-10), confidence: "high", summary: "x" }));
-    const old = await call("POST", "/read-excuse", S, formFor({}, true, "e"));
-    assert.equal(old.body.found, true);
-    assert.equal(old.body.accepted, false);
-    assert.match(old.body.issues[0], /ended on/);
-    setAiTestOverride(async () => ({ readable: true, startDate: iso(0), endDate: iso(200), confidence: "high", summary: "x" }));
-    const long = await call("POST", "/read-excuse", S, formFor({}, true, "f"));
-    assert.equal(long.body.accepted, false);
-    assert.match(long.body.issues[0], /at most 120/);
+    const id2 = (await emergency()).body.request.id;
+    await wait(300);
+    const down = await call("POST", `/${id2}/analyze`, ADV, {});
+    assert.equal(down.body.analysis.unavailable, true);
+    assert.equal((await call("POST", `/${id2}/decision`, ADV, { decision: "approved" })).status, 200);
   });
 });

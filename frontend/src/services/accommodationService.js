@@ -29,9 +29,7 @@ export async function openEvidence(id) {
   window.open(url, "_blank", "noopener");
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-// Nour, the Medical Excuse Reader, finds the dates in the uploaded excuse
-export async function readExcuse(file) {
-  const form = new FormData();
-  form.append("evidence", file);
-  return (await api.post("/accommodations/read-excuse", form)).data;
+// The analyst reads the excuse for the reviewers. The answer is kept on the request, so the file is read once.
+export async function analyzeAccommodation(id, force = false) {
+  return (await api.post(`/accommodations/${id}/analyze`, { force })).data;
 }

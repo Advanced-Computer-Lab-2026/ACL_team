@@ -24,10 +24,10 @@ const handle = (work) => async (req, res) => {
 
 router.get("/options", anyone, handle(async () => service.options()));
 router.post("/", student, upload.single("evidence"), handle(async (req) => service.submit(req.user, req.body, req.file)));
-router.post("/read-excuse", student, upload.single("evidence"), handle(async (req) => service.readEvidence(req.user, req.file)));
 router.get("/mine", student, handle(async (req) => ({ requests: await service.listMine(req.user) })));
 router.post("/:id/cancel", student, handle(async (req) => service.cancel(req.user, req.params.id)));
 router.get("/review", reviewer, handle(async (req) => ({ requests: await service.listForReview(req.user, String(req.query.scope ?? "pending")) })));
+router.post("/:id/analyze", reviewer, handle(async (req) => service.analyze(req.user, req.params.id, { force: req.body?.force === true })));
 router.post("/:id/decision", reviewer, handle(async (req) => service.decide(req.user, req.params.id, req.body ?? {})));
 router.get("/:id/evidence", anyone, async (req, res) => {
   try {

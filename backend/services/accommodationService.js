@@ -4,9 +4,7 @@ import AccommodationRequest, { CONDITIONS, NEEDS } from "../models/Accommodation
 import AcademicTerm from "../models/AcademicTerm.js";
 import DocumentCounter from "../models/DocumentCounter.js";
 import User from "../models/User.js";
-import crypto from "node:crypto";
-
-import { agentCard, readExcuse } from "./agents.js";
+import { agentCard, analyzeExcuse } from "./agents.js";
 import { AiUnavailableError } from "./aiService.js";
 import { createNotification, notifyRole } from "./notificationService.js";
 
@@ -81,7 +79,6 @@ export function view(r, student) {
     submittedAt: r.submittedAt,
     hasEvidence: Boolean(r.evidence?.fileName),
     evidenceName: r.evidence?.fileName ?? "",
-    agentReading: r.agentReading ? { ...(r.agentReading.toObject?.() ?? r.agentReading), agent: agentCard("nour") } : null,
     approvals: r.approvals,
     ...(student ? { studentName: student.fullName, studentId: student.studentId } : {}),
   };
@@ -93,29 +90,58 @@ async function currentTerm(now = new Date()) {
   return term;
 }
 
-/* ------------------------------------------------------------------------------------ the Medical Excuse Reader */
+/* ------------------------------------------------------------------------------------ the Medical Excuse Analyst */
 
-// What Nour read, remembered for an hour by the file's fingerprint, so the server (not the browser) vouches for it
-const readings = new Map();
-const digest = (buffer) => crypto.createHash("sha256").update(buffer).digest("hex");
 function checkFile(file) {
-  if (!file) fail(400, "FILE_REQUIRED", "Upload the medical excuse first.");
+  if (!file) fail(400, "FILE_REQUIRED", "Upload the medical excuse. A request cannot be sent without it.");
   if (!FILE_TYPES.includes(file.mimetype)) fail(400, "INVALID_FILE", "Upload a PDF, JPG or PNG file.");
   if (file.size > MAX_FILE) fail(400, "FILE_TOO_BIG", "The file must be 3 MB or smaller.");
 }
 
-export async function readEvidence(user, file) {
-  if (user.role !== "student") fail(403, "FORBIDDEN", "Only students can ask for special arrangements.");
-  checkFile(file);
+const iso = (d) => new Date(d).toISOString().slice(0, 10);
+
+// A request cannot be approved when the excuse has no medical stamp or is not a medical document
+export function approvalBlock(r) {
+  const a = r.agentReading;
+  if (!a) return null;
+  if (a.readable === false) return "The analyst could not read this as a medical document, so it cannot be approved.";
+  if (a.stampPresent === false) return "The excuse has no medical stamp, so it cannot be approved. Reject it and tell the student why.";
+  return null;
+}
+
+async function runAnalysis(r) {
+  const full = await AccommodationRequest.findById(r._id).select("+evidence.data").lean();
+  if (!full?.evidence?.data) return null;
+  const raw = await analyzeExcuse({ buffer: Buffer.from(full.evidence.data.buffer ?? full.evidence.data), mimetype: full.evidence.mime });
+  const emergency = r.kind === "emergency";
+  const check = raw.found && emergency ? checkDates(raw.startDate, raw.endDate) : null;
+  const reading = {
+    ...raw,
+    agent: "verity",
+    accepted: check ? check.ok : undefined,
+    issues: check?.issues ?? [],
+    days: raw.found ? Math.round((new Date(raw.endDate) - new Date(raw.startDate)) / 86400000) + 1 : undefined,
+    matchesStudent: emergency && raw.found ? raw.startDate === iso(r.startDate) && raw.endDate === iso(r.endDate) : undefined,
+    analyzedAt: new Date(),
+  };
+  await AccommodationRequest.updateOne({ _id: r._id }, { agentReading: reading });
+  return reading;
+}
+
+const analysisView = (reading) => ({ ...reading, agent: agentCard("verity") });
+
+// Runs when a reviewer opens the request (and quietly right after it is sent). The answer is kept, so the file is read once.
+export async function analyze(user, id, { force = false } = {}) {
+  const r = mongoose.isValidObjectId(id) ? await AccommodationRequest.findById(id) : null;
+  if (!r || user.role === "student" || !(await access(user, r)).see) fail(404, "NOT_FOUND", "That request does not exist.");
+  if (r.agentReading && !force) return { analysis: analysisView(r.agentReading.toObject()), approvalBlock: approvalBlock(r) };
   try {
-    const raw = await readExcuse(file);
-    const check = raw.found ? checkDates(raw.startDate, raw.endDate) : null;
-    const result = { ...raw, ...(check ? { accepted: check.ok, days: check.days, issues: check.issues } : {}) };
-    for (const [k, v] of readings) if (v.at < Date.now() - 3600000) readings.delete(k);
-    readings.set(`${user._id}:${digest(file.buffer)}`, { at: Date.now(), result });
-    return result;
+    const reading = await runAnalysis(r);
+    if (!reading) return { analysis: null, approvalBlock: null };
+    r.agentReading = reading;
+    return { analysis: analysisView(reading), approvalBlock: approvalBlock(r) };
   } catch (error) {
-    if (error instanceof AiUnavailableError) return { agent: agentCard("nour"), unavailable: true, message: "Nour is not available right now. Enter the dates yourself." };
+    if (error instanceof AiUnavailableError) return { analysis: { agent: agentCard("verity"), unavailable: true }, approvalBlock: null };
     throw error;
   }
 }
@@ -148,14 +174,7 @@ export async function submit(user, body, file) {
     endDate = new Date(body.endDate);
   }
 
-  if (!file) fail(400, "FILE_REQUIRED", "Upload the medical excuse. A request cannot be sent without it.");
-  if (file) checkFile(file);
-  // The dates Nour found in this very file, if it was read. The student may correct them, and reviewers can see that.
-  const read = file ? readings.get(`${user._id}:${digest(file.buffer)}`)?.result : null;
-  const agentReading = read?.found
-    ? { agent: "nour", startDate: read.startDate, endDate: read.endDate, confidence: read.confidence, summary: read.summary, edited: kind === "emergency" && (read.startDate !== body.startDate || read.endDate !== body.endDate) }
-    : undefined;
-
+  checkFile(file);
   const me = await User.findById(user._id).select("assignedAdvisor").lean();
   if (!me?.assignedAdvisor) fail(409, "NO_ADVISOR", "You have no advisor yet, so there is nobody to review the request.");
 
@@ -172,10 +191,10 @@ export async function submit(user, body, file) {
     details,
     startDate,
     endDate,
-    ...(agentReading ? { agentReading } : {}),
     ...(file ? { evidence: { fileName: file.originalname.slice(0, 120), mime: file.mimetype, size: file.size, data: file.buffer } } : {}),
   });
 
+  analyze({ ...user, role: "advisor", _id: me.assignedAdvisor }, request._id).catch(() => {});
   await createNotification({ recipient: me.assignedAdvisor, title: kind === "emergency" ? "Emergency arrangement request" : "Arrangement request", message: `${user.fullName} asked for special arrangements (${request.requestId}).`, type: "accommodation", link: link(request._id) });
   if (kind === "emergency") await notifyRole("coordinator", { title: "Emergency arrangement request", message: `${user.fullName} made an emergency request (${request.requestId}). You can grant it right away.`, type: "accommodation", link: link(request._id) });
   return { request: view(request) };
@@ -237,7 +256,8 @@ export async function getOne(user, id) {
   if (!a.see) fail(404, "NOT_FOUND", "That request does not exist.");
   const student = await User.findById(r.student).select("fullName studentId").lean();
   const names = new Map((await User.find({ _id: { $in: r.approvals.map((x) => x.approver) } }).select("fullName").lean()).map((u) => [String(u._id), u.fullName]));
-  return { request: { ...view(r, student), approvals: r.approvals.map((x) => ({ ...x, approverName: names.get(String(x.approver)) ?? "" })) }, canDecide: a.decide, canGrantNow: a.decide && user.role === "coordinator" && r.kind === "emergency" && r.awaiting === "advisor" };
+  const staff = user.role !== "student";
+  return { request: { ...view(r, student), approvals: r.approvals.map((x) => ({ ...x, approverName: names.get(String(x.approver)) ?? "" })) }, analysis: staff && r.agentReading ? analysisView(r.agentReading) : null, approvalBlock: staff ? approvalBlock(r) : null, canDecide: a.decide, canGrantNow: a.decide && user.role === "coordinator" && r.kind === "emergency" && r.awaiting === "advisor" };
 }
 
 export async function decide(user, id, { decision, note }) {
@@ -250,6 +270,8 @@ export async function decide(user, id, { decision, note }) {
   if (!["approved", "rejected"].includes(decision)) fail(400, "INVALID_DECISION", "Choose approve or reject.");
   if (decision === "rejected" && (text.length < 5 || text.length > 500)) fail(400, "REASON_REQUIRED", "Give a reason of 5 to 500 characters.");
   if (text.length > 500) fail(400, "NOTE_TOO_LONG", "Keep the note under 500 characters.");
+
+  if (decision === "approved" && approvalBlock(r)) fail(409, "EXCUSE_NOT_VALID", approvalBlock(r));
 
   const role = user.role;
   r.approvals.push({ role, approver: user._id, decision, note: text, decidedAt: new Date() });

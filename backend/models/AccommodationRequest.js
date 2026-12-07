@@ -31,8 +31,16 @@ const accommodationSchema = new mongoose.Schema(
     },
     submittedAt: { type: Date, default: Date.now },
 
-    // What the Medical Excuse Reader (Salma) found in the file, and whether the student then changed the dates
-    agentReading: { type: { _id: false, agent: String, startDate: String, endDate: String, confidence: String, summary: String, edited: Boolean }, default: undefined },
+    // What the Medical Excuse Analyst (Verity) found when it checked the file for the reviewers
+    agentReading: {
+      type: {
+        _id: false,
+        agent: String, readable: Boolean, found: Boolean, startDate: String, endDate: String, confidence: String,
+        stampPresent: Boolean, stampNote: String, signaturePresent: Boolean, issuer: String, summary: String,
+        accepted: Boolean, issues: [String], days: Number, matchesStudent: Boolean, analyzedAt: Date,
+      },
+      default: undefined,
+    },
 
     // The medical document. Private: only the student, their advisor and the Coordinator can open it
     evidence: { type: { _id: false, fileName: String, mime: String, size: Number, data: { type: Buffer, select: false } }, default: undefined },

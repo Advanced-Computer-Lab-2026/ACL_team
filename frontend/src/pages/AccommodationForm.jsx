@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { AgentResult, AgentThinking } from "../components/AgentOrb.jsx";
 import { message } from "../components/accommodationBits.jsx";
 import { useToast } from "../components/feedbackContext.js";
-import { getAccommodationOptions, readExcuse, submitAccommodation } from "../services/accommodationService.js";
+import { getAccommodationOptions, submitAccommodation } from "../services/accommodationService.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
 
@@ -25,8 +24,6 @@ export default function AccommodationForm() {
   const [start, setStart] = useState(today());
   const [end, setEnd] = useState("");
   const [file, setFile] = useState(null);
-  const [reading, setReading] = useState(false);
-  const [read, setRead] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -34,28 +31,8 @@ export default function AccommodationForm() {
     getAccommodationOptions().then(setOptions).catch((err) => setError(message(err, "The form could not be loaded.")));
   }, []);
 
-  const ready = condition && needs.length && details.trim().length >= 10 && file && (kind === "planned" || (start && end)) && !busy && !reading;
+  const ready = condition && needs.length && details.trim().length >= 10 && file && (kind === "planned" || (start && end)) && !busy;
   const toggle = (key) => setNeeds((n) => (n.includes(key) ? n.filter((x) => x !== key) : [...n, key]));
-
-  async function pickFile(chosen) {
-    setFile(chosen);
-    setRead(null);
-    if (!chosen || kind !== "emergency") return;
-    setReading(true);
-    setError("");
-    try {
-      const [result] = await Promise.all([readExcuse(chosen), new Promise((resolve) => setTimeout(resolve, 2200))]);
-      setRead(result);
-      if (result.found) {
-        setStart(result.startDate);
-        setEnd(result.endDate);
-      }
-    } catch (err) {
-      setError(message(err, "The excuse could not be read."));
-    } finally {
-      setReading(false);
-    }
-  }
 
   async function submit(event) {
     event.preventDefault();
@@ -111,8 +88,8 @@ export default function AccommodationForm() {
           <fieldset className="af-block">
             <legend><i>1</i> Type of request</legend>
             <div className="af-grid two" role="radiogroup" aria-label="Kind of request">
-              <Tile on={kind === "planned"} title="Planned" hint="Whole term, before the swap deadline" onClick={() => { setKind("planned"); setFile(null); setRead(null); }} />
-              <Tile on={kind === "emergency"} title="Emergency" hint="Any time, for the dates of the excuse" onClick={() => { setKind("emergency"); setFile(null); setRead(null); }} />
+              <Tile on={kind === "planned"} title="Planned" hint="Whole term, before the swap deadline" onClick={() => { setKind("planned"); setFile(null); }} />
+              <Tile on={kind === "emergency"} title="Emergency" hint="Any time, for the dates of the excuse" onClick={() => { setKind("emergency"); setFile(null); }} />
             </div>
           </fieldset>
 
@@ -120,8 +97,8 @@ export default function AccommodationForm() {
             <legend><i>2</i> Medical excuse <em>required</em></legend>
             <div className="af-grid two">
               <label className="af-field">
-                <span>File (PDF, JPG or PNG, up to 3 MB)</span>
-                <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => (kind === "emergency" ? pickFile(e.target.files?.[0] ?? null) : setFile(e.target.files?.[0] ?? null))} />
+                <span>Stamped medical excuse (PDF, JPG or PNG, up to 3 MB)</span>
+                <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
               </label>
               {kind === "emergency" ? (
                 <div className="af-dates">
@@ -132,8 +109,6 @@ export default function AccommodationForm() {
                 <div className="af-field"><span>Covers</span><p className="af-fixed">The whole teaching period</p></div>
               )}
             </div>
-            {reading && <AgentThinking agent={{ name: "Nour", role: "Medical Excuse Reader", color: "#2a7f9e" }} />}
-            {read && !reading && <AgentResult result={read} />}
           </fieldset>
 
           <fieldset className="af-block">
