@@ -19,7 +19,7 @@ import {
   UsersRound,
   WalletCards,
 } from "lucide-react";
-import { FileCheck, Inbox } from "lucide-react";
+import { FileCheck, Inbox, MapPinned } from "lucide-react";
 
 export const NAV_LINKS = [
   {
@@ -153,6 +153,12 @@ export const NAV_LINKS = [
     roles: ["coordinator", "administrator", "student"],
   },
 
+  {
+    to: "/campus-map",
+    label: "Campus Map",
+    icon: MapPinned,
+    roles: ["student", "advisor", "coordinator", "administrator"],
+  },
   // Milestone 3, feature 4: official documents
   {
     to: "/documents",

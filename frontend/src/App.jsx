@@ -86,6 +86,7 @@ import ExitExamRequests from "./pages/ExitExamRequests.jsx";
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
 import ScheduleHistoryPage from "./pages/ScheduleHistoryPage.jsx";
 import Sidebar, { SidebarRail } from "./components/Sidebar";
+import CampusMapPage from "./pages/CampusMapPage.jsx";
 import MandatoryRemovalRequests from "./pages/MandatoryRemovalRequests";
 function Placeholder({ title }) {
   return (
@@ -313,6 +314,8 @@ function App() {
                         path="/course-projects"
                         element={<CourseProjects />}
                       />
+
+                      <Route path="/campus-map" element={<CampusMapPage />} />
 
                       <Route
                         path="/documents"
