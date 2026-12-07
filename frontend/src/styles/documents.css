@@ -269,3 +269,8 @@
 .dc-cert .dc-actions, .dc-cert .dc-revoke, .dc-cert .dc-reply { width: 100%; justify-content: center; text-align: left; }
 .dc-cert .dc-help { text-align: center; }
 .dc-cert-go { display: inline-flex; align-items: center; gap: 2px; margin-top: 2px; color: var(--seal, var(--blue)); font-weight: 800; font-size: 0.82rem; }
+
+/* review page: three short cards in a row instead of tall ones */
+.dc-compact { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); grid-auto-rows: auto; align-items: stretch; }
+.dc-compact .dc-facts div { padding-bottom: 4px; font-size: 0.86rem; }
+.dc-steps.inline { display: flex; flex-wrap: wrap; gap: 4px 12px; }
