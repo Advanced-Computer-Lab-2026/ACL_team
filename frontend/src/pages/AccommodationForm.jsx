@@ -33,7 +33,7 @@ export default function AccommodationForm() {
     getAccommodationOptions().then(setOptions).catch((err) => setError(message(err, "The form could not be loaded.")));
   }, []);
 
-  const ready = condition && needs.length && details.trim().length >= 10 && (kind === "planned" || (file && start && end)) && !busy && !reading;
+  const ready = condition && needs.length && details.trim().length >= 10 && file && (kind === "planned" || (start && end)) && !busy && !reading;
   const toggle = (key) => setNeeds((n) => (n.includes(key) ? n.filter((x) => x !== key) : [...n, key]));
 
   async function pickFile(chosen) {
@@ -107,6 +107,7 @@ export default function AccommodationForm() {
             <b>Special arrangements request form</b>
           </header>
 
+          <div className="af-body">
           <fieldset className="af-block">
             <legend><i>1</i> Type of request</legend>
             <div className="af-grid two" role="radiogroup" aria-label="Kind of request">
@@ -116,7 +117,7 @@ export default function AccommodationForm() {
           </fieldset>
 
           <fieldset className="af-block">
-            <legend><i>2</i> Medical excuse {kind === "planned" && <em>optional</em>}</legend>
+            <legend><i>2</i> Medical excuse <em>required</em></legend>
             <div className="af-grid two">
               <label className="af-field">
                 <span>File (PDF, JPG or PNG, up to 3 MB)</span>
@@ -159,6 +160,7 @@ export default function AccommodationForm() {
               {options.needs.map((n) => <Tile key={n.key} role="checkbox" on={needs.includes(n.key)} title={n.label} onClick={() => toggle(n.key)} />)}
             </div>
           </fieldset>
+          </div>
 
           <footer className="af-foot">
             <Link to="/accommodations" className="button secondary">Cancel</Link>

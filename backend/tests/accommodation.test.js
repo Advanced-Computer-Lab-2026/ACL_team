@@ -37,7 +37,7 @@ describe("Special arrangements requests", { concurrency: false }, () => {
     return { status: response.status, body: text ? JSON.parse(text) : null };
   }
   const base = { condition: "Injury or surgery", needs: ["stepFree"], details: "Broken leg, walking with crutches." };
-  const planned = (email = S) => call("POST", "/", email, { ...base, kind: "planned" });
+  
   const excuse = (text = "excuse") => new Blob([`%PDF-1.4 ${text}`], { type: "application/pdf" });
   function formFor(fields, withFile = true, text) {
     const form = new FormData();
@@ -45,6 +45,7 @@ describe("Special arrangements requests", { concurrency: false }, () => {
     if (withFile) form.append("evidence", excuse(text), "excuse.pdf");
     return form;
   }
+  const planned = (email = S, withFile = true) => call("POST", "/", email, formFor({ ...base, kind: "planned" }, withFile));
   const emergency = (email = S, extra = {}, withFile = true) => call("POST", "/", email, formFor({ ...base, kind: "emergency", startDate: iso(0), endDate: iso(30), ...extra }, withFile));
 
   before(async () => {
@@ -84,6 +85,7 @@ describe("Special arrangements requests", { concurrency: false }, () => {
     assert.equal((await call("POST", "/", S, { ...base, kind: "planned", details: "short" })).body.error.code, "DETAILS_TOO_SHORT");
     assert.equal((await emergency(S, { startDate: iso(5), endDate: iso(1) })).body.error.code, "INVALID_DATES");
     assert.equal((await emergency(S, {}, false)).body.error.code, "FILE_REQUIRED");
+    assert.equal((await planned(S, false)).body.error.code, "FILE_REQUIRED");
     assert.equal((await emergency(S, { endDate: iso(400) })).body.error.code, "TOO_LONG");
     assert.equal((await planned(COORD)).status, 403);
   });

@@ -130,7 +130,7 @@ export async function submit(user, body, file) {
     if (endDate < new Date(now.toDateString())) fail(400, "INVALID_DATES", "The excuse has already ended.");
   }
 
-  if (kind === "emergency" && !file) fail(400, "FILE_REQUIRED", "An emergency request needs the medical excuse.");
+  if (!file) fail(400, "FILE_REQUIRED", "Upload the medical excuse. A request cannot be sent without it.");
   if (file) checkFile(file);
   // The dates Salma found in this very file, if she read it. The student may correct them, and reviewers can see that.
   const read = file ? readings.get(`${user._id}:${digest(file.buffer)}`)?.result : null;
