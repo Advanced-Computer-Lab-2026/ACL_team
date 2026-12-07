@@ -1,5 +1,5 @@
 import { CertCard } from "./CertCard.jsx";
-import { CalendarRange, Sparkles } from "lucide-react";
+import { CalendarRange, Hourglass, Sparkles } from "lucide-react";
 
 export const message = (err, fallback) => err?.response?.data?.error?.message || err?.response?.data?.message || fallback;
 export const shortDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -13,18 +13,29 @@ const STATE = {
   Cancelled: { label: "Cancelled", tone: "bad" },
 };
 
+const SHORT = { "Mobility aid (wheelchair, crutches, walker)": "Mobility aid", "Injury or surgery": "Injury or surgery", "Chronic condition": "Chronic condition", "Other medical reason": "Other reason" };
+const period = (r) => {
+  if (r.kind === "planned") return "Whole term";
+  const a = new Date(r.startDate);
+  const b = new Date(r.endDate);
+  const f = (d, year) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}) });
+  return `${f(a)} – ${f(b, a.getFullYear() !== b.getFullYear() || b.getFullYear() !== new Date().getFullYear())}`;
+};
+
+// Two chips of the same size: where the request stands, and what it covers
 export function ArrangementCard({ r, to, kicker }) {
   const s = STATE[r.shownStatus] ?? STATE.Pending;
+  const status = r.status === "Pending" ? (r.awaiting === "coordinator" ? "Coordinator" : "Advisor") : s.label;
   return (
     <CertCard
       to={to}
       typeKey="accommodation"
-      title={r.kind === "emergency" ? "Emergency arrangement" : "Planned arrangement"}
+      title={r.kind === "emergency" ? "Emergency" : "Planned"}
       kicker={kicker ?? "Special arrangements"}
       state={["Rejected", "Cancelled"].includes(r.shownStatus) ? "stopped" : r.shownStatus === "Ended" ? "muted" : ""}
-      ribbon={{ label: r.status === "Pending" ? `With ${r.awaiting === "coordinator" ? "Coordinator" : "advisor"}` : s.label, tone: s.tone }}
-      lines={[r.condition]}
-      facts={[{ icon: CalendarRange, text: r.kind === "planned" ? "Whole term" : `${shortDate(r.startDate)} – ${shortDate(r.endDate)}` }]}
+      lines={[SHORT[r.condition] ?? r.condition]}
+      equalFacts
+      facts={[{ icon: Hourglass, text: status, tone: r.status === "Pending" ? "wait" : s.tone }, { icon: CalendarRange, text: period(r) }]}
       label={`Open request ${r.requestId}`}
     />
   );

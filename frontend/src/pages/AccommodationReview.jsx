@@ -39,7 +39,7 @@ export default function AccommodationReview() {
       {!requests && !error && <p className="cp-note">Loading...</p>}
       {requests?.length === 0 && <p className="cp-note">{{ pending: "Nothing is waiting for you right now.", accepted: "You have not accepted any request yet.", rejected: "You have not rejected any request yet." }[scope]}</p>}
       <div className="dc-certs">
-        {requests?.map((r) => <ArrangementCard key={r.id} r={r} to={`/accommodations/${r.id}`} kicker={`${r.studentName} · ${r.studentId}`} />)}
+        {requests?.map((r) => <ArrangementCard key={r.id} r={r} to={`/accommodations/${r.id}`} kicker={r.studentName} />)}
       </div>
     </div>
   );

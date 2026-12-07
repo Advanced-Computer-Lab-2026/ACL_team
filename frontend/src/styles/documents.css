@@ -286,3 +286,11 @@
 .ag-who { margin: 0 0 2px; font-size: 0.78rem; color: var(--muted); display: flex; align-items: center; gap: 4px; }
 .ag-who b { color: var(--agent); font-size: 0.86rem; }
 .ag-say { font-size: 0.88rem; line-height: 1.4; }
+
+/* chips of equal size inside a card */
+.dc-cert-facts.equal { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; margin-top: 6px; }
+.dc-cert-facts.equal span { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; height: 28px; padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); font-size: 0.74rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dc-cert-facts.equal span.t-ok { border-color: #1f7a49; color: #1f7a49; background: rgba(46, 157, 98, 0.1); }
+.dc-cert-facts.equal span.t-wait { border-color: #b07a14; color: #8a5f0c; background: rgba(176, 122, 20, 0.1); }
+.dc-cert-facts.equal span.t-bad { border-color: #b3302c; color: #b3302c; background: rgba(179, 48, 44, 0.08); }
+.dc-cert-line { overflow-wrap: anywhere; }

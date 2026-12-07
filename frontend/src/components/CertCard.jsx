@@ -23,7 +23,7 @@ export function docLook(typeKey) {
 }
 
 // facts: [{ icon, text }] shown as small chips; ribbon: { label, tone: ok | wait | bad }
-export function CertCard({ to, typeKey, title, kicker = "German University in Cairo", lines = [], facts = [], ribbon, state = "", foot, children, label }) {
+export function CertCard({ to, typeKey, title, kicker = "German University in Cairo", lines = [], facts = [], equalFacts = false, ribbon, state = "", foot, children, label }) {
   const { icon: Icon = Award, color } = docLook(typeKey);
   const body = (
     <>
@@ -39,9 +39,9 @@ export function CertCard({ to, typeKey, title, kicker = "German University in Ca
         </span>
       ))}
       {facts.length > 0 && (
-        <span className="dc-cert-facts">
-          {facts.map(({ icon: FactIcon, text }) => (
-            <span key={text}>
+        <span className={`dc-cert-facts${equalFacts ? " equal" : ""}`}>
+          {facts.map(({ icon: FactIcon, text, tone }) => (
+            <span key={text} className={tone ? `t-${tone}` : undefined}>
               <FactIcon size={13} aria-hidden="true" /> {text}
             </span>
           ))}
