@@ -187,3 +187,10 @@
 .dc-secure p { margin: 0; font-size: 0.84rem; line-height: 1.45; }
 .dc-seg button:disabled { opacity: 0.5; cursor: not-allowed; }
 .dc-seg button:focus-visible, .dc-link:focus-visible, .dc-field:focus-visible, .dc-filter:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+/* free document page */
+.dc-card-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); }
+.dc-card-actions .button { text-decoration: none; min-width: 120px; text-align: center; }
+.dc-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.dc-next li { display: flex; align-items: flex-start; gap: 10px; font-size: 0.9rem; }
+.dc-next li b { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: 0.8rem; }

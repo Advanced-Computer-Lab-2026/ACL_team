@@ -123,7 +123,7 @@ function DocumentRequestForm() {
       )}
 
       {doc.eligible && (
-        <form onSubmit={submit} className={doc.free ? "dc-single" : ""}>
+        <form onSubmit={submit}>
           <div className="dc-sections">
             <section className="dc-section">
               <h3>Your request</h3>
@@ -158,19 +158,40 @@ function DocumentRequestForm() {
                   </div>
                 </div>
               )}
-              <ul className="dc-info">
-                <li>
-                  {doc.autoIssue ? <Zap size={15} aria-hidden="true" /> : <ArrowRight size={15} aria-hidden="true" />}
-                  {doc.autoIssue ? "Issued as soon as the request is accepted" : `Reviewed by the ${doc.approvalFlow.map((r) => ROLE[r]).join(", then the ")} first`}
-                </li>
-                <li>
-                  <Hourglass size={15} aria-hidden="true" /> {doc.validityDays ? `Valid for ${doc.validityDays} days after it is issued` : "Never expires"}
-                </li>
-              </ul>
-              <p className="dc-help">
+              {!doc.free && (
+                <ul className="dc-info">
+                  <li>
+                    {doc.autoIssue ? <Zap size={15} aria-hidden="true" /> : <ArrowRight size={15} aria-hidden="true" />}
+                    {doc.autoIssue ? "Issued as soon as the request is accepted" : `Reviewed by the ${doc.approvalFlow.map((r) => ROLE[r]).join(", then the ")} first`}
+                  </li>
+                  <li>
+                    <Hourglass size={15} aria-hidden="true" /> {doc.validityDays ? `Valid for ${doc.validityDays} days after it is issued` : "Never expires"}
+                  </li>
+                </ul>
+              )}
+              {doc.free && (
+                <div className="dc-card-actions">
+                  <Link to="/documents" className="button secondary">
+                    Cancel
+                  </Link>
+                  <button type="submit" className="button primary" disabled={!canSubmit}>
+                    {busy ? "Please wait..." : "Submit request"}
+                  </button>
+                </div>
+              )}
+            </section>
+
+            {doc.free ? (<section className="dc-section">
+              <h3>What happens next</h3>
+              <ol className="dc-next">
+                <li><b>1</b><span>You submit the request.</span></li>
+                <li><b>2</b><span>{doc.autoIssue ? "It is accepted and issued straight away." : `The ${doc.approvalFlow.map((r) => ROLE[r]).join(", then the ")} reviews it.`}</span></li>
+                <li><b>3</b><span>Download it from My requests. {doc.validityDays ? `It stays valid for ${doc.validityDays} days.` : "It never expires."}</span></li>
+              </ol>
+                            <p className="dc-help">
                 The document carries a QR code anyone can scan to check it is genuine. A scan shows: {doc.verifierSees.length ? doc.verifierSees.join(", ").toLowerCase() : "only that it is valid"}. Never your grades.
               </p>
-            </section>
+            </section>) : null}
 
             {!doc.free && (
               <section className="dc-section">
@@ -231,14 +252,14 @@ function DocumentRequestForm() {
             )}
           </div>
 
-          <div className="dc-savebar">
+          {!doc.free && (<div className="dc-savebar">
             <Link to="/documents" className="button secondary">
               Cancel
             </Link>
             <button type="submit" className="button primary" disabled={!canSubmit}>
               {busy ? "Please wait..." : doc.free ? "Submit request" : method === "card" ? "Continue to payment" : `Pay ${egp(doc.fee)} and submit`}
             </button>
-          </div>
+          </div>)}
         </form>
       )}
     </div>
