@@ -1,7 +1,7 @@
 /*
 | The demo campus: a simplified redraw of the university map. Coordinates are map units on a 1000 x 720 canvas.
 | Gates sit on the edge, buildings are drawn as blocks, and the roads are the edges of a walking network.
-| Stair edges are shortcuts that can be walked but not rolled, so a wheelchair sometimes takes the long way round.
+| Stair edges are shortcuts that can be walked but not used, so someone who cannot use steps sometimes takes the long way round.
 */
 export const LAYOUT = {
   name: "GUC campus",
@@ -30,7 +30,7 @@ export const LAYOUT = {
     { code: "C", name: "Building C", kind: "teaching", x: 90, y: 290, w: 190, h: 170, floors: 4, hasLift: true, entrances: [{ node: "cE", label: "East door" }, { node: "cN", label: "North door" }, { node: "cW", label: "West door (steps)" }, { node: "cS", label: "South door (steps)" }] },
     { code: "B", name: "Building B", kind: "teaching", x: 90, y: 490, w: 180, h: 130, floors: 4, hasLift: true, entrances: [{ node: "bE", label: "East door" }, { node: "bS", label: "South door" }, { node: "bW", label: "West door (steps)" }, { node: "bN", label: "North door (steps)" }] },
     { code: "D", name: "Building D", kind: "teaching", x: 400, y: 290, w: 180, h: 160, floors: 4, hasLift: true, entrances: [{ node: "dW", label: "West door" }, { node: "dS", label: "South door" }, { node: "dN", label: "North door" }] },
-    { code: "PL", name: "Platform", kind: "other", x: 335, y: 295, w: 55, h: 70, floors: 1, hasLift: false, entrances: [] },
+    { code: "PL", name: "Platform", kind: "other", x: 335, y: 295, w: 55, h: 70, floors: 1, hasLift: false, entrances: [{ node: "plS", label: "Step-free door" }] },
   ],
 
   nodes: [
@@ -43,7 +43,7 @@ export const LAYOUT = {
     ["exA", 195, 132], ["adm", 410, 130], ["sn", 275, 225],
     ["cE", 285, 375], ["cN", 190, 288], ["cW", 88, 375], ["cS", 190, 462],
     ["bE", 275, 545], ["bS", 180, 622], ["bW", 88, 545], ["bN", 180, 488],
-    ["dW", 398, 375], ["dS", 490, 452], ["dN", 490, 288],
+    ["plS", 362, 368], ["dW", 398, 375], ["dS", 490, 452], ["dN", 490, 288],
   ].map(([key, x, y]) => ({ key, x, y })),
 
   edges: [
@@ -54,13 +54,13 @@ export const LAYOUT = {
     ["w2", "t1"], ["t1", "t2"], ["t2", "s6"], ["exA", "t2"], ["adm", "s6"], ["sn", "s5"], ["e1", "s6"], ["e1", "adm"],
     ["cE", "s4"], ["cN", "sn"], ["cW", "w4", true], ["cS", "s3", true], ["bN", "s2", true],
     ["bE", "s2"], ["bS", "pb1"], ["bW", "w6", true],
-    ["dW", "s4"], ["dS", "pb3"], ["dN", "e1"],
+    ["plS", "s4"], ["dW", "s4"], ["dS", "pb3"], ["dN", "e1"],
   ].map(([a, b, stairs]) => ({ a, b, stairs: Boolean(stairs) })),
 };
 
 /*
 | Where each room code that the timetable already uses sits on the campus. Rooms are demo data: the floor, the lift
-| and the entrances are invented so that some rooms are easy to reach in a wheelchair and some are not.
+| and the entrances are invented so that some rooms are easy to reach in a stepfree and some are not.
 */
 export function placeRoom(code) {
   let m;

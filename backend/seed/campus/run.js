@@ -28,5 +28,5 @@ await Room.insertMany(rooms);
 
 const accessible = rooms.filter((r) => r.floor === 0 || r.liftAccess).length;
 console.log(`Campus loaded: ${LAYOUT.gates.length} gates, ${LAYOUT.buildings.length} buildings, ${LAYOUT.edges.length} paths.`);
-console.log(`${rooms.length} rooms (${accessible} wheelchair-accessible).${unknown.length ? ` Not placed: ${unknown.join(", ")}` : ""}`);
+console.log(`${rooms.length} rooms (${accessible} step-free).${unknown.length ? ` Not placed: ${unknown.join(", ")}` : ""}`);
 await mongoose.disconnect();

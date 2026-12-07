@@ -1,10 +1,10 @@
 /*
 | Walking routes on the campus network (accessibility feature, step 1). Pure functions: no database, so the same
-| rules are easy to test. A route is the shortest path over the network; for a wheelchair the stair edges are left
+| rules are easy to test. A route is the shortest path over the network; for the step-free option the stair edges are left
 | out, a room with no lift above the ground floor is refused, and a lift adds its waiting time.
 */
 
-export const SPEED = { walk: 1.35, wheelchair: 0.9 }; // metres per second
+export const SPEED = { walk: 1.35, stepfree: 0.9 }; // metres per second
 const LIFT_WAIT_SECONDS = 60;
 const LIFT_PER_FLOOR_SECONDS = 15;
 const INDOOR_BASE_METERS = 25;
@@ -16,7 +16,7 @@ function adjacency(map, mode) {
   const at = new Map(map.nodes.map((n) => [n.key, n]));
   const adj = new Map(map.nodes.map((n) => [n.key, []]));
   for (const e of map.edges) {
-    if (mode === "wheelchair" && e.stairs) continue;
+    if (mode === "stepfree" && e.stairs) continue;
     const a = at.get(e.a);
     const b = at.get(e.b);
     if (!a || !b) continue;
@@ -85,20 +85,20 @@ export function findRoute(map, rooms, fromRef, toRef, mode = "walk") {
   const from = resolvePlace(map, rooms, fromRef);
   const to = resolvePlace(map, rooms, toRef);
   if (!from || !to) return { ok: false, mode, reason: "One of the two places is not on the map." };
-  const wheelchair = mode === "wheelchair";
+  const stepfree = mode === "stepfree";
 
-  if (wheelchair && to.floor > 0 && !to.liftAccess) return { ok: false, mode, reason: `No lift reaches floor ${to.floor} where ${to.room.code} is.` };
+  if (stepfree && to.floor > 0 && !to.liftAccess) return { ok: false, mode, reason: `No lift reaches floor ${to.floor} where ${to.room.code} is.` };
 
   const { adj, at } = adjacency(map, mode);
   const { dist, prev } = dijkstra(adj, from.nodes);
   let best = null;
   for (const n of to.nodes) if (dist.has(n) && (best === null || dist.get(n) < dist.get(best))) best = n;
-  if (best === null) return { ok: false, mode, reason: wheelchair ? "There is no step-free way to get there." : "There is no way to get there." };
+  if (best === null) return { ok: false, mode, reason: stepfree ? "There is no step-free way to get there." : "There is no way to get there." };
 
   const path = [best];
   while (prev.has(path[0])) path.unshift(prev.get(path[0]));
   const outdoorMeters = dist.get(best);
-  const lift = to.floor > 0 && wheelchair;
+  const lift = to.floor > 0 && stepfree;
   const liftSeconds = lift ? LIFT_WAIT_SECONDS + LIFT_PER_FLOOR_SECONDS * to.floor : 0;
   const meters = outdoorMeters + to.indoorMeters;
   const seconds = Math.round(meters / SPEED[mode] + liftSeconds);

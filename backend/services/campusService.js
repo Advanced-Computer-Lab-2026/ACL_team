@@ -35,11 +35,11 @@ export async function getCampus() {
   };
 }
 
-// The same trip on foot and in a wheelchair, so the difference can be seen
+// The same trip on foot and in a stepfree, so the difference can be seen
 export async function compareRoutes(from, to) {
   const { map, rooms } = await load();
   const walk = findRoute(map, rooms, from, to, "walk");
-  const wheelchair = findRoute(map, rooms, from, to, "wheelchair");
+  const stepfree = findRoute(map, rooms, from, to, "stepfree");
   if (!walk.ok && walk.reason === "One of the two places is not on the map.") throw new CampusError(400, "UNKNOWN_PLACE", walk.reason);
-  return { walk, wheelchair };
+  return { walk, stepfree };
 }

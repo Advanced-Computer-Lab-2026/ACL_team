@@ -11,7 +11,7 @@ import "../styles/campus-map.css";
 */
 
 const message = (err, fallback) => err?.response?.data?.error?.message || fallback;
-const MODES = [["walk", "On foot", Footprints], ["wheelchair", "Wheelchair", Accessibility]];
+const MODES = [["walk", "Usual route", Footprints], ["stepfree", "Step-free route", Accessibility]];
 
 export default function CampusMapPage() {
   const [campus, setCampus] = useState(null);
@@ -38,7 +38,7 @@ export default function CampusMapPage() {
   }, [from, to]);
 
   const route = routes?.[mode];
-  const other = routes?.[mode === "walk" ? "wheelchair" : "walk"];
+  const other = routes?.[mode === "walk" ? "stepfree" : "walk"];
   const playback = usePlayback(route?.seconds, `${from}|${to}|${mode}`);
 
   const places = useMemo(() => {
@@ -77,7 +77,7 @@ export default function CampusMapPage() {
         <div>
           <p className="eyebrow">CAMPUS · ACCESSIBILITY</p>
           <h1>Campus map</h1>
-          <p className="page-description">Choose where you start and where you are going. The route on foot and the step-free route are worked out and shown on the map.</p>
+          <p className="page-description">Choose where you start and where you are going. You get the usual route and a step-free route for anyone who cannot use stairs: wheelchair, crutches, walking aids or any other physical difficulty.</p>
         </div>
       </div>
 
@@ -98,7 +98,7 @@ export default function CampusMapPage() {
               ))}
             </div>
             <CampusMap campus={campus} from={from} to={to} route={route} other={other} mode={mode} progress={playback.progress} onPick={pick} />
-            <p className="cm-legend"><i className="walk" /> Route shown <i className="other" /> The other way <i className="stairs" /> Steps <span>♿ Lift in building</span></p>
+            <p className="cm-legend"><span><i className="walk" />Route shown</span><span><i className="other" />The other route</span><span><i className="door" />Step-free door</span><span><i className="door steps" />Door with steps</span><span><i className="lift" />Building has a lift</span></p>
           </section>
 
           <aside className="cm-side">
@@ -135,8 +135,8 @@ export default function CampusMapPage() {
                   <p className="error-message" role="alert">{route?.reason}</p>
                 )}
 
-                {routes.walk.ok && routes.wheelchair.ok && routes.wheelchair.meters > routes.walk.meters && (
-                  <p className="cm-note">Step-free is {routes.wheelchair.meters - routes.walk.meters} m longer and about {Math.max(1, routes.wheelchair.minutes - routes.walk.minutes)} min slower than walking, because it avoids steps.</p>
+                {routes.walk.ok && routes.stepfree.ok && routes.stepfree.meters > routes.walk.meters && (
+                  <p className="cm-note">Step-free is {routes.stepfree.meters - routes.walk.meters} m longer and about {Math.max(1, routes.stepfree.minutes - routes.walk.minutes)} min slower than the usual route, because it avoids steps.</p>
                 )}
               </>
             )}

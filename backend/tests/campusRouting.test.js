@@ -13,10 +13,10 @@ test("walking route from a student gate to a building exists", () => {
   assert.ok(r.meters > 0 && r.points.length >= 2);
 });
 
-test("wheelchair route is never shorter than the walking route", () => {
+test("stepfree route is never shorter than the walking route", () => {
   for (const g of ["1", "3", "4", "11"]) for (const b of ["C", "B", "D", "EX"]) {
     const w = findRoute(map, rooms, `gate:${g}`, `building:${b}`, "walk");
-    const c = findRoute(map, rooms, `gate:${g}`, `building:${b}`, "wheelchair");
+    const c = findRoute(map, rooms, `gate:${g}`, `building:${b}`, "stepfree");
     if (w.ok && c.ok) assert.ok(c.meters >= w.meters, `${g}->${b}`);
   }
 });
@@ -25,9 +25,9 @@ test("an unknown place is reported, not thrown", () => {
   assert.equal(findRoute(map, rooms, "gate:1", "room:NOPE", "walk").ok, false);
 });
 
-test("a room above ground floor without a lift refuses wheelchair", () => {
+test("a room above ground floor without a lift refuses stepfree", () => {
   const upper = { code: "X1", building: "C", floor: 3, entrances: ["cS"], liftAccess: false };
-  const r = findRoute(map, [upper], "gate:1", "room:X1", "wheelchair");
+  const r = findRoute(map, [upper], "gate:1", "room:X1", "stepfree");
   assert.equal(r.ok, false);
   assert.equal(findRoute(map, [upper], "gate:1", "room:X1", "walk").ok, true);
 });
