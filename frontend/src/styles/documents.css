@@ -194,3 +194,7 @@
 .dc-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .dc-next li { display: flex; align-items: flex-start; gap: 10px; font-size: 0.9rem; }
 .dc-next li b { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: 0.8rem; }
+.dc-sections .dc-wide { grid-column: 1 / -1; }
+.dc-wide .dc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dc-wide .dc-chip { cursor: default; }
+.dc-sections:has(.dc-wide) { grid-auto-rows: auto; }

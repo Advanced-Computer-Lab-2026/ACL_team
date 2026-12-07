@@ -188,10 +188,19 @@ function DocumentRequestForm() {
                 <li><b>2</b><span>{doc.autoIssue ? "It is accepted and issued straight away." : `The ${doc.approvalFlow.map((r) => ROLE[r]).join(", then the ")} reviews it.`}</span></li>
                 <li><b>3</b><span>Download it from My requests. {doc.validityDays ? `It stays valid for ${doc.validityDays} days.` : "It never expires."}</span></li>
               </ol>
-                            <p className="dc-help">
-                The document carries a QR code anyone can scan to check it is genuine. A scan shows: {doc.verifierSees.length ? doc.verifierSees.join(", ").toLowerCase() : "only that it is valid"}. Never your grades.
-              </p>
-            </section>) : null}
+</section>) : null}
+
+            {doc.free && (
+              <section className="dc-section dc-wide">
+                <h3>What anyone who scans the QR code sees</h3>
+                <div className="dc-chips">
+                  {(doc.verifierSees.length ? doc.verifierSees : ["Only that the document is valid"]).map((f) => (
+                    <span key={f} className="dc-chip on">{f}</span>
+                  ))}
+                </div>
+                <p className="dc-help">Every document has a unique ID and a QR code that anyone can scan to check it is genuine. Your grades are never shown.</p>
+              </section>
+            )}
 
             {!doc.free && (
               <section className="dc-section">
