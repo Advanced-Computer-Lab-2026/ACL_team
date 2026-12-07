@@ -49,7 +49,7 @@ export async function getCatalogueEntry(key) {
 }
 
 export async function submitDocumentRequest(data) {
-  return (await api.post("/documents/requests", data)).data.request;
+  return (await api.post("/documents/requests", data)).data;
 }
 
 export async function getMyDocumentRequests() {
