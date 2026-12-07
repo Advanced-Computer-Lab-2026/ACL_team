@@ -103,8 +103,7 @@ export default function AccommodationForm() {
       {!options ? (!error && <p className="cp-note">Loading...</p>) : (
         <form onSubmit={submit} className="af-form">
           <header className="af-head">
-            <span>German University in Cairo</span>
-            <b>Special arrangements request form</b>
+            <b>Special arrangements request</b>
           </header>
 
           <div className="af-body">
@@ -147,18 +146,21 @@ export default function AccommodationForm() {
             <div className="af-grid four" role="radiogroup" aria-label="Reason">
               {options.conditions.map((c) => <Tile key={c} on={condition === c} title={CONDITION_TITLE[c] ?? c} hint={CONDITION_HINT[c]} onClick={() => setCondition(c)} />)}
             </div>
-            <label className="af-field">
-              <span>Details</span>
-              <textarea rows={3} value={details} onChange={(e) => setDetails(e.target.value)} maxLength={1000} placeholder="For example: broken leg, using crutches until the end of March." />
-              <small>{details.trim().length}/1000 · at least 10 characters</small>
-            </label>
           </fieldset>
 
           <fieldset className="af-block">
-            <legend><i>4</i> What you need</legend>
-            <div className="af-grid three" role="group" aria-label="Needs">
+            <legend><i>4</i> Arrangements needed</legend>
+            <div className="af-grid three" role="group" aria-label="Arrangements needed">
               {options.needs.map((n) => <Tile key={n.key} role="checkbox" on={needs.includes(n.key)} title={n.label} onClick={() => toggle(n.key)} />)}
             </div>
+          </fieldset>
+          <fieldset className="af-block af-wide">
+            <legend><i>5</i> Details</legend>
+            <label className="af-field">
+              <span>Tell us a little more about your situation</span>
+              <textarea rows={2} value={details} onChange={(e) => setDetails(e.target.value)} maxLength={1000} placeholder="For example: broken leg, using crutches until the end of March." />
+              <small>{details.trim().length}/1000 · at least 10 characters</small>
+            </label>
           </fieldset>
           </div>
 

@@ -326,12 +326,11 @@
 .af-foot .button { min-width: 130px; text-align: center; text-decoration: none; }
 
 .af-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.af-body .af-block { align-content: start; }
+.af-body .af-block { display: flex; flex-direction: column; gap: 10px; }
 .af-body .af-block:nth-child(odd) { border-right: 1px solid var(--border); }
-.af-body .af-block:nth-child(n+3) .af-grid.three { grid-template-columns: 1fr; }
-.af-body .af-block:nth-child(4) .af-tile { min-height: 64px; }
-.af-body .af-block:nth-child(3) .af-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.af-body .af-block:nth-child(3) .af-tile { min-height: 64px; }
-.af-body .af-block:nth-child(1) .af-tile { min-height: 76px; }
-.af-body .af-field textarea { min-height: 96px; }
+.af-body .af-block.af-wide { grid-column: 1 / -1; border-right: 0; border-bottom: 0; }
+.af-body .af-grid { flex: 1; grid-auto-rows: 1fr; }
+.af-body .af-tile { min-height: 56px; }
+.af-body .af-field textarea { min-height: 64px; }
+@media (max-width: 1100px) { .af-body .af-grid.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .af-body { grid-template-columns: 1fr; } .af-body .af-block:nth-child(odd) { border-right: 0; } }
