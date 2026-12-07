@@ -1,6 +1,7 @@
 import express from "express";
 
 import { handlePaymobCallback } from "../services/extraHoursGatewayPaymentService.js";
+import { handleDocumentPaymobCallback } from "../services/documentRequestService.js";
 
 const router = express.Router();
 
@@ -10,7 +11,10 @@ const router = express.Router();
  */
 router.post("/callback", async (req, res) => {
   try {
-    const result = await handlePaymobCallback({
+    // Payments for official documents carry a DOC- reference; everything else is an extra-hours payment
+    const reference = req.body?.obj?.order?.merchant_order_id;
+    const handler = typeof reference === "string" && reference.startsWith("DOC-") ? handleDocumentPaymobCallback : handlePaymobCallback;
+    const result = await handler({
       body: req.body,
       hmac: req.query.hmac,
     });

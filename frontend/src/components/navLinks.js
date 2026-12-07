@@ -4,19 +4,22 @@ import {
   BookOpen,
   CalendarDays,
   ClipboardList,
+  FolderKanban,
   GraduationCap,
   History,
   LayoutDashboard,
   ListChecks,
   Receipt,
+  Search,
   Repeat,
   SlidersHorizontal,
   UserCog,
   UserRound,
   Users,
+  UsersRound,
   WalletCards,
 } from "lucide-react";
-import { Inbox } from "lucide-react";
+import { FileCheck, Inbox } from "lucide-react";
 
 export const NAV_LINKS = [
   {
@@ -132,6 +135,49 @@ export const NAV_LINKS = [
     label: "Financial Records",
     icon: Receipt,
     roles: ["coordinator", "administrator"],
+  },
+
+  // Milestone 3, feature 1: bachelor-project allocation
+  {
+    to: "/project-allocation",
+    label: "Bachelor Projects",
+    icon: FolderKanban,
+    roles: ["coordinator", "administrator"],
+  },
+
+  // Milestone 3, feature 3: team projects and group formation
+  {
+    to: "/course-projects",
+    label: "Team Projects",
+    icon: UsersRound,
+    roles: ["coordinator", "administrator", "student"],
+  },
+
+  // Milestone 3, feature 4: official documents
+  {
+    to: "/documents",
+    label: "Official Documents",
+    icon: FileCheck,
+    roles: ["student"],
+  },
+  {
+    to: "/documents/review",
+    label: "Document Requests",
+    icon: FileCheck,
+    roles: ["advisor", "coordinator"],
+  },
+  {
+    to: "/document-types",
+    label: "Official Documents",
+    icon: FileCheck,
+    roles: ["administrator"],
+  },
+
+  {
+    to: "/group-finder",
+    label: "Group Finder",
+    icon: Search,
+    roles: ["student"],
   },
 
   {
@@ -345,6 +391,15 @@ export const NAV_GROUPS = [
     paths: ["/swap-groups", "/swap-requests"],
     // Inside the dropdown the entries are named for what they are here; the links keep their own labels elsewhere
     labels: { "/swap-groups": "Eligible groups", "/swap-requests": "Requests" },
+  },
+  {
+    // Team projects and the group finder together, so forming a team is one place
+    id: "team-formation",
+    label: "Team formation",
+    icon: UsersRound,
+    roles: ["student"],
+    paths: ["/course-projects", "/group-finder"],
+    labels: { "/course-projects": "Team projects", "/group-finder": "Group finder" },
   },
   {
     id: "payments",
