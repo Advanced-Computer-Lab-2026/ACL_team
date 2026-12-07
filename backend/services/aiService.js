@@ -32,19 +32,24 @@ function geminiSchema(schema) {
 async function callGemini({ system, content, tool, maxTokens }) {
   const parts = content.map((b) => (b.type === "text" ? { text: b.text } : { inline_data: { mime_type: b.source.media_type, data: b.source.data } }));
   let response;
-  try {
-    response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || "gemini-2.5-flash"}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: geminiSchema(tool.input_schema), maxOutputTokens: maxTokens, temperature: 0 },
-      }),
-      signal: AbortSignal.timeout(45000),
-    });
-  } catch {
-    throw new AiUnavailableError("The assistant could not be reached.");
+  // Free tiers are sometimes busy (503) or briefly limited (429): try again a couple of times
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || "gemini-3.5-flash-lite"}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: "user", parts }],
+          generationConfig: { responseMimeType: "application/json", responseSchema: geminiSchema(tool.input_schema), maxOutputTokens: maxTokens, temperature: 0 },
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+    } catch {
+      throw new AiUnavailableError("The assistant could not be reached.");
+    }
+    if (![429, 503].includes(response.status) || attempt === 2) break;
+    await new Promise((resolve) => setTimeout(resolve, 2500 * (attempt + 1)));
   }
   if (!response.ok) {
     console.error("AI call failed:", response.status, (await response.text()).slice(0, 300));
