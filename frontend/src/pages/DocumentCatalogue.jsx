@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowRight, Check, ChevronRight, Hourglass, X, Zap } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Download, Hourglass, ShieldCheck, X, Zap } from "lucide-react";
 
-import { getDocumentCatalogue, getMyDocumentRequests } from "../services/documentService.js";
+import { downloadDocumentPdf, getDocumentCatalogue, getMyDocumentRequests, getMyDocuments, replyToDocumentRequest } from "../services/documentService.js";
+import { useToast } from "../components/feedbackContext.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
 
@@ -65,45 +66,148 @@ function DocumentCard({ doc }) {
 const egp = (n) => `${Number(n).toLocaleString("en-GB", { maximumFractionDigits: 2 })} EGP`;
 const formatDate = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-// The student's requests, with the path each one follows
+// One request, with the path it follows. A question from a reviewer is answered right on the card.
+function RequestCard({ r, onChange }) {
+  const toast = useToast();
+  const [answer, setAnswer] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function send(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await replyToDocumentRequest(r.id, answer);
+      toast.success("Your answer was sent.");
+      onChange();
+    } catch (err) {
+      toast.error(message(err, "Your answer could not be sent."), "Not sent");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="cp-card dc-card open">
+      <header>
+        <h3>{r.typeName}</h3>
+        <span className="cp-code">{r.statusLabel}</span>
+      </header>
+      <small className="dc-verifier">
+        {r.requestId} · {formatDate(r.submittedAt)}
+      </small>
+      {r.purpose && <p className="cp-desc">For: {r.purpose}</p>}
+      <ol className="dc-steps" aria-label="Progress">
+        {r.steps.map((st) => (
+          <li key={st.label} className={st.state}>
+            {st.state === "done" ? <Check size={13} aria-hidden="true" /> : <i aria-hidden="true" />}
+            {st.label}
+          </li>
+        ))}
+      </ol>
+      {r.status === "AwaitingPayment" && <p className="dc-help dc-warn">Waiting for your card payment to be confirmed. If you did not finish paying, the request cancels itself after 30 minutes.</p>}
+      {r.status === "Rejected" && r.lastDecision && (
+        <p className="dc-help dc-warn">
+          Rejected by the {ROLE[r.lastDecision.role]}: {r.lastDecision.reason}
+          {r.refunded ? " Your fee was given back." : ""}
+        </p>
+      )}
+      {r.status === "MoreInfoNeeded" && r.lastDecision && (
+        <form onSubmit={send} className="dc-reply">
+          <p className="dc-help dc-warn">
+            The {ROLE[r.lastDecision.role]} asks: {r.lastDecision.reason}
+          </p>
+          <textarea rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)} maxLength={1000} placeholder="Type your answer" aria-label="Your answer" />
+          <button type="submit" className="button primary" disabled={busy || answer.trim().length < 2}>
+            {busy ? "Sending..." : "Send answer"}
+          </button>
+        </form>
+      )}
+      {r.status === "Issued" && (
+        <Link to="/documents?tab=documents" className="dc-go">
+          Open it in My documents <ChevronRight size={15} aria-hidden="true" />
+        </Link>
+      )}
+      <p className="dc-help">{r.fee === 0 ? "Free" : r.paymentStatus === "Failed" ? "Not paid. Nothing was charged." : r.paymentStatus === "Refunded" ? `${egp(r.fee)} refunded` : r.paymentMethod === "card" ? `${egp(r.fee)} paid by card${r.cardLast4 ? ` ending ${r.cardLast4}` : ""}` : `${egp(r.fee)} paid from your wallet`}</p>
+    </article>
+  );
+}
+
 function MyRequests() {
   const [requests, setRequests] = useState(null);
+  const [version, setVersion] = useState(0);
   useEffect(() => {
     getMyDocumentRequests().then(setRequests).catch(() => setRequests([]));
-  }, []);
+  }, [version]);
   if (!requests) return <p className="cp-note">Loading...</p>;
   if (requests.length === 0) return <p className="cp-note">You have not requested any document yet.</p>;
   return (
     <div className="cp-grid">
       {requests.map((r) => (
-        <article key={r.id} className="cp-card dc-card open">
-          <header>
-            <h3>{r.typeName}</h3>
-            <span className="cp-code">{r.statusLabel}</span>
-          </header>
-          <small className="dc-verifier">
-            {r.requestId} · {formatDate(r.submittedAt)}
-          </small>
-          {r.purpose && <p className="cp-desc">For: {r.purpose}</p>}
-          <ol className="dc-steps" aria-label="Progress">
-            {r.steps.map((st) => (
-              <li key={st.label} className={st.state}>
-                {st.state === "done" ? <Check size={13} aria-hidden="true" /> : <i aria-hidden="true" />}
-                {st.label}
-              </li>
-            ))}
-          </ol>
-          {r.status === "AwaitingPayment" && <p className="dc-help dc-warn">Waiting for your card payment to be confirmed. If you did not finish paying, the request cancels itself after 30 minutes.</p>}
-          <p className="dc-help">{r.fee === 0 ? "Free" : r.paymentStatus === "Failed" ? "Not paid. Nothing was charged." : r.paymentMethod === "card" ? `${egp(r.fee)} paid by card${r.cardLast4 ? ` ending ${r.cardLast4}` : ""}` : `${egp(r.fee)} paid from your wallet`}</p>
-        </article>
+        <RequestCard key={r.id} r={r} onChange={() => setVersion((v) => v + 1)} />
       ))}
+    </div>
+  );
+}
+
+const STATE = { Active: ["Valid", "ok"], Expired: ["Expired", "no"], Revoked: ["Revoked", "no"], Replaced: ["Replaced", "no"] };
+const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+// The documents that were issued to the student: download the PDF, or open the page anyone scanning the QR sees
+function MyDocuments() {
+  const toast = useToast();
+  const [documents, setDocuments] = useState(null);
+  const [busy, setBusy] = useState("");
+  useEffect(() => {
+    getMyDocuments().then(setDocuments).catch(() => setDocuments([]));
+  }, []);
+
+  async function download(d) {
+    setBusy(d.id);
+    try {
+      await downloadDocumentPdf(d.id, `${d.documentId}.pdf`);
+    } catch (err) {
+      toast.error(message(err, "The document could not be downloaded."), "Not downloaded");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  if (!documents) return <p className="cp-note">Loading...</p>;
+  if (documents.length === 0) return <p className="cp-note">No document has been issued to you yet. Once a request is approved, it appears here.</p>;
+  return (
+    <div className="cp-grid">
+      {documents.map((d) => {
+        const [label, tone] = STATE[d.status];
+        return (
+          <article key={d.id} className={`cp-card dc-card ${d.status === "Active" ? "open" : "hidden"}`}>
+            <header>
+              <h3>{d.typeName}</h3>
+              <span className={`dc-state ${tone}`}>{label}</span>
+            </header>
+            <small className="dc-verifier">{d.documentId}</small>
+            <div className="cp-facts">
+              <div>Issued {day(d.issuedAt)}</div>
+              <div>{d.expiresAt ? `${d.status === "Expired" ? "Expired" : "Valid until"} ${day(d.expiresAt)}` : "Never expires"}</div>
+            </div>
+            {d.statusReason && <p className="dc-help dc-warn">{d.statusReason}</p>}
+            <div className="dc-actions">
+              <button type="button" className="button primary" onClick={() => download(d)} disabled={busy === d.id}>
+                <Download size={14} aria-hidden="true" /> {busy === d.id ? "Preparing..." : "Download PDF"}
+              </button>
+              <a className="button secondary" href={new URL(d.verifyUrl).pathname} target="_blank" rel="noreferrer">
+                <ShieldCheck size={14} aria-hidden="true" /> Check page
+              </a>
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 }
 
 function DocumentCatalogue() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "requests" ? "requests" : "catalogue";
+  const tab = ["requests", "documents"].includes(params.get("tab")) ? params.get("tab") : "catalogue";
   const [documents, setDocuments] = useState(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
@@ -133,14 +237,15 @@ function DocumentCatalogue() {
       )}
 
       <div className="template-tabs" role="tablist">
-        {[["catalogue", "Documents"], ["requests", "My requests"]].map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setParams(id === "requests" ? { tab: "requests" } : {})}>
+        {[["catalogue", "Documents"], ["requests", "My requests"], ["documents", "My documents"]].map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setParams(id === "catalogue" ? {} : { tab: id })}>
             {label}
           </button>
         ))}
       </div>
 
       {tab === "requests" && <MyRequests />}
+      {tab === "documents" && <MyDocuments />}
 
       {tab === "catalogue" && documents && (
         <div className="dc-filters" role="group" aria-label="Filter the documents">

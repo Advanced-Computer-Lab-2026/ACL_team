@@ -161,6 +161,12 @@ export const NAV_LINKS = [
     roles: ["student"],
   },
   {
+    to: "/documents/review",
+    label: "Document Requests",
+    icon: FileCheck,
+    roles: ["advisor", "coordinator"],
+  },
+  {
     to: "/document-types",
     label: "Official Documents",
     icon: FileCheck,

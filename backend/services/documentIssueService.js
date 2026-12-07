@@ -60,7 +60,7 @@ async function transcriptRows(studentId) {
   const records = await AcademicRecord.find({ student: studentId, status: { $in: ["passed", "failed"] }, grade: { $exists: true } }).sort({ academicYear: 1, semester: 1, courseCode: 1 }).lean();
   const courses = await Course.find({ _id: { $in: records.map((r) => r.course) } }).select("name").lean();
   const names = new Map(courses.map((c) => [String(c._id), c.name]));
-  return [["Term", "Code", "Course", "Grade", "Credits"], ...records.map((r) => [`${r.academicYear} ${r.season}`, r.courseCode, names.get(String(r.course)) ?? "", r.grade, String(r.creditHours)])];
+  return [["Term", "Code", "Course", "Grade", "Credits"], ...records.map((r) => [`${r.academicYear} ${String(r.season).replace("First Makeup", "1st Makeup").replace("Second Makeup", "2nd Makeup")}`, r.courseCode, names.get(String(r.course)) ?? "", r.grade, String(r.creditHours)])];
 }
 
 async function registeredCourses(studentId) {
@@ -130,7 +130,7 @@ async function makePdf({ doc, title, paragraphs, table, verification }) {
   for (const p of paragraphs) pdf.fillColor("#111").text(p, { align: "left", lineGap: 3 }).moveDown(0.8);
 
   if (table) {
-    const cols = [90, 60, width - 90 - 60 - 45 - 50, 45, 50];
+    const cols = [105, 62, width - 105 - 62 - 45 - 50, 45, 50];
     const row = (cells, bold) => {
       if (pdf.y > pdf.page.height - 200) pdf.addPage();
       const y = pdf.y;

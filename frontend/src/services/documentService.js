@@ -63,3 +63,53 @@ export async function getMyDocumentRequest(id) {
 export async function cancelDocumentRequest(id) {
   return (await api.post(`/documents/requests/${id}/cancel`)).data.request;
 }
+
+export async function replyToDocumentRequest(id, message) {
+  return (await api.post(`/documents/requests/${id}/reply`, { message })).data.request;
+}
+
+// Advisors and the Coordinator (step 4)
+export async function getReviewQueue(scope = "waiting") {
+  return (await api.get("/documents/review", { params: { scope } })).data.requests;
+}
+
+export async function getReviewRequest(id) {
+  return (await api.get(`/documents/review/${id}`)).data;
+}
+
+export async function decideOnRequest(id, data) {
+  return (await api.post(`/documents/review/${id}/decision`, data)).data.request;
+}
+
+// Issued documents
+export async function getMyDocuments() {
+  return (await api.get("/documents/my-documents")).data.documents;
+}
+
+export async function getIssuedDocuments(params) {
+  return (await api.get("/documents/issued", { params })).data.documents;
+}
+
+export async function revokeIssuedDocument(id, reason) {
+  return (await api.post(`/documents/issued/${id}/revoke`, { reason })).data.document;
+}
+
+export async function replaceIssuedDocument(id, reason) {
+  return (await api.post(`/documents/issued/${id}/replace`, { reason })).data.document;
+}
+
+// The PDF needs the login token, so it is fetched and saved from here rather than opened as a link
+export async function downloadDocumentPdf(id, filename, admin = false) {
+  const response = await api.get(admin ? `/documents/issued/${id}/download` : `/documents/my-documents/${id}/download`, { responseType: "blob" });
+  const url = URL.createObjectURL(response.data);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Public: the check behind the QR code. No login needed.
+export async function verifyDocument(code) {
+  return (await api.get(`/verify/${encodeURIComponent(code)}`)).data;
+}

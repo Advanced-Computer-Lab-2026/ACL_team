@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Coins, Eye, EyeOff, FileText, Hourglass, Pencil, Plus } from "lucide-react";
+import { ArrowRight, Coins, Download, Eye, EyeOff, FileText, Hourglass, Pencil, Plus } from "lucide-react";
 
-import { getDocumentEvents, getDocumentMeta, getDocumentTypes, setDocumentTypeActive } from "../services/documentService.js";
+import { downloadDocumentPdf, getDocumentEvents, getDocumentMeta, getDocumentTypes, getIssuedDocuments, replaceIssuedDocument, revokeIssuedDocument, setDocumentTypeActive } from "../services/documentService.js";
 import { useToast } from "../components/feedbackContext.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
@@ -107,6 +107,106 @@ function Activity({ version }) {
   );
 }
 
+const STATE = { Active: ["Valid", "ok"], Expired: ["Expired", "no"], Revoked: ["Revoked", "no"], Replaced: ["Replaced", "no"] };
+const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+// Every document that was issued: find one by its ID or the student, download it, revoke it or replace it
+function IssuedDocuments({ onChange }) {
+  const toast = useToast();
+  const [documents, setDocuments] = useState(null);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [open, setOpen] = useState(null); // { id, action }
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    const t = setTimeout(() => getIssuedDocuments({ search, status }).then(setDocuments).catch(() => setDocuments([])), 250);
+    return () => clearTimeout(t);
+  }, [search, status, version]);
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      if (open.action === "revoke") await revokeIssuedDocument(open.id, reason);
+      else await replaceIssuedDocument(open.id, reason);
+      toast.success(open.action === "revoke" ? "The document was revoked and the student was told." : "A new document was issued and the old one was retired.");
+      setOpen(null);
+      setReason("");
+      setVersion((v) => v + 1);
+      onChange();
+    } catch (err) {
+      toast.error(message(err, "The change could not be saved."), "Not saved");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="dc-issued-search">
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by document ID, student name or student ID" aria-label="Search issued documents" />
+        <div className="dc-filters" role="group" aria-label="Filter by state">
+          {[["", "All"], ["Active", "Valid"], ["Expired", "Expired"], ["Revoked", "Revoked"], ["Replaced", "Replaced"]].map(([id, label]) => (
+            <button key={id || "all"} type="button" className={`dc-filter${status === id ? " on" : ""}`} aria-pressed={status === id} onClick={() => setStatus(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!documents && <p className="cp-note">Loading...</p>}
+      {documents?.length === 0 && <p className="cp-note">No issued document matches.</p>}
+      <div className="cp-grid">
+        {documents?.map((d) => {
+          const [label, tone] = STATE[d.status];
+          return (
+            <article key={d.id} className={`cp-card dc-card ${d.status === "Active" ? "open" : "hidden"}`}>
+              <header>
+                <h3>{d.typeName}</h3>
+                <span className={`dc-state ${tone}`}>{label}</span>
+              </header>
+              <p className="cp-desc">
+                <b>{d.studentName}</b> · {d.studentId}
+              </p>
+              <small className="dc-verifier">
+                {d.documentId} · issued {day(d.issuedAt)}
+                {d.expiresAt ? ` · until ${day(d.expiresAt)}` : ""}
+              </small>
+              {d.statusReason && <p className="dc-help dc-warn">{d.statusReason}</p>}
+              {open?.id === d.id ? (
+                <form onSubmit={submit} className="dc-revoke">
+                  <label className="dc-help">{open.action === "revoke" ? "Why is this document revoked? The student will read it." : "Why is it replaced? A new document with a new ID is issued from the current records."}</label>
+                  <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="At least 5 characters" aria-label="Reason" />
+                  <div className="dc-actions">
+                    <button type="submit" className={`button ${open.action === "revoke" ? "danger" : "primary"}`} disabled={busy || reason.trim().length < 5}>
+                      {busy ? "Please wait..." : open.action === "revoke" ? "Revoke" : "Replace"}
+                    </button>
+                    <button type="button" className="button secondary" onClick={() => { setOpen(null); setReason(""); }}>Cancel</button>
+                  </div>
+                </form>
+              ) : (
+                <div className="dc-actions">
+                  <button type="button" className="button secondary" onClick={() => downloadDocumentPdf(d.id, `${d.documentId}.pdf`, true).catch(() => toast.error("The document could not be downloaded."))}>
+                    <Download size={14} aria-hidden="true" /> PDF
+                  </button>
+                  {d.status === "Active" && (
+                    <>
+                      <button type="button" className="button secondary" onClick={() => { setOpen({ id: d.id, action: "replace" }); setReason(""); }}>Replace</button>
+                      <button type="button" className="button secondary" onClick={() => { setOpen({ id: d.id, action: "revoke" }); setReason(""); }}>Revoke</button>
+                    </>
+                  )}
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 /* ---------------------------------------------------------------------------------- page */
 
 function DocumentTypes() {
@@ -177,7 +277,7 @@ function DocumentTypes() {
       )}
 
       <div className="template-tabs" role="tablist">
-        {[["types", "Documents"], ["activity", "Activity"]].map(([id, label]) => (
+        {[["types", "Documents"], ["issued", "Issued documents"], ["activity", "Activity"]].map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
             {label}
           </button>
@@ -192,6 +292,7 @@ function DocumentTypes() {
           {shown?.length === 0 && <p className="cp-note">No documents match this filter.</p>}
         </div>
       )}
+      {tab === "issued" && <IssuedDocuments onChange={() => setVersion((v) => v + 1)} />}
       {tab === "activity" && <Activity version={version} />}
 
     </div>

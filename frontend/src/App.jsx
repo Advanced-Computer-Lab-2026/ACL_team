@@ -49,6 +49,9 @@ import CourseProjects from "./pages/CourseProjects.jsx";
 import DocumentPaymentReturn from "./pages/DocumentPaymentReturn.jsx";
 import DocumentRequestForm from "./pages/DocumentRequestForm.jsx";
 import DocumentCatalogue from "./pages/DocumentCatalogue.jsx";
+import DocumentReview from "./pages/DocumentReview.jsx";
+import DocumentReviewDetail from "./pages/DocumentReviewDetail.jsx";
+import DocumentVerify from "./pages/DocumentVerify.jsx";
 import DocumentTypes from "./pages/DocumentTypes.jsx";
 import DocumentTypeEditor from "./pages/DocumentTypeEditor.jsx";
 import ProjectGroup from "./pages/ProjectGroup.jsx";
@@ -150,6 +153,10 @@ function App() {
             path="/login"
             element={<Login />}
           />
+
+          {/* The check behind the QR code on an official document: no login */}
+          <Route path="/verify" element={<DocumentVerify />} />
+          <Route path="/verify/:code" element={<DocumentVerify />} />
 
           <Route
             path="/forgot-password"
@@ -308,6 +315,16 @@ function App() {
                       <Route
                         path="/documents"
                         element={<DocumentCatalogue />}
+                      />
+
+                      <Route
+                        path="/documents/review"
+                        element={<DocumentReview />}
+                      />
+
+                      <Route
+                        path="/documents/review/:id"
+                        element={<DocumentReviewDetail />}
                       />
 
                       <Route

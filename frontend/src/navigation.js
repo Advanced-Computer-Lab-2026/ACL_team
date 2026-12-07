@@ -68,6 +68,8 @@ const ROUTE_ACCESS = [
   { path: "/documents", roles: ["student"] },
   { path: "/documents/:key/request", roles: ["student"] },
   { path: "/documents/payment/:id", roles: ["student"] },
+  { path: "/documents/review", roles: ["advisor", "coordinator"] },
+  { path: "/documents/review/:id", roles: ["advisor", "coordinator"] },
   { path: "/document-types", roles: ["administrator"] },
   { path: "/document-types/new", roles: ["administrator"] },
   { path: "/document-types/:typeId", roles: ["administrator"] },
