@@ -86,7 +86,9 @@ describe("Special arrangements requests", { concurrency: false }, () => {
     assert.equal((await emergency(S, { startDate: iso(5), endDate: iso(1) })).body.error.code, "INVALID_DATES");
     assert.equal((await emergency(S, {}, false)).body.error.code, "FILE_REQUIRED");
     assert.equal((await planned(S, false)).body.error.code, "FILE_REQUIRED");
-    assert.equal((await emergency(S, { endDate: iso(400) })).body.error.code, "TOO_LONG");
+    assert.equal((await emergency(S, { endDate: iso(400) })).body.error.code, "INVALID_DATES");
+    assert.equal((await emergency(S, { startDate: iso(-20), endDate: iso(-5) })).body.error.code, "INVALID_DATES");
+    assert.equal((await emergency(S, { startDate: iso(90), endDate: iso(100) })).body.error.code, "INVALID_DATES");
     assert.equal((await planned(COORD)).status, 403);
   });
 
@@ -153,19 +155,21 @@ describe("Special arrangements requests", { concurrency: false }, () => {
     assert.equal((await call("GET", "/review", S)).status, 403);
   });
 
-  test("Salma reads the excuse and the dates are kept for the reviewers", async () => {
+  test("Nour reads the excuse and the dates are kept for the reviewers", async () => {
     await AccommodationRequest.deleteMany({});
     setAiTestOverride(async () => ({ readable: true, startDate: iso(1), endDate: iso(15), confidence: "high", summary: "An injury, rest advised." }));
     const read = await call("POST", "/read-excuse", S, formFor({}, true, "a"));
-    assert.equal(read.body.agent.name, "Salma");
+    assert.equal(read.body.agent.name, "Nour");
     assert.equal(read.body.found, true);
     assert.equal(read.body.startDate, iso(1));
+    assert.equal(read.body.accepted, true);
+    assert.equal(read.body.days, 15);
 
-    // the student keeps Salma's dates
+    // the student keeps Nour's dates
     const kept = await call("POST", "/", S, formFor({ ...base, kind: "emergency", startDate: iso(1), endDate: iso(15) }, true, "a"));
     assert.equal(kept.status, 200);
     assert.equal(kept.body.request.agentReading.edited, false);
-    assert.equal(kept.body.request.agentReading.agent.name, "Salma");
+    assert.equal(kept.body.request.agentReading.agent.name, "Nour");
     await AccommodationRequest.deleteMany({});
     // the student changes them: the reviewers can see it
     const changed = await call("POST", "/", S, formFor({ ...base, kind: "emergency", startDate: iso(1), endDate: iso(40) }, true, "a"));
@@ -189,5 +193,17 @@ describe("Special arrangements requests", { concurrency: false }, () => {
     assert.equal(down.body.unavailable, true);
     await AccommodationRequest.deleteMany({});
     assert.equal((await emergency()).status, 200);
+  });
+
+  test("dates that break the rules are read but not accepted, with the reason", async () => {
+    setAiTestOverride(async () => ({ readable: true, startDate: iso(-30), endDate: iso(-10), confidence: "high", summary: "x" }));
+    const old = await call("POST", "/read-excuse", S, formFor({}, true, "e"));
+    assert.equal(old.body.found, true);
+    assert.equal(old.body.accepted, false);
+    assert.match(old.body.issues[0], /ended on/);
+    setAiTestOverride(async () => ({ readable: true, startDate: iso(0), endDate: iso(200), confidence: "high", summary: "x" }));
+    const long = await call("POST", "/read-excuse", S, formFor({}, true, "f"));
+    assert.equal(long.body.accepted, false);
+    assert.match(long.body.issues[0], /at most 120/);
   });
 });

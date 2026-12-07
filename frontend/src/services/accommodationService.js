@@ -29,7 +29,7 @@ export async function openEvidence(id) {
   window.open(url, "_blank", "noopener");
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-// Salma, the Medical Excuse Reader, finds the dates in the uploaded excuse
+// Nour, the Medical Excuse Reader, finds the dates in the uploaded excuse
 export async function readExcuse(file) {
   const form = new FormData();
   form.append("evidence", file);

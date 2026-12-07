@@ -29,9 +29,27 @@ const fail = (status, code, message) => {
 };
 
 const MAX_EMERGENCY_DAYS = 120;
+const MAX_DAYS_AHEAD = 60;
 const MAX_FILE = 3 * 1024 * 1024;
 const FILE_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+// The one rule set for the dates of an emergency, used when the excuse is read and again when the request is sent
+export function checkDates(startIso, endIso, now = new Date()) {
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+  const today = new Date(now.toDateString());
+  const issues = [];
+  if (Number.isNaN(+start) || Number.isNaN(+end)) return { ok: false, days: 0, issues: ["Choose the first and last day of the excuse."] };
+  const days = Math.round((end - start) / 86400000) + 1;
+  if (end < start) issues.push("The last day is before the first day.");
+  else {
+    if (end < today) issues.push(`The excuse ended on ${day(end)}, so it can no longer be used.`);
+    if (days > MAX_EMERGENCY_DAYS) issues.push(`It covers ${days} days, and an emergency request can cover at most ${MAX_EMERGENCY_DAYS}.`);
+    if ((start - today) / 86400000 > MAX_DAYS_AHEAD) issues.push(`It only starts on ${day(start)}. Send the request closer to that date (within ${MAX_DAYS_AHEAD} days).`);
+  }
+  return { ok: issues.length === 0, days, issues };
+}
+
 const NEED_LABEL = { stepFree: "Step-free routes and entrances", lift: "A building with a lift", shortWalks: "Short walks between classes" };
 const link = (id) => `/accommodations/${id}`;
 
@@ -63,7 +81,7 @@ export function view(r, student) {
     submittedAt: r.submittedAt,
     hasEvidence: Boolean(r.evidence?.fileName),
     evidenceName: r.evidence?.fileName ?? "",
-    agentReading: r.agentReading ? { ...(r.agentReading.toObject?.() ?? r.agentReading), agent: agentCard("salma") } : null,
+    agentReading: r.agentReading ? { ...(r.agentReading.toObject?.() ?? r.agentReading), agent: agentCard("nour") } : null,
     approvals: r.approvals,
     ...(student ? { studentName: student.fullName, studentId: student.studentId } : {}),
   };
@@ -77,7 +95,7 @@ async function currentTerm(now = new Date()) {
 
 /* ------------------------------------------------------------------------------------ the Medical Excuse Reader */
 
-// What Salma read, remembered for an hour by the file's fingerprint, so the server (not the browser) vouches for it
+// What Nour read, remembered for an hour by the file's fingerprint, so the server (not the browser) vouches for it
 const readings = new Map();
 const digest = (buffer) => crypto.createHash("sha256").update(buffer).digest("hex");
 function checkFile(file) {
@@ -90,12 +108,14 @@ export async function readEvidence(user, file) {
   if (user.role !== "student") fail(403, "FORBIDDEN", "Only students can ask for special arrangements.");
   checkFile(file);
   try {
-    const result = await readExcuse(file);
+    const raw = await readExcuse(file);
+    const check = raw.found ? checkDates(raw.startDate, raw.endDate) : null;
+    const result = { ...raw, ...(check ? { accepted: check.ok, days: check.days, issues: check.issues } : {}) };
     for (const [k, v] of readings) if (v.at < Date.now() - 3600000) readings.delete(k);
     readings.set(`${user._id}:${digest(file.buffer)}`, { at: Date.now(), result });
     return result;
   } catch (error) {
-    if (error instanceof AiUnavailableError) return { agent: agentCard("salma"), unavailable: true, message: "Salma is not available right now. Enter the dates yourself." };
+    if (error instanceof AiUnavailableError) return { agent: agentCard("nour"), unavailable: true, message: "Nour is not available right now. Enter the dates yourself." };
     throw error;
   }
 }
@@ -122,20 +142,18 @@ export async function submit(user, body, file) {
     startDate = term.teachingStart;
     endDate = term.teachingEnd;
   } else {
+    const check = checkDates(body.startDate, body.endDate, now);
+    if (!check.ok) fail(400, "INVALID_DATES", check.issues[0]);
     startDate = new Date(body.startDate);
     endDate = new Date(body.endDate);
-    if (Number.isNaN(+startDate) || Number.isNaN(+endDate)) fail(400, "INVALID_DATES", "Choose the first and last day of the medical excuse.");
-    if (endDate < startDate) fail(400, "INVALID_DATES", "The last day cannot be before the first day.");
-    if ((endDate - startDate) / 86400000 > MAX_EMERGENCY_DAYS) fail(400, "TOO_LONG", `An emergency request can cover at most ${MAX_EMERGENCY_DAYS} days.`);
-    if (endDate < new Date(now.toDateString())) fail(400, "INVALID_DATES", "The excuse has already ended.");
   }
 
   if (!file) fail(400, "FILE_REQUIRED", "Upload the medical excuse. A request cannot be sent without it.");
   if (file) checkFile(file);
-  // The dates Salma found in this very file, if she read it. The student may correct them, and reviewers can see that.
+  // The dates Nour found in this very file, if it was read. The student may correct them, and reviewers can see that.
   const read = file ? readings.get(`${user._id}:${digest(file.buffer)}`)?.result : null;
   const agentReading = read?.found
-    ? { agent: "salma", startDate: read.startDate, endDate: read.endDate, confidence: read.confidence, summary: read.summary, edited: kind === "emergency" && (read.startDate !== body.startDate || read.endDate !== body.endDate) }
+    ? { agent: "nour", startDate: read.startDate, endDate: read.endDate, confidence: read.confidence, summary: read.summary, edited: kind === "emergency" && (read.startDate !== body.startDate || read.endDate !== body.endDate) }
     : undefined;
 
   const me = await User.findById(user._id).select("assignedAdvisor").lean();

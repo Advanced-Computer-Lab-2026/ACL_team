@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { AgentNote, message, shortDate } from "../components/accommodationBits.jsx";
+import { AgentResult, AgentThinking } from "../components/AgentOrb.jsx";
+import { message } from "../components/accommodationBits.jsx";
 import { useToast } from "../components/feedbackContext.js";
 import { getAccommodationOptions, readExcuse, submitAccommodation } from "../services/accommodationService.js";
 import "../styles/course-projects.css";
@@ -43,7 +44,7 @@ export default function AccommodationForm() {
     setReading(true);
     setError("");
     try {
-      const result = await readExcuse(chosen);
+      const [result] = await Promise.all([readExcuse(chosen), new Promise((resolve) => setTimeout(resolve, 2200))]);
       setRead(result);
       if (result.found) {
         setStart(result.startDate);
@@ -131,14 +132,8 @@ export default function AccommodationForm() {
                 <div className="af-field"><span>Covers</span><p className="af-fixed">The whole teaching period</p></div>
               )}
             </div>
-            {reading && <AgentNote agent={{ name: "Salma", role: "Medical Excuse Reader", color: "#2a7f9e" }}>Reading your excuse...</AgentNote>}
-            {read && (
-              <AgentNote agent={read.agent} tone={read.found ? "ok" : "warn"}>
-                {read.unavailable ? read.message : read.found ? (
-                  <>I found <b>{shortDate(read.startDate)}</b> to <b>{shortDate(read.endDate)}</b> ({read.confidence} confidence). {read.summary} Check the dates. If you change them, your advisor will see that.</>
-                ) : read.readable ? "I could not find the dates in this document. Please enter them yourself." : "This does not look like a readable medical excuse. Try a clearer file."}
-              </AgentNote>
-            )}
+            {reading && <AgentThinking agent={{ name: "Nour", role: "Medical Excuse Reader", color: "#2a7f9e" }} />}
+            {read && !reading && <AgentResult result={read} />}
           </fieldset>
 
           <fieldset className="af-block">
