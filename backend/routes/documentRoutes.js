@@ -3,6 +3,8 @@ import { Router } from "express";
 import requireRole from "../middleware/requireRole.js";
 import * as service from "../services/documentConfigService.js";
 import * as requests from "../services/documentRequestService.js";
+import * as issue from "../services/documentIssueService.js";
+import * as review from "../services/documentReviewService.js";
 import { catalogueEntryFor, catalogueFor } from "../services/documentEligibilityService.js";
 
 /*
@@ -50,7 +52,31 @@ router.get("/catalogue/:key", requireRole("student"), handle(async (req) => {
 router.post("/requests", requireRole("student"), handle(async (req) => requests.submitRequest(req.user, req.body), 201));
 router.get("/requests/:id", requireRole("student"), handle(async (req) => ({ request: await requests.getMyRequest(req.user, req.params.id) })));
 router.post("/requests/:id/cancel", requireRole("student"), handle(async (req) => ({ request: await requests.cancelUnpaid(req.user, req.params.id) })));
+router.post("/requests/:id/reply", requireRole("student"), handle(async (req) => review.respondToQuestion(req.user, req.params.id, req.body?.message)));
 router.get("/requests", requireRole("student"), handle(async (req) => ({ requests: await requests.listMyRequests(req.user) })));
+
+// Advisors and the Coordinator decide on requests (step 4)
+const reviewer = requireRole("advisor", "coordinator");
+router.get("/review", reviewer, handle(async (req) => ({ requests: await review.listForReview(req.user, req.query.scope === "decided" ? "decided" : "waiting") })));
+router.get("/review/:id", reviewer, handle(async (req) => review.getForReview(req.user, req.params.id)));
+router.post("/review/:id/decision", reviewer, handle(async (req) => review.decide(req.user, req.params.id, req.body)));
+
+// Issued documents: the student's own, and the Administrator's control over all of them
+const sendPdf = (work) => async (req, res) => {
+  try {
+    const { filename, pdf } = await work(req);
+    res.set({ "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${filename}"` });
+    return res.send(pdf);
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+router.get("/my-documents", requireRole("student"), handle(async (req) => ({ documents: await issue.listMyDocuments(req.user) })));
+router.get("/my-documents/:id/download", requireRole("student", "administrator"), sendPdf((req) => issue.downloadDocument(req.user, req.params.id)));
+router.get("/issued", admin, handle(async (req) => ({ documents: await issue.listAllDocuments(req.query) })));
+router.get("/issued/:id/download", admin, sendPdf((req) => issue.downloadDocument(req.user, req.params.id)));
+router.post("/issued/:id/revoke", admin, handle(async (req) => ({ document: await issue.revokeDocument(req.user, req.params.id, req.body?.reason) })));
+router.post("/issued/:id/replace", admin, handle(async (req) => ({ document: await issue.replaceDocument(req.user, req.params.id, req.body?.reason) })));
 
 router.get("/types", anyone, handle(async (req) => ({ types: await service.listTypes(req.user) })));
 router.post("/types", admin, handle(async (req) => ({ type: await service.createType(req.user, req.body) }), 201));

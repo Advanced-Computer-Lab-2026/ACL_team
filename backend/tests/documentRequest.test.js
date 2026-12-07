@@ -120,12 +120,12 @@ describe("Official documents - requests", { concurrency: false }, () => {
     assert.equal(res.status, 201);
     const r = res.body.request;
     assert.match(r.requestId, /^REQ-\d{4}-\d{6}$/);
-    assert.equal(r.status, "Approved");
+    assert.equal(r.status, "Issued");
     assert.equal(r.awaiting, null);
     assert.equal(r.paymentStatus, "NotRequired");
     assert.equal(await wallet(READY), 1000);
     assert.deepEqual(r.steps.map((s) => s.label), ["Submitted", "Document issued"]);
-    assert.equal(await Notification.countDocuments({ recipient: ready._id, title: "Document request received" }), 1);
+    assert.equal(await Notification.countDocuments({ recipient: ready._id, title: "Your document is ready" }), 1);
     assert.ok(await DocumentEvent.findOne({ eventType: "Approved automatically" }));
   });
 
@@ -330,18 +330,18 @@ describe("Official documents - requests", { concurrency: false }, () => {
     const done = await DocumentRequest.findById(r._id);
     assert.equal(done.paymentStatus, "Paid");
     assert.equal(done.amountPaid, 150);
-    assert.equal(done.status, "Approved");
+    assert.equal(done.status, "Issued");
     assert.equal(done.cardLast4, "2346");
     assert.equal(done.cardBrand, "Visa");
     assert.equal(done.gateway.transactionId, String(t.id));
     const received = await DocumentEvent.countDocuments({ request: r._id, eventType: "Payment received" });
-    const notes = await Notification.countDocuments({ title: "Document request received", message: new RegExp(r.requestId) });
+    const notes = await Notification.countDocuments({ recipient: done.student, title: "Your document is ready" });
     assert.equal(received, 1);
-    assert.equal(notes, 1);
+    assert.ok(notes >= 1);
     // Paymob may deliver the same result twice
     assert.equal((await callback(t)).status, 200);
     assert.equal(await DocumentEvent.countDocuments({ request: r._id, eventType: "Payment received" }), 1);
-    assert.equal(await Notification.countDocuments({ title: "Document request received", message: new RegExp(r.requestId) }), 1);
+    assert.equal(await Notification.countDocuments({ recipient: done.student, title: "Your document is ready" }), notes);
     assert.equal(await wallet(PROB), 77);
   });
 
@@ -411,7 +411,7 @@ describe("Official documents - requests", { concurrency: false }, () => {
   });
 
   test("only an unpaid card request can be cancelled by the student", async () => {
-    const approved = await DocumentRequest.findOne({ student: ready._id, status: "Approved" });
+    const approved = await DocumentRequest.findOne({ student: ready._id, status: "Issued" });
     assert.equal((await call("POST", `/requests/${approved._id}/cancel`, READY)).status, 409);
     assert.equal((await call("POST", `/requests/${approved._id}/cancel`, PROB)).status, 409);
   });

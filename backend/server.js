@@ -40,6 +40,8 @@ import exitExamRoutes from "./routes/exitExamRoutes.js";
 import calendarRoutes from "./routes/calendarRoutes.js";
 // Login
 import authRoutes from "./routes/authRoutes.js";
+import { issuePendingApproved, sweepExpiry } from "./services/documentIssueService.js";
+import verifyRoutes from "./routes/verifyRoutes.js";
 import paymobCallbackRoutes from "./routes/paymobCallbackRoutes.js";
 import authenticate from "./middleware/authenticate.js";
 import { sendProbationWarningsForNewTerm } from "./services/probationService.js";
@@ -130,6 +132,7 @@ app.use("/api/slot-change-requests", slotChangeRequestRoutes);
 app.use("/api/project-allocation", projectAllocationRoutes);
 app.use("/api/course-projects", courseProjectRoutes);
 app.use("/api/documents", documentRoutes);
+app.use("/api/verify", verifyRoutes);
 app.use("/api/advising-schedules", advisingScheduleRoutes);
 
 // =========================
@@ -253,6 +256,14 @@ async function startServer() {
     const closeProjects = () => syncProjectStatuses().catch((error) => console.error("Updating course projects failed:", error.message));
     closeProjects();
     setInterval(closeProjects, 60 * 1000);
+
+    // Official documents: warn before one expires, and finish issuing any that were approved but not made yet
+    const documentsSweep = () =>
+      sweepExpiry()
+        .then(() => issuePendingApproved())
+        .catch((error) => console.error("Documents sweep failed:", error.message));
+    documentsSweep();
+    setInterval(documentsSweep, 60 * 60 * 1000);
 
     app.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);

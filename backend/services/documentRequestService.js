@@ -9,6 +9,7 @@ import User from "../models/User.js";
 import WalletTransaction from "../models/WalletTransaction.js";
 import { DocumentError } from "./documentConfigService.js";
 import { evaluateEligibility } from "./documentEligibilityService.js";
+import { issueForRequest } from "./documentIssueService.js";
 import { createNotification, notifyRole } from "./notificationService.js";
 import { PaymobCallError, buildCheckoutUrl, createIntention, paymobRuntime, toPiastres, verifyTransactionHmac } from "./paymobAdapter.js";
 
@@ -183,7 +184,13 @@ async function startCardPayment(request, student, runtime) {
 async function afterPayment(request, student) {
   if (request.approvalFlow.length === 0) {
     await event("Approved automatically", "No approval is needed for this document; it goes straight to issuing.", request);
-    await createNotification({ recipient: student._id, title: "Document request received", message: `Your request ${request.requestId} for "${request.typeName}" was accepted. No approval is needed, so your document is being prepared.`, type: "document", link });
+    try {
+      await issueForRequest(request);
+    } catch (error) {
+      // the payment stands; the request stays Approved and the hourly sweep tries again
+      console.error("Issuing a document failed:", error.message);
+      await event("Issuing failed", `The document could not be made yet (${error.message}). It will be tried again.`, request);
+    }
     return;
   }
   await routeToApprover(request, student);
@@ -281,7 +288,7 @@ export async function cancelUnpaid(user, id) {
 
 /* -------------------------------------------------------------------------------------- views */
 
-const STATUS_LABEL = { AwaitingPayment: "Waiting for payment", Pending: "In review", MoreInfoNeeded: "More information needed", Approved: "Approved", Rejected: "Rejected", Issued: "Issued", Cancelled: "Cancelled" };
+export const STATUS_LABEL = { AwaitingPayment: "Waiting for payment", Pending: "In review", MoreInfoNeeded: "More information needed", Approved: "Approved", Rejected: "Rejected", Issued: "Issued", Cancelled: "Cancelled" };
 
 // The path a request follows, so the student can see where it is: payment, approvals, then the document
 function stepsOf(request) {
@@ -313,6 +320,13 @@ export function requestView(r) {
     status: r.status,
     statusLabel: STATUS_LABEL[r.status] ?? r.status,
     awaiting: r.awaiting ?? null,
+    // the latest word from a reviewer, so the student knows why it was rejected or what is being asked
+    lastDecision: (() => {
+      const d = [...(r.approvals ?? [])].reverse().find((a) => a.decision !== "approved");
+      return d && ["Rejected", "MoreInfoNeeded"].includes(r.status) ? { role: d.role, decision: d.decision, reason: d.reason } : null;
+    })(),
+    refunded: r.paymentStatus === "Refunded",
+    documentRef: r.issuedDocument ? String(r.issuedDocument) : null,
     steps: stepsOf(r),
     submittedAt: r.submittedAt,
   };

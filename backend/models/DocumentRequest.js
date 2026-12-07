@@ -38,9 +38,15 @@ const documentRequestSchema = new mongoose.Schema(
         approver: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
         decision: { type: String, enum: ["approved", "rejected", "moreInfo"], required: true },
         reason: { type: String, trim: true, default: "" },
+        // Only for an advisor's approval of a recommendation letter: the text the advisor wrote
+        recommendationText: { type: String, trim: true, maxlength: 1500 },
         decidedAt: { type: Date, default: Date.now },
       },
     ],
+
+    // What the student answered when an approver asked for more information
+    studentReplies: [{ _id: false, message: { type: String, trim: true, maxlength: 1000 }, at: { type: Date, default: Date.now } }],
+    issuedDocument: { type: mongoose.Schema.Types.ObjectId, ref: "IssuedDocument" },
 
     paymentStatus: { type: String, enum: PAYMENT_STATUSES, required: true },
     amountPaid: { type: Number, default: 0, min: 0 },
