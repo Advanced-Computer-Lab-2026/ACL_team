@@ -1,0 +1,38 @@
+# Render blueprint: hosts the backend at a fixed public address (used by the QR codes on documents and by Paymob).
+# Secrets are not stored here: Render asks for each one marked "sync: false" when the service is created.
+services:
+  - type: web
+    name: guc-backend
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: FRONTEND_URL
+        sync: false
+      - key: PUBLIC_VERIFY_URL
+        sync: false
+      - key: PAYMOB_SECRET_KEY
+        sync: false
+      - key: PAYMOB_PUBLIC_KEY
+        sync: false
+      - key: PAYMOB_HMAC_SECRET
+        sync: false
+      - key: PAYMOB_CARD_INTEGRATION_ID
+        sync: false
+      - key: PAYMOB_NOTIFICATION_URL
+        sync: false
+      - key: PAYMOB_REDIRECTION_URL
+        sync: false
+      - key: PAYMOB_BILLING_PHONE
+        sync: false
