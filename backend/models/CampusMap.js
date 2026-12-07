@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 | The university campus as a drawn map plus a walking network (accessibility feature, step 1).
 | Everything is in map units on a width x height canvas; metersPerUnit turns a distance on the map into real metres.
 | The walking network is made of nodes (gates, entrances, road corners) joined by edges. An edge marked `stairs`
-| can be used on foot but not in a wheelchair, which is how "the long way round" appears for a wheelchair user.
+| can be used on foot but not in a stepfree, which is how "the long way round" appears for a stepfree user.
 */
 const point = { x: { type: Number, required: true }, y: { type: Number, required: true } };
 

@@ -4,7 +4,7 @@ export const ROOM_KINDS = ["Lecture hall", "Tutorial room", "Lab", "Exam hall"];
 
 /*
 | A room on the campus (accessibility feature, step 1). Slots and exams only store the room's code as text, so this
-| is looked up by code. `accessible` is never stored: a room is wheelchair-accessible when it is on the ground floor
+| is looked up by code. `accessible` is never stored: a room is step-free when it is on the ground floor
 | or has a lift, and at least one of its entrances is step-free.
 */
 const roomSchema = new mongoose.Schema(

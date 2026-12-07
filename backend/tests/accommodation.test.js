@@ -12,6 +12,7 @@ import accommodationRoutes from "../routes/accommodationRoutes.js";
 import authenticate from "../middleware/authenticate.js";
 import { signToken } from "../services/authService.js";
 import { activeFor } from "../services/accommodationService.js";
+import { resetAiTestOverride, setAiTestOverride } from "../services/aiService.js";
 
 /* Accessibility feature, step 2: requests for special arrangements. In-memory MongoDB only. */
 describe("Special arrangements requests", { concurrency: false }, () => {
@@ -28,15 +29,23 @@ describe("Special arrangements requests", { concurrency: false }, () => {
   const iso = (offset) => new Date(Date.now() + offset * day).toISOString().slice(0, 10);
 
   async function call(method, path, email, body) {
-    const headers = { "Content-Type": "application/json" };
+    const form = body instanceof FormData;
+    const headers = form ? {} : { "Content-Type": "application/json" };
     if (email) headers.Authorization = `Bearer ${signToken(await User.findOne({ email }))}`;
-    const response = await fetch(`${baseUrl}/api/accommodations${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const response = await fetch(`${baseUrl}/api/accommodations${path}`, { method, headers, body: body === undefined ? undefined : form ? body : JSON.stringify(body) });
     const text = await response.text();
     return { status: response.status, body: text ? JSON.parse(text) : null };
   }
   const base = { condition: "Injury or surgery", needs: ["stepFree"], details: "Broken leg, walking with crutches." };
   const planned = (email = S) => call("POST", "/", email, { ...base, kind: "planned" });
-  const emergency = (email = S, extra = {}) => call("POST", "/", email, { ...base, kind: "emergency", startDate: iso(0), endDate: iso(30), ...extra });
+  const excuse = (text = "excuse") => new Blob([`%PDF-1.4 ${text}`], { type: "application/pdf" });
+  function formFor(fields, withFile = true, text) {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) [].concat(v).forEach((x) => form.append(k, x));
+    if (withFile) form.append("evidence", excuse(text), "excuse.pdf");
+    return form;
+  }
+  const emergency = (email = S, extra = {}, withFile = true) => call("POST", "/", email, formFor({ ...base, kind: "emergency", startDate: iso(0), endDate: iso(30), ...extra }, withFile));
 
   before(async () => {
     process.env.JWT_SECRET = process.env.JWT_SECRET || "accommodation-secret";
@@ -64,6 +73,7 @@ describe("Special arrangements requests", { concurrency: false }, () => {
   });
 
   after(async () => {
+    resetAiTestOverride();
     server?.close();
     await mongoose.disconnect();
     await mongo?.stop();
@@ -72,7 +82,8 @@ describe("Special arrangements requests", { concurrency: false }, () => {
   test("checks the form", async () => {
     assert.equal((await call("POST", "/", S, { ...base, kind: "planned", needs: [] })).body.error.code, "INVALID_NEEDS");
     assert.equal((await call("POST", "/", S, { ...base, kind: "planned", details: "short" })).body.error.code, "DETAILS_TOO_SHORT");
-    assert.equal((await call("POST", "/", S, { ...base, kind: "emergency", startDate: iso(5), endDate: iso(1) })).body.error.code, "INVALID_DATES");
+    assert.equal((await emergency(S, { startDate: iso(5), endDate: iso(1) })).body.error.code, "INVALID_DATES");
+    assert.equal((await emergency(S, {}, false)).body.error.code, "FILE_REQUIRED");
     assert.equal((await emergency(S, { endDate: iso(400) })).body.error.code, "TOO_LONG");
     assert.equal((await planned(COORD)).status, 403);
   });
@@ -138,5 +149,43 @@ describe("Special arrangements requests", { concurrency: false }, () => {
     assert.equal((await call("GET", "/review", ADV)).body.requests.length, 1);
     assert.equal((await call("GET", "/review", COORD)).body.requests.length, 2);
     assert.equal((await call("GET", "/review", S)).status, 403);
+  });
+
+  test("Salma reads the excuse and the dates are kept for the reviewers", async () => {
+    await AccommodationRequest.deleteMany({});
+    setAiTestOverride(async () => ({ readable: true, startDate: iso(1), endDate: iso(15), confidence: "high", summary: "An injury, rest advised." }));
+    const read = await call("POST", "/read-excuse", S, formFor({}, true, "a"));
+    assert.equal(read.body.agent.name, "Salma");
+    assert.equal(read.body.found, true);
+    assert.equal(read.body.startDate, iso(1));
+
+    // the student keeps Salma's dates
+    const kept = await call("POST", "/", S, formFor({ ...base, kind: "emergency", startDate: iso(1), endDate: iso(15) }, true, "a"));
+    assert.equal(kept.status, 200);
+    assert.equal(kept.body.request.agentReading.edited, false);
+    assert.equal(kept.body.request.agentReading.agent.name, "Salma");
+    await AccommodationRequest.deleteMany({});
+    // the student changes them: the reviewers can see it
+    const changed = await call("POST", "/", S, formFor({ ...base, kind: "emergency", startDate: iso(1), endDate: iso(40) }, true, "a"));
+    assert.equal(changed.body.request.agentReading.edited, true);
+  });
+
+  test("a made-up or unreadable answer from the model is not trusted", async () => {
+    setAiTestOverride(async () => ({ readable: true, startDate: "next week", endDate: iso(3), confidence: "high", summary: "x" }));
+    const bad = await call("POST", "/read-excuse", S, formFor({}, true, "b"));
+    assert.equal(bad.body.found, false);
+    assert.equal(bad.body.startDate, null);
+    setAiTestOverride(async () => ({ readable: true, startDate: iso(9), endDate: iso(2), confidence: "high", summary: "x" }));
+    assert.equal((await call("POST", "/read-excuse", S, formFor({}, true, "c"))).body.found, false);
+  });
+
+  test("when the assistant is down the student can still enter dates", async () => {
+    resetAiTestOverride();
+    delete process.env.ANTHROPIC_API_KEY;
+    const down = await call("POST", "/read-excuse", S, formFor({}, true, "d"));
+    assert.equal(down.status, 200);
+    assert.equal(down.body.unavailable, true);
+    await AccommodationRequest.deleteMany({});
+    assert.equal((await emergency()).status, 200);
   });
 });

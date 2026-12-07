@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { FileText } from "lucide-react";
 
-import { message, shortDate } from "../components/accommodationBits.jsx";
+import { AgentNote, message, shortDate } from "../components/accommodationBits.jsx";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
 import { cancelAccommodation, decideAccommodation, getAccommodation, openEvidence } from "../services/accommodationService.js";
@@ -74,6 +74,11 @@ export default function AccommodationDetail() {
             <div><dt>Covers</dt><dd>{r.kind === "planned" ? "The whole term" : `${shortDate(r.startDate)} – ${shortDate(r.endDate)}`}</dd></div>
           </dl>
           <p className="dc-help">{r.details}</p>
+          {r.agentReading && (
+            <AgentNote agent={r.agentReading.agent} tone={r.agentReading.edited ? "warn" : "ok"}>
+              I read <b>{shortDate(r.agentReading.startDate)}</b> to <b>{shortDate(r.agentReading.endDate)}</b> in the excuse ({r.agentReading.confidence} confidence). {r.agentReading.edited ? "The student then changed the dates, so please check the document." : "The student kept these dates."}
+            </AgentNote>
+          )}
           {r.hasEvidence && <button type="button" className="button secondary" onClick={() => openEvidence(id).catch((err) => setError(message(err, "The file could not be opened.")))}><FileText size={15} aria-hidden="true" /> Open medical document</button>}
         </section>
         <section className="dc-section">

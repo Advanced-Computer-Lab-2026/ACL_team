@@ -4,6 +4,10 @@ import AccommodationRequest, { CONDITIONS, NEEDS } from "../models/Accommodation
 import AcademicTerm from "../models/AcademicTerm.js";
 import DocumentCounter from "../models/DocumentCounter.js";
 import User from "../models/User.js";
+import crypto from "node:crypto";
+
+import { agentCard, readExcuse } from "./agents.js";
+import { AiUnavailableError } from "./aiService.js";
 import { createNotification, notifyRole } from "./notificationService.js";
 
 /*
@@ -59,6 +63,7 @@ export function view(r, student) {
     submittedAt: r.submittedAt,
     hasEvidence: Boolean(r.evidence?.fileName),
     evidenceName: r.evidence?.fileName ?? "",
+    agentReading: r.agentReading ? { ...(r.agentReading.toObject?.() ?? r.agentReading), agent: agentCard("salma") } : null,
     approvals: r.approvals,
     ...(student ? { studentName: student.fullName, studentId: student.studentId } : {}),
   };
@@ -68,6 +73,31 @@ async function currentTerm(now = new Date()) {
   const term = await AcademicTerm.findOne({ termStart: { $lte: now }, termEnd: { $gte: now } }).sort({ termStart: -1 }).lean();
   if (!term) fail(409, "NO_TERM", "There is no academic term running right now.");
   return term;
+}
+
+/* ------------------------------------------------------------------------------------ the Medical Excuse Reader */
+
+// What Salma read, remembered for an hour by the file's fingerprint, so the server (not the browser) vouches for it
+const readings = new Map();
+const digest = (buffer) => crypto.createHash("sha256").update(buffer).digest("hex");
+function checkFile(file) {
+  if (!file) fail(400, "FILE_REQUIRED", "Upload the medical excuse first.");
+  if (!FILE_TYPES.includes(file.mimetype)) fail(400, "INVALID_FILE", "Upload a PDF, JPG or PNG file.");
+  if (file.size > MAX_FILE) fail(400, "FILE_TOO_BIG", "The file must be 3 MB or smaller.");
+}
+
+export async function readEvidence(user, file) {
+  if (user.role !== "student") fail(403, "FORBIDDEN", "Only students can ask for special arrangements.");
+  checkFile(file);
+  try {
+    const result = await readExcuse(file);
+    for (const [k, v] of readings) if (v.at < Date.now() - 3600000) readings.delete(k);
+    readings.set(`${user._id}:${digest(file.buffer)}`, { at: Date.now(), result });
+    return result;
+  } catch (error) {
+    if (error instanceof AiUnavailableError) return { agent: agentCard("salma"), unavailable: true, message: "Salma is not available right now. Enter the dates yourself." };
+    throw error;
+  }
 }
 
 /* ------------------------------------------------------------------------------------ student */
@@ -100,10 +130,13 @@ export async function submit(user, body, file) {
     if (endDate < new Date(now.toDateString())) fail(400, "INVALID_DATES", "The excuse has already ended.");
   }
 
-  if (file) {
-    if (!FILE_TYPES.includes(file.mimetype)) fail(400, "INVALID_FILE", "Upload a PDF, JPG or PNG file.");
-    if (file.size > MAX_FILE) fail(400, "FILE_TOO_BIG", "The file must be 3 MB or smaller.");
-  }
+  if (kind === "emergency" && !file) fail(400, "FILE_REQUIRED", "An emergency request needs the medical excuse.");
+  if (file) checkFile(file);
+  // The dates Salma found in this very file, if she read it. The student may correct them, and reviewers can see that.
+  const read = file ? readings.get(`${user._id}:${digest(file.buffer)}`)?.result : null;
+  const agentReading = read?.found
+    ? { agent: "salma", startDate: read.startDate, endDate: read.endDate, confidence: read.confidence, summary: read.summary, edited: kind === "emergency" && (read.startDate !== body.startDate || read.endDate !== body.endDate) }
+    : undefined;
 
   const me = await User.findById(user._id).select("assignedAdvisor").lean();
   if (!me?.assignedAdvisor) fail(409, "NO_ADVISOR", "You have no advisor yet, so there is nobody to review the request.");
@@ -121,6 +154,7 @@ export async function submit(user, body, file) {
     details,
     startDate,
     endDate,
+    ...(agentReading ? { agentReading } : {}),
     ...(file ? { evidence: { fileName: file.originalname.slice(0, 120), mime: file.mimetype, size: file.size, data: file.buffer } } : {}),
   });
 

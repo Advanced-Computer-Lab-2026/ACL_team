@@ -1,5 +1,5 @@
 import { CertCard } from "./CertCard.jsx";
-import { CalendarRange } from "lucide-react";
+import { CalendarRange, Sparkles } from "lucide-react";
 
 export const message = (err, fallback) => err?.response?.data?.error?.message || err?.response?.data?.message || fallback;
 export const shortDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -27,5 +27,18 @@ export function ArrangementCard({ r, to, kicker }) {
       facts={[{ icon: CalendarRange, text: r.kind === "planned" ? "Whole term" : `${shortDate(r.startDate)} – ${shortDate(r.endDate)}` }]}
       label={`Open request ${r.requestId}`}
     />
+  );
+}
+
+// Every assistant shows under its own name and job, so people always know who is helping
+export function AgentNote({ agent, tone = "info", children }) {
+  return (
+    <div className={`ag-note ${tone}`} style={{ "--agent": agent.color }}>
+      <span className="ag-avatar" aria-hidden="true">{agent.name[0]}</span>
+      <div>
+        <p className="ag-who"><b>{agent.name}</b> · {agent.role} <Sparkles size={12} aria-hidden="true" /></p>
+        <div className="ag-say">{children}</div>
+      </div>
+    </div>
   );
 }

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { message } from "../components/accommodationBits.jsx";
+import { AgentNote, message, shortDate } from "../components/accommodationBits.jsx";
 import { useToast } from "../components/feedbackContext.js";
-import { getAccommodationOptions, submitAccommodation } from "../services/accommodationService.js";
+import { getAccommodationOptions, readExcuse, submitAccommodation } from "../services/accommodationService.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
 
@@ -24,6 +24,8 @@ export default function AccommodationForm() {
   const [start, setStart] = useState(today());
   const [end, setEnd] = useState("");
   const [file, setFile] = useState(null);
+  const [reading, setReading] = useState(false);
+  const [read, setRead] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -31,8 +33,28 @@ export default function AccommodationForm() {
     getAccommodationOptions().then(setOptions).catch((err) => setError(message(err, "The form could not be loaded.")));
   }, []);
 
-  const ready = condition && needs.length && details.trim().length >= 10 && (kind === "planned" || (start && end)) && !busy;
+  const ready = condition && needs.length && details.trim().length >= 10 && (kind === "planned" || (file && start && end)) && !busy && !reading;
   const toggle = (key) => setNeeds((n) => (n.includes(key) ? n.filter((x) => x !== key) : [...n, key]));
+
+  async function pickFile(chosen) {
+    setFile(chosen);
+    setRead(null);
+    if (!chosen || kind !== "emergency") return;
+    setReading(true);
+    setError("");
+    try {
+      const result = await readExcuse(chosen);
+      setRead(result);
+      if (result.found) {
+        setStart(result.startDate);
+        setEnd(result.endDate);
+      }
+    } catch (err) {
+      setError(message(err, "The excuse could not be read."));
+    } finally {
+      setReading(false);
+    }
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -75,10 +97,24 @@ export default function AccommodationForm() {
             <h3>When do you need it?</h3>
             <div className="dc-chips" role="radiogroup" aria-label="Kind of request">
               {[["planned", "Planned, for the whole term"], ["emergency", "Emergency, for some dates"]].map(([id, label]) => (
-                <button key={id} type="button" role="radio" aria-checked={kind === id} className={`dc-chip${kind === id ? " on" : ""}`} onClick={() => setKind(id)}>{label}</button>
+                <button key={id} type="button" role="radio" aria-checked={kind === id} className={`dc-chip${kind === id ? " on" : ""}`} onClick={() => { setKind(id); setFile(null); setRead(null); }}>{label}</button>
               ))}
             </div>
-            <p className="dc-help">{kind === "planned" ? "Only possible before the swap deadline. Your classes can then be placed with this in mind." : "Possible any time in the term. You will attend with another group of the same instructor for these dates only."}</p>
+            <p className="dc-help">{kind === "planned" ? "Only possible before the swap deadline. Your classes can then be placed with this in mind." : "Possible any time in the term. Upload your medical excuse and the dates are read from it. You will attend with another group of the same instructor for those dates only."}</p>
+            {kind === "emergency" && (
+              <label>
+                <span>Medical excuse (PDF, JPG or PNG, up to 3 MB)</span>
+                <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
+              </label>
+            )}
+            {reading && <AgentNote agent={{ name: "Salma", role: "Medical Excuse Reader", color: "#2a7f9e" }}>Reading your excuse...</AgentNote>}
+            {read && (
+              <AgentNote agent={read.agent} tone={read.found ? "ok" : "warn"}>
+                {read.unavailable ? read.message : read.found ? (
+                  <>I found <b>{shortDate(read.startDate)}</b> to <b>{shortDate(read.endDate)}</b> ({read.confidence} confidence). {read.summary} Check the dates below. You can correct them, and your advisor will see if you do.</>
+                ) : read.readable ? "I could not find the dates in this document. Please enter them yourself." : "This does not look like a readable medical excuse. Try a clearer file."}
+              </AgentNote>
+            )}
             {kind === "emergency" && (
               <div className="dc-two">
                 <label><span>First day</span><input type="date" value={start} min={today()} onChange={(e) => setStart(e.target.value)} /></label>
@@ -107,10 +143,12 @@ export default function AccommodationForm() {
                 <button key={n.key} type="button" aria-pressed={needs.includes(n.key)} className={`dc-chip${needs.includes(n.key) ? " on" : ""}`} onClick={() => toggle(n.key)}>{n.label}</button>
               ))}
             </div>
-            <label>
-              <span>Medical document (optional, PDF, JPG or PNG, up to 3 MB)</span>
-              <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            </label>
+            {kind === "planned" && (
+              <label>
+                <span>Medical document (optional, PDF, JPG or PNG, up to 3 MB)</span>
+                <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+              </label>
+            )}
           </section>
 
           <div className="dc-card-actions dc-span">
