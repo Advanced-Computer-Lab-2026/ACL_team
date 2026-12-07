@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowRight, Award, Check, ChevronRight, Hourglass, X, Zap } from "lucide-react";
+import { ChevronRight, Coins, Hourglass, UserCheck, Wallet, Zap } from "lucide-react";
 
 import { getDocumentCatalogue, getMyDocumentRequests, getMyDocuments, replyToDocumentRequest } from "../services/documentService.js";
+import { CertCard } from "../components/CertCard.jsx";
 import { useToast } from "../components/feedbackContext.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
@@ -31,50 +32,25 @@ function DocumentCard({ doc }) {
   // A document the student cannot get yet shows only its name and what is missing
   if (!doc.eligible) {
     return (
-      <article className="cp-card dc-card hidden">
-        <header>
-          <h3>{doc.name}</h3>
-        </header>
-        <ul className="dc-checks" aria-label="Why it is not available">
-          {doc.requirements
-            .filter((r) => !r.met)
-            .map((r) => (
-              <li key={r.key} className="unmet">
-                <X size={14} aria-hidden="true" />
-                <span>{r.reason}</span>
-              </li>
-            ))}
-        </ul>
-        <p className="dc-state no">Not available</p>
-      </article>
+      <CertCard typeKey={doc.key} title={doc.name} state="muted" ribbon={{ label: "Not available", tone: "wait" }} lines={doc.requirements.filter((r) => !r.met).map((r) => r.reason)} />
     );
   }
-
+  const facts = [
+    { icon: Coins, text: doc.free ? "Free" : `${doc.fee} EGP` },
+    { icon: Hourglass, text: doc.validityDays ? `${doc.validityDays} days` : "No expiry" },
+    { icon: doc.autoIssue ? Zap : UserCheck, text: doc.autoIssue ? "Issued at once" : doc.approvalFlow.map((r) => ROLE[r]).join(" + ") },
+  ];
   return (
-    <Link to={`/documents/${doc.key}/request`} className="cp-card dc-card open dc-link" aria-label={`Request ${doc.name}`}>
-      <header>
-        <h3>{doc.name}</h3>
-        <span className="cp-code">{doc.free ? "Free" : `${doc.fee} EGP`}</span>
-      </header>
-      <p className="cp-desc">{doc.description}</p>
-      <div className="cp-facts">
-        <div>
-          {doc.autoIssue ? <Zap size={15} aria-hidden="true" /> : <ArrowRight size={15} aria-hidden="true" />}
-          {doc.autoIssue ? "Issued at once" : `Reviewed by the ${doc.approvalFlow.map((r) => ROLE[r]).join(", then the ")}`}
-        </div>
-        <div>
-          <Hourglass size={15} aria-hidden="true" /> {doc.validityDays ? `Valid for ${doc.validityDays} days` : "Never expires"}
-        </div>
-      </div>
-      <span className="dc-go">
-        Request this document <ChevronRight size={15} aria-hidden="true" />
+    <CertCard to={`/documents/${doc.key}/request`} typeKey={doc.key} title={doc.name} ribbon={{ label: "Available", tone: "ok" }} facts={facts} label={`Request ${doc.name}`}>
+      <span className="dc-cert-go">
+        Request <ChevronRight size={14} aria-hidden="true" />
       </span>
-    </Link>
+    </CertCard>
   );
 }
 
 const egp = (n) => `${Number(n).toLocaleString("en-GB", { maximumFractionDigits: 2 })} EGP`;
-const formatDate = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const formatDate = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 // One request, with the path it follows. A question from a reviewer is answered right on the card.
 function RequestCard({ r, onChange }) {
@@ -96,20 +72,21 @@ function RequestCard({ r, onChange }) {
     }
   }
 
+  const payment = r.fee === 0 ? "Free" : r.paymentStatus === "Failed" ? "Not paid" : r.paymentStatus === "Refunded" ? `${egp(r.fee)} refunded` : r.paymentMethod === "card" ? `${egp(r.fee)} by card` : `${egp(r.fee)} from wallet`;
   return (
-    <article className={`cp-card dc-card ${["Rejected", "Cancelled"].includes(r.status) ? "stopped" : "open"}`}>
-      <header>
-        <h3>{r.typeName}</h3>
-        <span className={`dc-state ${REQUEST_TONE[r.status] ?? "wait"}`}>{r.statusLabel}</span>
-      </header>
-      <small className="dc-verifier">
-        {r.requestId} · {formatDate(r.submittedAt)}
-      </small>
-      <p className="dc-progress">{progressOf(r)}</p>
-      {r.status === "AwaitingPayment" && <p className="dc-help dc-warn">Waiting for your card payment to be confirmed. If you did not finish paying, the request cancels itself after 30 minutes.</p>}
+    <CertCard
+      typeKey={r.typeKey}
+      title={r.typeName}
+      state={["Rejected", "Cancelled"].includes(r.status) ? "stopped" : ""}
+      ribbon={{ label: r.statusLabel, tone: REQUEST_TONE[r.status] ?? "wait" }}
+      lines={[progressOf(r)]}
+      facts={[{ icon: Wallet, text: payment }]}
+      foot={`${r.requestId} · ${formatDate(r.submittedAt)}`}
+    >
+      {r.status === "AwaitingPayment" && <p className="dc-help dc-warn">Waiting for your card payment. It cancels itself after 30 minutes.</p>}
       {r.status === "Rejected" && r.lastDecision && (
         <p className="dc-help dc-warn">
-          Rejected by the {ROLE[r.lastDecision.role]}: {r.lastDecision.reason}
+          {ROLE[r.lastDecision.role]}: {r.lastDecision.reason}
           {r.refunded ? " Your fee was given back." : ""}
         </p>
       )}
@@ -125,12 +102,11 @@ function RequestCard({ r, onChange }) {
         </form>
       )}
       {r.status === "Issued" && (
-        <Link to="/documents?tab=documents" className="dc-go">
-          Open it in My documents <ChevronRight size={15} aria-hidden="true" />
+        <Link to="/documents?tab=documents" className="dc-cert-go">
+          Open it in My documents <ChevronRight size={14} aria-hidden="true" />
         </Link>
       )}
-      <p className="dc-help">{r.fee === 0 ? "Free" : r.paymentStatus === "Failed" ? "Not paid. Nothing was charged." : r.paymentStatus === "Refunded" ? `${egp(r.fee)} refunded` : r.paymentMethod === "card" ? `${egp(r.fee)} paid by card${r.cardLast4 ? ` ending ${r.cardLast4}` : ""}` : `${egp(r.fee)} paid from your wallet`}</p>
-    </article>
+    </CertCard>
   );
 }
 
@@ -143,7 +119,7 @@ function MyRequests() {
   if (!requests) return <p className="cp-note">Loading...</p>;
   if (requests.length === 0) return <p className="cp-note">You have not requested any document yet.</p>;
   return (
-    <div className="cp-grid">
+    <div className="dc-certs">
       {requests.map((r) => (
         <RequestCard key={r.id} r={r} onChange={() => setVersion((v) => v + 1)} />
       ))}
@@ -168,16 +144,17 @@ function MyDocuments() {
       {documents.map((d) => {
         const [label, tone] = STATE[d.status];
         return (
-          <Link key={d.id} to={`/documents/mine/${d.id}`} className={`dc-cert ${tone}`} aria-label={`Open ${d.typeName}, ${label}`}>
-            <span className={`dc-cert-ribbon ${tone}`}>{label}</span>
-            <span className="dc-cert-seal" aria-hidden="true">
-              <Award size={22} />
-            </span>
-            <small className="dc-cert-kicker">German University in Cairo</small>
-            <strong className="dc-cert-title">{d.typeName}</strong>
-            <span className="dc-cert-id">{d.documentId}</span>
-            <span className="dc-cert-foot">{d.expiresAt ? `${d.status === "Expired" ? "Expired" : "Valid until"} ${day(d.expiresAt)}` : "Never expires"}</span>
-          </Link>
+          <CertCard
+            key={d.id}
+            to={`/documents/mine/${d.id}`}
+            typeKey={d.typeKey}
+            title={d.typeName}
+            state={tone === "bad" ? "stopped" : ""}
+            ribbon={{ label, tone }}
+            lines={[d.documentId]}
+            foot={d.expiresAt ? `${d.status === "Expired" ? "Expired" : "Valid until"} ${day(d.expiresAt)}` : "Never expires"}
+            label={`Open ${d.typeName}, ${label}`}
+          />
         );
       })}
     </div>
@@ -238,7 +215,7 @@ function DocumentCatalogue() {
 
       {tab === "catalogue" && documents?.length === 0 && <p className="cp-note">No documents are available right now.</p>}
       {tab === "catalogue" && (
-        <div className="cp-grid">
+        <div className="dc-certs">
           {shown?.map((d) => (
             <DocumentCard key={d.id} doc={d} />
           ))}

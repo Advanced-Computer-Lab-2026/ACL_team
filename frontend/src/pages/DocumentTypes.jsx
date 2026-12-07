@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Coins, Download, Eye, EyeOff, FileText, Hourglass, Pencil, Plus } from "lucide-react";
+import { Coins, Download, Eye, EyeOff, Hourglass, Pencil, Plus, UserCheck, Zap } from "lucide-react";
 
 import { downloadDocumentPdf, getDocumentEvents, getDocumentMeta, getDocumentTypes, getIssuedDocuments, replaceIssuedDocument, revokeIssuedDocument, setDocumentTypeActive } from "../services/documentService.js";
+import { CertCard } from "../components/CertCard.jsx";
 import { useToast } from "../components/feedbackContext.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
@@ -20,10 +21,9 @@ const ROLE = { advisor: "Advisor", coordinator: "Coordinator" };
 
 /* ------------------------------------------------------------------------------ type card */
 
-function TypeCard({ type, meta, onChange }) {
+function TypeCard({ type, onChange }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const ruleLabel = useMemo(() => Object.fromEntries(meta.eligibilityRules.map((r) => [r.key, r.label])), [meta]);
 
   async function flip() {
     setBusy(true);
@@ -39,49 +39,26 @@ function TypeCard({ type, meta, onChange }) {
   }
 
   return (
-    <article className={`cp-card dc-card ${type.active ? "open" : "hidden"}`}>
-      <header>
-        <h3>{type.name}</h3>
-        <span className={`cp-status ${type.active ? "open" : "closed"}`}>{type.active ? "Available" : "Hidden"}</span>
-      </header>
-      <p className="cp-desc">{type.description}</p>
-      <div className="cp-facts">
-        <div>
-          <Coins size={15} aria-hidden="true" /> {type.fee === 0 ? "Free" : `${type.fee} EGP`}
-        </div>
-        <div>
-          <Hourglass size={15} aria-hidden="true" /> {type.validityDays ? `Valid for ${type.validityDays} days` : "Never expires"}
-        </div>
-        <div>
-          <FileText size={15} aria-hidden="true" /> {type.template ? `Template v${type.template.version}` : "No template"}
-        </div>
-      </div>
-      <div className="dc-flow" aria-label="How it is issued">
-        {type.autoIssue ? (
-          <span className="dc-step auto">Issued automatically</span>
-        ) : (
-          type.approvalFlow.flatMap((role, i) => [
-            i > 0 ? <ArrowRight key={`a${role}`} size={14} className="dc-arrow" aria-hidden="true" /> : null,
-            <span key={role} className="dc-step">
-              {ROLE[role]} approves
-            </span>,
-          ])
-        )}
-      </div>
-      <div className="dc-rules">
-        {type.eligibility.map((r) => (
-          <span key={r}>{ruleLabel[r] ?? r}</span>
-        ))}
-      </div>
-      <footer>
+    <CertCard
+      typeKey={type.key}
+      title={type.name}
+      state={type.active ? "" : "muted"}
+      ribbon={{ label: type.active ? "Available" : "Hidden", tone: type.active ? "ok" : "wait" }}
+      facts={[
+        { icon: Coins, text: type.fee === 0 ? "Free" : `${type.fee} EGP` },
+        { icon: Hourglass, text: type.validityDays ? `${type.validityDays} days` : "No expiry" },
+        { icon: type.autoIssue ? Zap : UserCheck, text: type.autoIssue ? "Automatic" : type.approvalFlow.map((r) => ROLE[r]).join(" + ") },
+      ]}
+    >
+      <div className="dc-actions">
         <Link to={`/document-types/${type.id}`} className="button primary">
           <Pencil size={14} aria-hidden="true" /> Edit
         </Link>
         <button type="button" className="button secondary" onClick={flip} disabled={busy}>
           {type.active ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />} {type.active ? "Hide" : "Show"}
         </button>
-      </footer>
-    </article>
+      </div>
+    </CertCard>
   );
 }
 
@@ -158,22 +135,11 @@ function IssuedDocuments({ onChange }) {
       </div>
       {!documents && <p className="cp-note">Loading...</p>}
       {documents?.length === 0 && <p className="cp-note">No issued document matches.</p>}
-      <div className="cp-grid">
+      <div className="dc-certs">
         {documents?.map((d) => {
           const [label, tone] = STATE[d.status];
           return (
-            <article key={d.id} className={`cp-card dc-card ${d.status === "Active" ? "open" : d.status === "Revoked" ? "stopped" : "hidden"}`}>
-              <header>
-                <h3>{d.typeName}</h3>
-                <span className={`dc-state ${tone}`}>{label}</span>
-              </header>
-              <p className="cp-desc">
-                <b>{d.studentName}</b> · {d.studentId}
-              </p>
-              <small className="dc-verifier">
-                {d.documentId} · {day(d.issuedAt)}
-              </small>
-              {d.statusReason && <p className="dc-help dc-warn">{d.statusReason}</p>}
+            <CertCard key={d.id} typeKey={d.typeKey} title={d.typeName} state={tone === "bad" ? "stopped" : ""} ribbon={{ label, tone }} kicker={d.studentName} lines={[d.studentId, d.statusReason]} foot={`${d.documentId} · ${day(d.issuedAt)}`}>
               {open?.id === d.id ? (
                 <form onSubmit={submit} className="dc-revoke">
                   <label className="dc-help">{open.action === "revoke" ? "Why is this document revoked? The student will read it." : "Why is it replaced? A new document with a new ID is issued from the current records."}</label>
@@ -198,7 +164,7 @@ function IssuedDocuments({ onChange }) {
                   )}
                 </div>
               )}
-            </article>
+            </CertCard>
           );
         })}
       </div>
@@ -284,9 +250,9 @@ function DocumentTypes() {
       </div>
 
       {tab === "types" && meta && (
-        <div className="cp-grid">
+        <div className="dc-certs">
           {shown?.map((t) => (
-            <TypeCard key={t.id} type={t} meta={meta} onChange={reload} />
+            <TypeCard key={t.id} type={t} onChange={reload} />
           ))}
           {shown?.length === 0 && <p className="cp-note">No documents match this filter.</p>}
         </div>

@@ -43,6 +43,7 @@ function row(r, student) {
   return {
     id: String(r._id),
     requestId: r.requestId,
+    typeKey: r.typeKey,
     typeName: r.typeName,
     purpose: r.purpose,
     status: r.status,

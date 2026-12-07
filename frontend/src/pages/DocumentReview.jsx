@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
 
+import { CertCard } from "../components/CertCard.jsx";
 import { getReviewQueue } from "../services/documentService.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
@@ -57,20 +56,20 @@ function DocumentReview() {
       {!requests && !error && <p className="cp-note">Loading...</p>}
       {requests?.length === 0 && <p className="cp-note">{{ pending: "Nothing is waiting for you right now.", accepted: "You have not accepted any request yet.", rejected: "You have not rejected any request yet." }[scope]}</p>}
 
-      <div className="cp-grid">
+      <div className="dc-certs">
         {requests?.map((r) => (
-          <Link key={r.id} to={`/documents/review/${r.id}`} className={`cp-card dc-card dc-link ${scope === "rejected" ? "stopped" : "open"}`} aria-label={`Open the request of ${r.studentName}`}>
-            <header>
-              <h3>{r.typeName}</h3>
-              <span className={`dc-state ${scope === "accepted" ? "ok" : scope === "rejected" ? "bad" : "wait"}`}>
-                {scope === "accepted" ? "Accepted" : scope === "rejected" ? "Rejected" : r.status === "MoreInfoNeeded" ? "Waiting for student" : "Pending"}
-              </span>
-            </header>
-            <p className="cp-desc">
-              <b>{r.studentName}</b> · {r.studentId}
-            </p>
-            <small className="dc-verifier">{formatDate(scope === "pending" ? r.submittedAt : r.decidedAt ?? r.submittedAt)}</small>
-          </Link>
+          <CertCard
+            key={r.id}
+            to={`/documents/review/${r.id}`}
+            typeKey={r.typeKey}
+            title={r.typeName}
+            state={scope === "rejected" ? "stopped" : ""}
+            ribbon={{ label: scope === "accepted" ? "Accepted" : scope === "rejected" ? "Rejected" : r.status === "MoreInfoNeeded" ? "Waiting for student" : "Pending", tone: scope === "accepted" ? "ok" : scope === "rejected" ? "bad" : "wait" }}
+            kicker={r.studentName}
+            lines={[r.studentId]}
+            foot={formatDate(scope === "pending" ? r.submittedAt : r.decidedAt ?? r.submittedAt)}
+            label={`Open the request of ${r.studentName}`}
+          />
         ))}
       </div>
     </div>
