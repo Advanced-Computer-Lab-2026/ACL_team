@@ -19,7 +19,7 @@ import {
   UsersRound,
   WalletCards,
 } from "lucide-react";
-import { FileCheck, Inbox, MapPinned } from "lucide-react";
+import { Accessibility, FileCheck, Inbox, MapPinned } from "lucide-react";
 
 export const NAV_LINKS = [
   {
@@ -158,6 +158,18 @@ export const NAV_LINKS = [
     label: "Campus Map",
     icon: MapPinned,
     roles: ["student", "advisor", "coordinator", "administrator"],
+  },
+  {
+    to: "/accommodations",
+    label: "Special Arrangements",
+    icon: Accessibility,
+    roles: ["student"],
+  },
+  {
+    to: "/accommodations/review",
+    label: "Arrangement Requests",
+    icon: Accessibility,
+    roles: ["advisor", "coordinator"],
   },
   // Milestone 3, feature 4: official documents
   {

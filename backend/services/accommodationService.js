@@ -1,0 +1,239 @@
+import mongoose from "mongoose";
+
+import AccommodationRequest, { CONDITIONS, NEEDS } from "../models/AccommodationRequest.js";
+import AcademicTerm from "../models/AcademicTerm.js";
+import DocumentCounter from "../models/DocumentCounter.js";
+import User from "../models/User.js";
+import { createNotification, notifyRole } from "./notificationService.js";
+
+/*
+| Accessibility feature, step 2: special arrangements for a student with a medical reason.
+| A planned request is made before the swap deadline and covers the term. An emergency request can be made at any
+| time and covers only the dates of the excuse. The student's advisor decides first, then the Coordinator. In an
+| emergency the Coordinator may grant it straight away, and the advisor is told.
+*/
+
+export class AccommodationError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+const fail = (status, code, message) => {
+  throw new AccommodationError(status, code, message);
+};
+
+const MAX_EMERGENCY_DAYS = 120;
+const MAX_FILE = 3 * 1024 * 1024;
+const FILE_TYPES = ["application/pdf", "image/jpeg", "image/png"];
+const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const NEED_LABEL = { stepFree: "Step-free routes and entrances", lift: "A building with a lift", shortWalks: "Short walks between classes" };
+const link = (id) => `/accommodations/${id}`;
+
+export const options = () => ({ conditions: CONDITIONS, needs: NEEDS.map((key) => ({ key, label: NEED_LABEL[key] })) });
+
+async function nextId() {
+  const year = new Date().getFullYear();
+  const c = await DocumentCounter.findOneAndUpdate({ name: `accommodation-${year}` }, { $inc: { seq: 1 } }, { upsert: true, returnDocument: "after" });
+  return `ACC-${year}-${String(c.seq).padStart(4, "0")}`;
+}
+
+export function view(r, student) {
+  const today = new Date();
+  const active = r.status === "Approved" && new Date(r.startDate) <= today && new Date(r.endDate) >= today;
+  const ended = r.status === "Approved" && new Date(r.endDate) < today;
+  return {
+    id: String(r._id),
+    requestId: r.requestId,
+    kind: r.kind,
+    condition: r.condition,
+    needs: r.needs.map((k) => ({ key: k, label: NEED_LABEL[k] })),
+    details: r.details,
+    startDate: r.startDate,
+    endDate: r.endDate,
+    status: r.status,
+    shownStatus: ended ? "Ended" : active ? "Active" : r.status === "Approved" ? "Approved" : r.status,
+    awaiting: r.status === "Pending" ? r.awaiting : null,
+    provisional: r.provisional,
+    submittedAt: r.submittedAt,
+    hasEvidence: Boolean(r.evidence?.fileName),
+    evidenceName: r.evidence?.fileName ?? "",
+    approvals: r.approvals,
+    ...(student ? { studentName: student.fullName, studentId: student.studentId } : {}),
+  };
+}
+
+async function currentTerm(now = new Date()) {
+  const term = await AcademicTerm.findOne({ termStart: { $lte: now }, termEnd: { $gte: now } }).sort({ termStart: -1 }).lean();
+  if (!term) fail(409, "NO_TERM", "There is no academic term running right now.");
+  return term;
+}
+
+/* ------------------------------------------------------------------------------------ student */
+
+export async function submit(user, body, file) {
+  if (user.role !== "student") fail(403, "FORBIDDEN", "Only students can ask for special arrangements.");
+  const kind = body.kind;
+  if (!["planned", "emergency"].includes(kind)) fail(400, "INVALID_KIND", "Choose planned or emergency.");
+  if (!CONDITIONS.includes(body.condition)) fail(400, "INVALID_CONDITION", "Choose the reason from the list.");
+  const needs = [].concat(body.needs ?? []).filter(Boolean);
+  if (!needs.length || needs.some((n) => !NEEDS.includes(n))) fail(400, "INVALID_NEEDS", "Choose at least one thing you need.");
+  const details = String(body.details ?? "").trim();
+  if (details.length < 10) fail(400, "DETAILS_TOO_SHORT", "Tell us a little more (at least 10 characters).");
+  if (details.length > 1000) fail(400, "DETAILS_TOO_LONG", "Keep the explanation under 1000 characters.");
+
+  const term = await currentTerm();
+  const now = new Date();
+  let startDate;
+  let endDate;
+  if (kind === "planned") {
+    if (now > term.swapDeadline) fail(409, "AFTER_SWAP_DEADLINE", `Planned requests close on ${day(term.swapDeadline)}. Make an emergency request instead.`);
+    startDate = term.teachingStart;
+    endDate = term.teachingEnd;
+  } else {
+    startDate = new Date(body.startDate);
+    endDate = new Date(body.endDate);
+    if (Number.isNaN(+startDate) || Number.isNaN(+endDate)) fail(400, "INVALID_DATES", "Choose the first and last day of the medical excuse.");
+    if (endDate < startDate) fail(400, "INVALID_DATES", "The last day cannot be before the first day.");
+    if ((endDate - startDate) / 86400000 > MAX_EMERGENCY_DAYS) fail(400, "TOO_LONG", `An emergency request can cover at most ${MAX_EMERGENCY_DAYS} days.`);
+    if (endDate < new Date(now.toDateString())) fail(400, "INVALID_DATES", "The excuse has already ended.");
+  }
+
+  if (file) {
+    if (!FILE_TYPES.includes(file.mimetype)) fail(400, "INVALID_FILE", "Upload a PDF, JPG or PNG file.");
+    if (file.size > MAX_FILE) fail(400, "FILE_TOO_BIG", "The file must be 3 MB or smaller.");
+  }
+
+  const me = await User.findById(user._id).select("assignedAdvisor").lean();
+  if (!me?.assignedAdvisor) fail(409, "NO_ADVISOR", "You have no advisor yet, so there is nobody to review the request.");
+
+  const open = await AccommodationRequest.findOne({ student: user._id, status: { $in: ["Pending", "Approved"] }, endDate: { $gte: startDate }, startDate: { $lte: endDate } });
+  if (open) fail(409, "ALREADY_OPEN", `You already have request ${open.requestId} for these dates.`);
+
+  const request = await AccommodationRequest.create({
+    requestId: await nextId(),
+    student: user._id,
+    term: term._id,
+    kind,
+    condition: body.condition,
+    needs,
+    details,
+    startDate,
+    endDate,
+    ...(file ? { evidence: { fileName: file.originalname.slice(0, 120), mime: file.mimetype, size: file.size, data: file.buffer } } : {}),
+  });
+
+  await createNotification({ recipient: me.assignedAdvisor, title: kind === "emergency" ? "Emergency arrangement request" : "Arrangement request", message: `${user.fullName} asked for special arrangements (${request.requestId}).`, type: "accommodation", link: link(request._id) });
+  if (kind === "emergency") await notifyRole("coordinator", { title: "Emergency arrangement request", message: `${user.fullName} made an emergency request (${request.requestId}). You can grant it right away.`, type: "accommodation", link: link(request._id) });
+  return { request: view(request) };
+}
+
+export async function listMine(user) {
+  const requests = await AccommodationRequest.find({ student: user._id }).sort({ submittedAt: -1 }).lean();
+  return requests.map((r) => view(r));
+}
+
+export async function cancel(user, id) {
+  const r = mongoose.isValidObjectId(id) ? await AccommodationRequest.findOne({ _id: id, student: user._id }) : null;
+  if (!r) fail(404, "NOT_FOUND", "That request does not exist.");
+  if (!["Pending", "Approved"].includes(r.status)) fail(409, "NOT_CANCELLABLE", "This request is already closed.");
+  if (r.status === "Approved" && new Date(r.endDate) < new Date()) fail(409, "NOT_CANCELLABLE", "This arrangement has already ended.");
+  r.status = "Cancelled";
+  r.awaiting = null;
+  await r.save();
+  return { request: view(r) };
+}
+
+/* ------------------------------------------------------------------------------------ reviewers */
+
+async function myStudents(user) {
+  const students = await User.find({ assignedAdvisor: user._id }).select("_id").lean();
+  return students.map((s) => s._id);
+}
+
+// Whether this person may look at the request, and whether it is theirs to decide now
+async function access(user, r) {
+  if (user.role === "student") return { see: String(r.student) === String(user._id), decide: false };
+  if (user.role === "coordinator") return { see: true, decide: r.status === "Pending" && (r.awaiting === "coordinator" || r.kind === "emergency") };
+  if (user.role === "advisor") {
+    const mine = (await User.exists({ _id: r.student, assignedAdvisor: user._id })) !== null;
+    return { see: mine, decide: mine && r.status === "Pending" && r.awaiting === "advisor" };
+  }
+  return { see: false, decide: false };
+}
+
+export async function listForReview(user, scope = "pending") {
+  const people = new Map();
+  const attach = async (requests) => {
+    const users = await User.find({ _id: { $in: requests.map((r) => r.student) } }).select("fullName studentId").lean();
+    users.forEach((u) => people.set(String(u._id), u));
+    return requests.map((r) => view(r, people.get(String(r.student))));
+  };
+  if (scope === "accepted" || scope === "rejected") {
+    const wanted = scope === "accepted" ? "approved" : "rejected";
+    return attach(await AccommodationRequest.find({ approvals: { $elemMatch: { approver: user._id, decision: wanted } } }).sort({ updatedAt: -1 }).limit(100).lean());
+  }
+  const where = user.role === "coordinator" ? { status: "Pending", $or: [{ awaiting: "coordinator" }, { kind: "emergency" }] } : { status: "Pending", awaiting: "advisor", student: { $in: await myStudents(user) } };
+  return attach(await AccommodationRequest.find(where).sort({ kind: 1, submittedAt: 1 }).lean());
+}
+
+export async function getOne(user, id) {
+  const r = mongoose.isValidObjectId(id) ? await AccommodationRequest.findById(id).lean() : null;
+  if (!r) fail(404, "NOT_FOUND", "That request does not exist.");
+  const a = await access(user, r);
+  if (!a.see) fail(404, "NOT_FOUND", "That request does not exist.");
+  const student = await User.findById(r.student).select("fullName studentId").lean();
+  const names = new Map((await User.find({ _id: { $in: r.approvals.map((x) => x.approver) } }).select("fullName").lean()).map((u) => [String(u._id), u.fullName]));
+  return { request: { ...view(r, student), approvals: r.approvals.map((x) => ({ ...x, approverName: names.get(String(x.approver)) ?? "" })) }, canDecide: a.decide, canGrantNow: a.decide && user.role === "coordinator" && r.kind === "emergency" && r.awaiting === "advisor" };
+}
+
+export async function decide(user, id, { decision, note }) {
+  const r = mongoose.isValidObjectId(id) ? await AccommodationRequest.findById(id) : null;
+  if (!r) fail(404, "NOT_FOUND", "That request does not exist.");
+  const a = await access(user, r);
+  if (!a.see) fail(404, "NOT_FOUND", "That request does not exist.");
+  if (!a.decide) fail(409, "NOT_YOURS", "This request is not waiting for you.");
+  const text = String(note ?? "").trim();
+  if (!["approved", "rejected"].includes(decision)) fail(400, "INVALID_DECISION", "Choose approve or reject.");
+  if (decision === "rejected" && (text.length < 5 || text.length > 500)) fail(400, "REASON_REQUIRED", "Give a reason of 5 to 500 characters.");
+  if (text.length > 500) fail(400, "NOTE_TOO_LONG", "Keep the note under 500 characters.");
+
+  const role = user.role;
+  r.approvals.push({ role, approver: user._id, decision, note: text, decidedAt: new Date() });
+  if (decision === "rejected") {
+    r.status = "Rejected";
+    r.awaiting = null;
+  } else if (role === "advisor") {
+    r.awaiting = "coordinator";
+  } else {
+    r.status = "Approved";
+    r.awaiting = null;
+    r.provisional = r.kind === "emergency" && !r.approvals.some((x) => x.role === "advisor");
+  }
+  await r.save();
+
+  const closed = r.status !== "Pending";
+  if (closed) {
+    await createNotification({ recipient: r.student, title: r.status === "Approved" ? "Special arrangements approved" : "Special arrangements declined", message: r.status === "Approved" ? `Your request ${r.requestId} was approved for ${day(r.startDate)} to ${day(r.endDate)}.` : `Your request ${r.requestId} was declined: ${text}`, type: "accommodation", link: link(r._id) });
+    if (r.provisional) {
+      const advisor = (await User.findById(r.student).select("assignedAdvisor").lean())?.assignedAdvisor;
+      if (advisor) await createNotification({ recipient: advisor, title: "Emergency arrangement granted", message: `The Coordinator granted ${r.requestId} for one of your students straight away.`, type: "accommodation", link: link(r._id) });
+    }
+  } else {
+    await notifyRole("coordinator", { title: "Arrangement request needs you", message: `The advisor approved ${r.requestId}. It is now with you.`, type: "accommodation", link: link(r._id) });
+  }
+  return getOne(user, id);
+}
+
+export async function evidenceFor(user, id) {
+  const r = mongoose.isValidObjectId(id) ? await AccommodationRequest.findById(id).select("+evidence.data student evidence").lean() : null;
+  if (!r?.evidence?.data) fail(404, "NOT_FOUND", "There is no file for that request.");
+  if (!(await access(user, r)).see) fail(404, "NOT_FOUND", "There is no file for that request.");
+  return { name: r.evidence.fileName, mime: r.evidence.mime, data: r.evidence.data.buffer ?? r.evidence.data };
+}
+
+// The arrangements in force for a student on a date: used later when placing slots and exams
+export async function activeFor(studentId, date = new Date()) {
+  return AccommodationRequest.find({ student: studentId, status: "Approved", startDate: { $lte: date }, endDate: { $gte: date } }).lean();
+}

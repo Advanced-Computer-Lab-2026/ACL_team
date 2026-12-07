@@ -274,3 +274,7 @@
 .dc-compact { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); grid-auto-rows: auto; align-items: stretch; }
 .dc-compact .dc-facts div { padding-bottom: 4px; font-size: 0.86rem; }
 .dc-steps.inline { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+
+.dc-form-page .dc-span { grid-column: 1 / -1; }
+.dc-form-page .dc-section label { display: grid; gap: 4px; }
+.dc-form-page .dc-section input[type="date"], .dc-form-page .dc-section input[type="file"] { width: 100%; padding: 6px 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; }
