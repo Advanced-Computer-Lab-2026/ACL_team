@@ -112,3 +112,17 @@
 .ep-wait { color: var(--muted); }
 .ep-hint { display: block; margin-top: 2px; color: var(--muted); font-size: 0.74rem; }
 .ep-link { border: 0; background: none; color: var(--blue); font: inherit; font-size: 0.78rem; cursor: pointer; text-decoration: underline; }
+
+.ep-stats { grid-template-columns: repeat(4, minmax(88px, 1fr)); }
+.ep-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ep-row { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.ep-row.open { border-color: var(--blue); }
+.ep-head { width: 100%; display: grid; grid-template-columns: 1fr 110px 150px 20px; gap: 10px; align-items: center; padding: 10px 14px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ep-chip { padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); font-size: 0.76rem; font-weight: 700; text-align: center; }
+.ep-chip.ok { background: rgba(40, 140, 80, 0.15); color: #1d7a45; }
+.ep-chip.new { background: rgba(176, 122, 20, 0.16); color: #8a5f0c; }
+.ep-body { display: grid; gap: 10px; padding: 4px 14px 14px; border-top: 1px solid var(--border); }
+.ep-controls { display: flex; gap: 14px; align-items: end; flex-wrap: wrap; padding-top: 10px; }
+.ep-controls label { display: grid; gap: 4px; font-size: 0.78rem; color: var(--muted); flex: 1; min-width: 220px; }
+.ep-controls select { padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; }
+@media (max-width: 640px) { .ep-head { grid-template-columns: 1fr 1fr; } }

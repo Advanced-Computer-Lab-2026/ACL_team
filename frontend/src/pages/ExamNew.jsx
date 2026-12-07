@@ -7,7 +7,7 @@ import { createExam, getExamCourses } from "../services/examService.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
 
-/* Creating an exam. Every student registered for the course gets a seat and is told to choose a gate. */
+/* Creating an exam. Only students with an approved medical arrangement on the exam day are placed and told to choose a gate. */
 export default function ExamNew() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -26,7 +26,7 @@ export default function ExamNew() {
     setError("");
     try {
       const made = await createExam(form);
-      toast.success(`Exam created for ${made.seats} students.`);
+      toast.success(`Exam created. ${made.seats} students with an approved arrangement were told to choose a gate.`);
       navigate(`/exams/manage/${made.id}`, { replace: true });
     } catch (err) {
       setError(message(err, "The exam could not be created."));

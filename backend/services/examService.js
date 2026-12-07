@@ -79,20 +79,28 @@ export async function createExam(user, body) {
   const exam = await Exam.create({ course: course._id, term: term._id, kind: body.kind, date, startTime: body.startTime, endTime: body.endTime, createdBy: user._id });
   const students = await StudentSchedule.distinct("student", { term: term._id, courses: course._id });
   if (students.length) await ExamSeat.insertMany(students.map((s) => ({ exam: exam._id, student: s })), { ordered: false });
-  for (const s of students) {
+  const needers = await stepFreeNeeders(students, date);
+  for (const s of needers) {
     await createNotification({ recipient: s, title: "New exam", message: `${course.code} ${body.kind.toLowerCase()} exam on ${day(date)}. Choose the gate you will enter by.`, type: "exam", link: `/exams/${exam._id}` });
   }
-  return { id: String(exam._id), seats: students.length };
+  return { id: String(exam._id), seats: needers.size, enrolled: students.length };
 }
 
 export async function listExams() {
   const exams = await Exam.find().sort({ date: 1, startTime: 1 }).populate("course", "code name").lean();
-  const counts = await ExamSeat.aggregate([
-    { $match: { exam: { $in: exams.map((e) => e._id) } } },
-    { $group: { _id: "$exam", seats: { $sum: 1 }, withGate: { $sum: { $cond: [{ $ifNull: ["$gate", false] }, 1, 0] } }, placed: { $sum: { $cond: [{ $ifNull: ["$hall", false] }, 1, 0] } } } },
-  ]);
-  const by = new Map(counts.map((c) => [String(c._id), c]));
-  return exams.map((e) => ({ id: String(e._id), course: e.course?.code, courseName: e.course?.name, kind: e.kind, date: e.date, startTime: e.startTime, endTime: e.endTime, seats: by.get(String(e._id))?.seats ?? 0, withGate: by.get(String(e._id))?.withGate ?? 0, placed: by.get(String(e._id))?.placed ?? 0 }));
+  const out = [];
+  for (const e of exams) {
+    const { seats } = await eligibleSeats(e);
+    out.push({ id: String(e._id), course: e.course?.code, courseName: e.course?.name, kind: e.kind, date: e.date, startTime: e.startTime, endTime: e.endTime, seats: seats.length, withGate: seats.filter((x) => x.gate).length, placed: seats.filter((x) => x.hall).length });
+  }
+  return out;
+}
+
+// Only students with an approved medical arrangement on the day of the exam are placed by the system
+async function eligibleSeats(exam) {
+  const seats = await ExamSeat.find({ exam: exam._id }).lean();
+  const needers = await stepFreeNeeders(seats.map((s) => s.student), exam.date);
+  return { seats: seats.filter((s) => needers.has(String(s.student))), total: seats.length, needers };
 }
 
 /* ------------------------------------------------------------------------------------ halls */
@@ -133,8 +141,10 @@ const seatStatus = (seat) => (seat.hall ? "placed" : seat.gate ? "gate-chosen" :
 
 export async function myExams(user) {
   const seats = await ExamSeat.find({ student: user._id }).populate({ path: "exam", populate: { path: "course", select: "code name" } }).lean();
+  const eligible = new Set();
+  for (const s of seats) if (s.exam && (await stepFreeNeeders([user._id], s.exam.date)).has(String(user._id))) eligible.add(String(s._id));
   return seats
-    .filter((s) => s.exam)
+    .filter((s) => s.exam && eligible.has(String(s._id)))
     .map((s) => ({ id: String(s.exam._id), course: s.exam.course?.code, courseName: s.exam.course?.name, kind: s.exam.kind, date: s.exam.date, startTime: s.exam.startTime, endTime: s.exam.endTime, gate: s.gate, hall: s.hall, status: seatStatus(s), past: startsAt(s.exam) < new Date() }))
     .sort((a, b) => new Date(a.date) - new Date(b.date));
 }
@@ -143,6 +153,7 @@ export async function myExam(user, examId) {
   const seat = mongoose.isValidObjectId(examId) ? await ExamSeat.findOne({ exam: examId, student: user._id }).populate({ path: "exam", populate: { path: "course", select: "code name" } }).lean() : null;
   if (!seat?.exam) fail(404, "NOT_FOUND", "That exam does not exist.");
   const needs = (await stepFreeNeeders([user._id], seat.exam.date)).has(String(user._id));
+  if (!needs) fail(404, "NOT_FOUND", "That exam does not exist.");
   let route = null;
   if (seat.gate && seat.hall) {
     const { map, rooms } = await campus();
@@ -158,6 +169,7 @@ export async function chooseGate(user, examId, gate) {
   const seat = mongoose.isValidObjectId(examId) ? await ExamSeat.findOne({ exam: examId, student: user._id }) : null;
   if (!seat) fail(404, "NOT_FOUND", "That exam does not exist.");
   const exam = await Exam.findById(examId).lean();
+  if (!(await stepFreeNeeders([user._id], exam.date)).has(String(user._id))) fail(403, "NOT_ELIGIBLE", "Halls are placed only for students with an approved medical arrangement.");
   if (startsAt(exam) < new Date()) fail(409, "EXAM_STARTED", "This exam has already started.");
   if (seat.hall) fail(409, "ALREADY_PLACED", "You have already been placed in a hall. Ask the Coordinator if you need to change the gate.");
   const { map } = await campus();
@@ -171,10 +183,9 @@ export async function chooseGate(user, examId, gate) {
 /* ------------------------------------------------------------------------------------ the Coordinator places students */
 
 async function seatRows(exam) {
-  const seats = await ExamSeat.find({ exam: exam._id }).lean();
+  const { seats, needers } = await eligibleSeats(exam);
   const people = await User.find({ _id: { $in: seats.map((s) => s.student) } }).select("fullName studentId").lean();
   const name = new Map(people.map((p) => [String(p._id), p]));
-  const needers = await stepFreeNeeders(seats.map((s) => s.student), exam.date);
   return seats
     .map((s) => ({ student: String(s.student), name: name.get(String(s.student))?.fullName ?? "Student", studentId: name.get(String(s.student))?.studentId ?? "", gate: s.gate, hall: s.hall, reason: s.reason, stepFree: needers.has(String(s.student)) }))
     .sort((a, b) => Number(b.stepFree) - Number(a.stepFree) || a.name.localeCompare(b.name));
@@ -192,7 +203,7 @@ export async function placementView(examId) {
     exam: { id: String(exam._id), course: exam.course?.code, courseName: exam.course?.name, kind: exam.kind, date: exam.date, startTime: exam.startTime, endTime: exam.endTime },
     seats,
     halls: rooms.filter((r) => HALL_KINDS.includes(r.kind)).map((r) => ({ code: r.code, kind: r.kind, building: r.building, floor: r.floor, capacity: r.capacity, used: usage.get(r.code) ?? 0, stepFree: r.floor === 0 || r.liftAccess })),
-    summary: { seats: seats.length, withGate: seats.filter((s) => s.gate).length, placed: seats.filter((s) => s.hall).length, stepFree: seats.filter((s) => s.stepFree).length },
+    summary: { seats: seats.length, withGate: seats.filter((s) => s.gate).length, placed: seats.filter((s) => s.hall).length, stepFree: seats.length, others: (await ExamSeat.countDocuments({ exam: exam._id })) - seats.length },
   };
 }
 
@@ -263,6 +274,7 @@ export async function applyPlacement(user, examId, assignments) {
     const seat = seats.get(String(a.student));
     const hall = byCode.get(a.hall);
     if (!seat) fail(404, "NOT_FOUND", "One of the students is not in this exam.");
+    if (!needers.has(String(a.student))) fail(409, "NOT_ELIGIBLE", "Halls are placed only for students with an approved medical arrangement.");
     if (!seat.gate) fail(409, "NO_GATE", "A student has not chosen a gate yet.");
     if (!hall || !HALL_KINDS.includes(hall.kind)) fail(400, "INVALID_HALL", `${a.hall} is not an exam hall.`);
     if (needers.has(String(a.student)) && !(hall.floor === 0 || hall.liftAccess)) fail(409, "NOT_STEP_FREE", `${a.hall} cannot be reached without steps, and a student needs a step-free hall.`);

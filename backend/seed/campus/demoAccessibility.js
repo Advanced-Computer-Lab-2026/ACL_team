@@ -30,6 +30,15 @@ if (!exam) {
   const made = await createExam(coordinator, { course: top.id, kind: "Final", date: new Date(Date.now() + 14 * day).toISOString().slice(0, 10), startTime: "10:00", endTime: "12:00" });
   exam = await Exam.findById(made.id);
 }
+// A handful of classmates also get an approved arrangement, so the placement list has several people
+const classmates = await ExamSeat.find({ exam: exam._id }).limit(9).lean();
+let n = 2;
+for (const c of classmates) {
+  if (needy && String(c.student) === String(needy._id)) continue;
+  if (await AccommodationRequest.exists({ student: c.student, term: term._id, status: "Approved" })) continue;
+  const st = await User.findById(c.student);
+  await AccommodationRequest.create({ requestId: `ACC-DEMO-${String(c.student).slice(-6)}`, student: c.student, term: term._id, kind: "planned", condition: (n++) % 2 ? "Injury or surgery" : "Mobility aid (wheelchair, crutches, walker)", needs: n % 3 ? ["stepFree", "lift"] : ["stepFree"], details: "Demo arrangement.", startDate: term.teachingStart, endDate: term.teachingEnd, status: "Approved", awaiting: null, approvals: [{ role: "advisor", approver: st.assignedAdvisor ?? coordinator._id, decision: "approved", note: "Demo", decidedAt: new Date() }, { role: "coordinator", approver: coordinator._id, decision: "approved", note: "Demo", decidedAt: new Date() }] });
+}
 const gates = ["1", "11", "3", "4"];
 const seats = await ExamSeat.find({ exam: exam._id, hall: null }).limit(60);
 let i = 0;

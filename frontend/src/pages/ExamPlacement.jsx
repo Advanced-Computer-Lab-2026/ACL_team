@@ -89,7 +89,6 @@ export default function ExamPlacement() {
     try { setView(await clearPlacement(id, student)); } catch (err) { setError(message(err, "The hall could not be cleared.")); }
   }
 
-  const person = view.seats.find((s) => s.student === selected);
   return (
     <div className="cp-page">
       <div className="page-heading">
@@ -103,11 +102,10 @@ export default function ExamPlacement() {
       {error && <p className="error-message" role="alert">{error}</p>}
 
       <ul className="ac-stats ep-stats">
-        <li>{summary.seats}<small>students</small></li>
+        <li>{summary.seats}<small>with arrangement</small></li>
         <li className={summary.withGate === summary.seats ? "ok" : "wait"}>{summary.withGate}<small>chose a gate</small></li>
         <li className={summary.placed === summary.seats ? "ok" : "wait"}>{summary.placed}<small>placed</small></li>
-        <li>{summary.stepFree}<small>need step-free</small></li>
-        <li>{view.halls.reduce((n, h) => n + h.capacity - h.used, 0)}<small>free seats</small></li>
+                <li>{view.halls.reduce((n, h) => n + h.capacity - h.used, 0)}<small>free seats</small></li>
       </ul>
 
       {thinking && <AgentThinking agent={{ name: "Mazen", role: "Exam Hall Placer", color: "#b07a14" }} />}
@@ -128,42 +126,48 @@ export default function ExamPlacement() {
         </div>
       )}
 
-      <div className="cm-layout">
-        <section className="dc-section ep-table">
-          <h3>Students</h3>
-          <table>
-            <thead><tr><th>Student</th><th>Gate</th><th>Hall</th><th /></tr></thead>
-            <tbody>
-              {view.seats.map((s) => {
-                const hall = hallFor(s);
-                return (
-                  <tr key={s.student} className={selected === s.student ? "on" : ""} onClick={() => setSelected(s.student)}>
-                    <td><b>{s.name}</b>{s.stepFree && <em className="ep-sf">Step-free</em>}</td>
-                    <td>{s.gate ? `Gate ${s.gate}` : <span className="ep-wait">Not chosen</span>}</td>
-                    <td>
-                      <select value={hall} disabled={!s.gate} onClick={(e) => e.stopPropagation()} onChange={(e) => setEdits((x) => ({ ...x, [s.student]: e.target.value }))} aria-label={`Hall for ${s.name}`}>
-                        <option value="">{s.gate ? "Choose…" : "—"}</option>
-                        {view.halls.filter((h) => !s.stepFree || h.stepFree).map((h) => <option key={h.code} value={h.code} disabled={free(h) <= 0 && h.code !== hall}>{h.code} · {h.kind === "Exam hall" ? "Exam hall" : "Lecture hall"} · {Math.max(0, free(h))} free</option>)}
-                      </select>
-                      {proposed.get(s.student) && hall === proposed.get(s.student).hall && hall !== s.hall && <small className="ep-hint">{proposed.get(s.student).minutes} min walk · {proposed.get(s.student).reason}</small>}
-                      {s.hall && s.reason && hall === s.hall && <small className="ep-hint">{s.reason}</small>}
-                    </td>
-                    <td>{s.hall && <button type="button" className="ep-link" onClick={(e) => { e.stopPropagation(); take(s.student); }}>Undo</button>}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <div className="dc-card-actions">
-            <button type="button" className="button primary" disabled={!pending.length || busy} onClick={apply}>{busy ? "Applying..." : pending.length ? `Apply ${pending.length} placements` : "Nothing to apply"}</button>
-          </div>
-        </section>
-
-        <aside className="cm-side">
-          <CampusMap campus={campus} route={route?.ok ? route : null} mode={route?.stepFree ? "stepfree" : "walk"} progress={route?.ok ? playback.progress : 0} from={person?.gate ? `gate:${person.gate}` : ""} />
-          <p className="dc-help">{person ? (route?.ok ? `${person.name}: ${route.minutes} min from gate ${person.gate}${route.stepFree ? " (step-free)" : ""}` : `Pick a hall for ${person.name} to see the walk.`) : "Click a student to see the walk from their gate to the hall."}</p>
-        </aside>
-      </div>
+      <section className="dc-section ep-list">
+        <h3>Students with an approved arrangement</h3>
+        <p className="dc-help">Only students whose medical arrangement is already approved are placed here{summary.others > 0 ? ` (${summary.others} other ${summary.others === 1 ? "student sits" : "students sit"} the exam without one)` : ""}. Click a student to choose a hall and see the walk.</p>
+        {view.seats.length === 0 && <p className="cp-note">No student taking this exam has an approved arrangement.</p>}
+        <ul className="ep-rows">
+          {view.seats.map((s) => {
+            const hall = hallFor(s);
+            const open = selected === s.student;
+            const prop = proposed.get(s.student);
+            return (
+              <li key={s.student} className={`ep-row${open ? " open" : ""}`}>
+                <button type="button" className="ep-head" aria-expanded={open} onClick={() => setSelected(open ? null : s.student)}>
+                  <b>{s.name}</b>
+                  <span className="ep-chip">{s.gate ? `Gate ${s.gate}` : "No gate yet"}</span>
+                  <span className={`ep-chip ${hall ? (hall === s.hall ? "ok" : "new") : ""}`}>{hall ? (hall === s.hall ? `Placed · ${hall}` : `Proposed · ${hall}`) : "No hall"}</span>
+                  <span className="ep-caret" aria-hidden="true">{open ? "▴" : "▾"}</span>
+                </button>
+                {open && (
+                  <div className="ep-body">
+                    <div className="ep-controls">
+                      <label>Hall
+                        <select value={hall} disabled={!s.gate} onChange={(e) => setEdits((x) => ({ ...x, [s.student]: e.target.value }))} aria-label={`Hall for ${s.name}`}>
+                          <option value="">{s.gate ? "Choose…" : "Waiting for the student to choose a gate"}</option>
+                          {view.halls.filter((h) => !s.stepFree || h.stepFree).map((h) => <option key={h.code} value={h.code} disabled={free(h) <= 0 && h.code !== hall}>{h.code} · {h.kind === "Exam hall" ? "Exam hall" : "Lecture hall"} · {Math.max(0, free(h))} free</option>)}
+                        </select>
+                      </label>
+                      {s.hall && <button type="button" className="ep-link" onClick={() => take(s.student)}>Undo placement</button>}
+                    </div>
+                    {prop && hall === prop.hall && hall !== s.hall && <p className="ep-hint">{prop.minutes} min walk · {prop.reason}</p>}
+                    {s.hall && s.reason && hall === s.hall && <p className="ep-hint">{s.reason}</p>}
+                    <CampusMap campus={campus} route={route?.ok ? route : null} mode={route?.stepFree ? "stepfree" : "walk"} progress={route?.ok ? playback.progress : 0} from={s.gate ? `gate:${s.gate}` : ""} />
+                    <p className="dc-help">{route?.ok ? `${route.minutes} min from gate ${s.gate}${route.stepFree ? " (step-free)" : ""}` : s.gate ? "Pick a hall to see the walk." : "This student has not chosen a gate yet."}</p>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="dc-card-actions">
+          <button type="button" className="button primary" disabled={!pending.length || busy} onClick={apply}>{busy ? "Applying..." : pending.length ? `Apply ${pending.length} placements` : "Nothing to apply"}</button>
+        </div>
+      </section>
     </div>
   );
 }

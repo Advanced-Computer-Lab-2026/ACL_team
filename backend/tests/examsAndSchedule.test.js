@@ -73,6 +73,12 @@ describe("Schedule walking checks and exam placement", { concurrency: false }, (
       await StudentSchedule.create({ student: s._id, term: term._id, studentType: "advising", status: "Processed", courses: [course._id], slots: slots.map((x) => x._id) });
     }
 
+    // four students have an approved step-free arrangement for the whole term, the fifth (e) has none
+    for (const [i, n] of ["a", "b", "c", "d"].entries()) {
+      const st = await User.findOne({ email: mail(n) });
+      await AccommodationRequest.create({ requestId: `ACC-T-${i}`, student: st._id, term: term._id, kind: "planned", condition: "Injury or surgery", needs: ["stepFree"], details: "broken leg here", startDate: new Date(Date.now() - day), endDate: new Date(Date.now() + 60 * day), status: "Approved", awaiting: null });
+    }
+
     server = express().use(express.json()).use(authenticate).use("/api/exams", examRoutes).use("/api/accessibility", accessibilityRoutes).listen(0);
     await new Promise((resolve) => server.once("listening", resolve));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -93,7 +99,7 @@ describe("Schedule walking checks and exam placement", { concurrency: false }, (
   });
 
   test("the schedule check compares each break with the walk, and flags rooms that are not step-free", async () => {
-    const s = await User.findOne({ email: mail("a") });
+    const s = await User.findOne({ email: mail("e") });
     const usual = await call("GET", `/api/accessibility/schedule-check?student=${s._id}`, COORD);
     assert.equal(usual.status, 200);
     assert.equal(usual.body.mode, "walk");
@@ -109,11 +115,10 @@ describe("Schedule walking checks and exam placement", { concurrency: false }, (
 
   test("an approved arrangement switches the check to step-free by itself, and only the right people can look", async () => {
     const s = await User.findOne({ email: mail("b") });
-    await AccommodationRequest.create({ requestId: "ACC-T-1", student: s._id, term: term._id, kind: "planned", condition: "Injury or surgery", needs: ["stepFree"], details: "broken leg here", startDate: new Date(Date.now() - day), endDate: new Date(Date.now() + 30 * day), status: "Approved", awaiting: null });
     const mine = await call("GET", "/api/accessibility/schedule-check", mail("b"));
     assert.equal(mine.body.mode, "stepfree");
     assert.equal(mine.body.modeReason, "arrangement");
-    assert.equal((await call("GET", `/api/accessibility/schedule-check?student=${s._id}`, mail("a"))).status, 404);
+    assert.equal((await call("GET", `/api/accessibility/schedule-check?student=${s._id}`, mail("c"))).status, 404);
     assert.equal((await call("GET", `/api/accessibility/schedule-check?student=${s._id}`, ADV2)).status, 404);
   });
 
@@ -124,7 +129,8 @@ describe("Schedule walking checks and exam placement", { concurrency: false }, (
     assert.equal((await call("POST", "/api/exams", COORD, { course: course._id, kind: "Final", date: iso(10), startTime: "12:00", endTime: "10:00" })).body.error.code, "INVALID_TIME");
     const made = await call("POST", "/api/exams", COORD, { course: course._id, kind: "Final", date: iso(10), startTime: "10:00", endTime: "12:00" });
     assert.equal(made.status, 200);
-    assert.equal(made.body.seats, 5);
+    assert.equal(made.body.seats, 4);
+    assert.equal(made.body.enrolled, 5);
     exam = made.body.id;
     assert.equal((await call("POST", "/api/exams", COORD, { course: course._id, kind: "Final", date: iso(11), startTime: "10:00", endTime: "12:00" })).body.error.code, "ALREADY_EXISTS");
     assert.equal((await call("GET", "/api/exams/courses", COORD)).body.courses[0].students, 5);
@@ -137,18 +143,21 @@ describe("Schedule walking checks and exam placement", { concurrency: false }, (
       assert.equal(r.body.gate, gate);
       assert.equal(r.body.status, "gate-chosen");
     }
-    assert.equal((await call("GET", `/api/exams/mine/${exam}`, mail("e"))).body.status, "gate-needed");
+    // a student with no approved arrangement is not part of the placement
+    assert.equal((await call("POST", `/api/exams/mine/${exam}/gate`, mail("e"), { gate: "1" })).body.error.code, "NOT_ELIGIBLE");
+    assert.equal((await call("GET", `/api/exams/mine/${exam}`, mail("e"))).status, 404);
+    assert.equal((await call("GET", "/api/exams/mine", mail("e"))).body.exams.length, 0);
     assert.equal((await call("GET", "/api/exams/mine", mail("a"))).body.exams.length, 1);
   });
 
   test("the suggestion respects capacity and step-free needs, and a made-up hall is ignored", async () => {
     // the assistant tries to send everyone to a hall that does not exist, then to UP1 which has steps
-    setAiTestOverride(async () => ({ choices: [{ groupKey: "gate 1 · step-free", hall: "NOWHERE", reason: "x" }, { groupKey: "gate 1", hall: "UP1", reason: "x" }] }));
+    setAiTestOverride(async () => ({ choices: [{ groupKey: "gate 1 · step-free", hall: "NOWHERE", reason: "x" }, { groupKey: "gate 3 · step-free", hall: "UP1", reason: "x" }] }));
     const view = await call("GET", `/api/exams/${exam}/placement`, COORD);
-    assert.equal(view.body.summary.stepFree, 1);
+    assert.equal(view.body.summary.seats, 4);
+    assert.equal(view.body.summary.others, 1);
+    assert.equal(view.body.seats.length, 4);
     const bId = (await User.findOne({ email: mail("b") }))._id;
-    // student b needs step-free access on the exam day
-    await AccommodationRequest.updateOne({ requestId: "ACC-T-1" }, { endDate: new Date(Date.now() + 40 * day) });
     const sug = await call("POST", `/api/exams/${exam}/suggest`, COORD, {});
     assert.equal(sug.status, 200);
     const forB = sug.body.assignments.find((a) => a.student === String(bId));
@@ -176,7 +185,7 @@ describe("Schedule walking checks and exam placement", { concurrency: false }, (
     // a step-free student cannot be put in a hall with stairs, and a student without a gate cannot be placed
     assert.equal((await call("POST", `/api/exams/${exam}/apply`, COORD, { assignments: [{ student: bId, hall: "UP1" }] })).body.error.code, "NOT_STEP_FREE");
     const eId = String((await User.findOne({ email: mail("e") }))._id);
-    assert.equal((await call("POST", `/api/exams/${exam}/apply`, COORD, { assignments: [{ student: eId, hall: "EH1" }] })).body.error.code, "NO_GATE");
+    assert.equal((await call("POST", `/api/exams/${exam}/apply`, COORD, { assignments: [{ student: eId, hall: "EH1" }] })).body.error.code, "NOT_ELIGIBLE");
     // one bad line applies nothing at all
     const bad = await call("POST", `/api/exams/${exam}/apply`, COORD, { assignments: [...sug.body.assignments.slice(0, 1), { student: bId, hall: "UP1" }] });
     assert.equal(bad.status, 409);
