@@ -89,6 +89,8 @@ export function findRoute(map, rooms, fromRef, toRef, mode = "walk") {
 
   if (stepfree && to.floor > 0 && !to.liftAccess) return { ok: false, mode, reason: `No lift reaches floor ${to.floor} where ${to.room.code} is.` };
 
+  if (stepfree && from.floor > 0 && !from.liftAccess) return { ok: false, mode, reason: `No lift reaches floor ${from.floor} where ${from.room.code} is.` };
+
   const { adj, at } = adjacency(map, mode);
   const { dist, prev } = dijkstra(adj, from.nodes);
   let best = null;
@@ -99,8 +101,8 @@ export function findRoute(map, rooms, fromRef, toRef, mode = "walk") {
   while (prev.has(path[0])) path.unshift(prev.get(path[0]));
   const outdoorMeters = dist.get(best);
   const lift = to.floor > 0 && stepfree;
-  const liftSeconds = lift ? LIFT_WAIT_SECONDS + LIFT_PER_FLOOR_SECONDS * to.floor : 0;
-  const meters = outdoorMeters + to.indoorMeters;
+  const liftSeconds = (lift ? LIFT_WAIT_SECONDS + LIFT_PER_FLOOR_SECONDS * to.floor : 0) + (from.floor > 0 && stepfree ? LIFT_WAIT_SECONDS + LIFT_PER_FLOOR_SECONDS * from.floor : 0);
+  const meters = outdoorMeters + to.indoorMeters + from.indoorMeters;
   const seconds = Math.round(meters / SPEED[mode] + liftSeconds);
 
   const steps = [{ text: `Start at ${from.label}.` }, { text: `Walk ${Math.round(outdoorMeters)} m to ${label(map, best)}.` }];

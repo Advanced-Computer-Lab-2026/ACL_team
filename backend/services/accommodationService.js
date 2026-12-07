@@ -80,7 +80,7 @@ export function view(r, student) {
     hasEvidence: Boolean(r.evidence?.fileName),
     evidenceName: r.evidence?.fileName ?? "",
     approvals: r.approvals,
-    ...(student ? { studentName: student.fullName, studentId: student.studentId } : {}),
+    ...(student ? { studentName: student.fullName, studentId: student.studentId, studentRef: String(student._id) } : {}),
   };
 }
 

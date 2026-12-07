@@ -24,7 +24,10 @@ export default function Accommodations() {
           <h1>Special arrangements</h1>
           <p className="page-description">If a medical reason makes stairs, long walks or tight breaks hard for you, ask for arrangements. Your advisor and the Coordinator will take them into account when placing your classes and exams.</p>
         </div>
-        <Link to="/accommodations/new" className="button primary"><Plus size={16} aria-hidden="true" /> New request</Link>
+        <div className="dc-card-actions" style={{ border: 0, padding: 0, margin: 0 }}>
+          <Link to="/accessibility/schedule" className="button secondary">Check my walking times</Link>
+          <Link to="/accommodations/new" className="button primary"><Plus size={16} aria-hidden="true" /> New request</Link>
+        </div>
       </div>
 
       {error && <p className="error-message" role="alert">{error}</p>}

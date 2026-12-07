@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Accessibility, Award, BadgeCheck, CalendarCheck, ClipboardList, FileText, GraduationCap, PenLine, ScrollText } from "lucide-react";
+import { Accessibility, Award, ClipboardCheck, BadgeCheck, CalendarCheck, ClipboardList, FileText, GraduationCap, PenLine, ScrollText } from "lucide-react";
 
 /*
 | The card used for official documents everywhere (students, advisors, the Coordinator and the Administrator):
@@ -15,6 +15,7 @@ export const DOC_LOOK = {
   "expected-graduation-letter": { icon: CalendarCheck, color: "#3a5a9b" },
   "recommendation-letter": { icon: PenLine, color: "#7b4aa0" },
   accommodation: { icon: Accessibility, color: "#2a7f9e" },
+  exam: { icon: ClipboardCheck, color: "#b07a14" },
 };
 const FALLBACK = { icon: FileText, color: "#8a7a6a" };
 
