@@ -46,7 +46,7 @@ const slim = (r) => (r.ok ? { ok: true, minutes: r.minutes, meters: r.meters, se
 async function loadContext(user, studentId, requestedMode) {
   const id = studentId || user._id;
   if (!(await canSee(user, id))) throw new CampusError(404, "NOT_FOUND", "That student does not exist.");
-  const student = await User.findById(id).select("fullName studentId").lean();
+  const student = await User.findById(id).select("fullName studentId studentType").lean();
   if (!student) throw new CampusError(404, "NOT_FOUND", "That student does not exist.");
   const [map, rooms, term] = await Promise.all([
     CampusMap.findOne({ name: "GUC campus" }).lean(),
@@ -175,6 +175,8 @@ async function currentArrangement(ctx) {
 
 export async function crossPlan(user, studentId) {
   const ctx = await loadContext(user, studentId, "");
+  // Advising students are looked after by their advisor, who already weighs the walking distance. Only normal students can move to another group.
+  if (ctx.student.studentType !== "normal") return { eligible: false, reason: "advisor", items: [], active: [] };
   const arrangement = await currentArrangement(ctx);
   if (!arrangement) return { eligible: false, items: [], active: [] };
   const { items } = await findCrossOptions(ctx);
@@ -185,6 +187,7 @@ export async function crossPlan(user, studentId) {
 export async function startCross(user, body) {
   if (user.role !== "student") throw new CampusError(403, "FORBIDDEN", "Only the student can ask to attend another group.");
   const ctx = await loadContext(user, user._id, "");
+  if (ctx.student.studentType !== "normal") throw new CampusError(403, "FORBIDDEN", "Your advisor looks after your classes.");
   const arrangement = await currentArrangement(ctx);
   if (!arrangement) throw new CampusError(409, "NO_ARRANGEMENT", "You need an approved arrangement that is in force today.");
   const { items } = await findCrossOptions(ctx);
@@ -244,6 +247,8 @@ async function search(ctx, movable, pools, w) {
 // Builds a few different plans from the student's own tutorials and labs (same course, same lecture group, a free seat)
 export async function buildPlans(user, studentId) {
   const ctx = await loadContext(user, studentId, "");
+  // The Coordinator plans the schedules of normal students; an advisor plans only their own advising students
+  if (user.role === "advisor" && ctx.student.studentType === "normal") throw new CampusError(404, "NOT_FOUND", "That student does not exist.");
   const base = evaluate(ctx, ctx.slots);
   const movable = ctx.slots.filter((s) => ["Tutorial", "Lab"].includes(s.type) && !s.crossId);
   const pools = new Map();

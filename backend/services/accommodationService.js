@@ -81,7 +81,7 @@ export function view(r, student) {
     hasEvidence: Boolean(r.evidence?.fileName),
     evidenceName: r.evidence?.fileName ?? "",
     approvals: r.approvals,
-    ...(student ? { studentName: student.fullName, studentId: student.studentId, studentRef: String(student._id) } : {}),
+    ...(student ? { studentName: student.fullName, studentId: student.studentId, studentRef: String(student._id), studentType: student.studentType } : {}),
   };
 }
 
@@ -242,7 +242,7 @@ async function access(user, r) {
 export async function listForReview(user, scope = "pending") {
   const people = new Map();
   const attach = async (requests) => {
-    const users = await User.find({ _id: { $in: requests.map((r) => r.student) } }).select("fullName studentId").lean();
+    const users = await User.find({ _id: { $in: requests.map((r) => r.student) } }).select("fullName studentId studentType").lean();
     users.forEach((u) => people.set(String(u._id), u));
     return requests.map((r) => view(r, people.get(String(r.student))));
   };
@@ -259,7 +259,7 @@ export async function getOne(user, id) {
   if (!r) fail(404, "NOT_FOUND", "That request does not exist.");
   const a = await access(user, r);
   if (!a.see) fail(404, "NOT_FOUND", "That request does not exist.");
-  const student = await User.findById(r.student).select("fullName studentId").lean();
+  const student = await User.findById(r.student).select("fullName studentId studentType").lean();
   const names = new Map((await User.find({ _id: { $in: r.approvals.map((x) => x.approver) } }).select("fullName").lean()).map((u) => [String(u._id), u.fullName]));
   const staff = user.role !== "student";
   return { request: { ...view(r, student), approvals: r.approvals.map((x) => ({ ...x, approverName: names.get(String(x.approver)) ?? "" })) }, analysis: staff && reading(r) ? analysisView(r.agentReading) : null, approvalBlock: staff ? approvalBlock(r) : null, canDecide: a.decide, canGrantNow: a.decide && user.role === "coordinator" && r.kind === "emergency" && r.awaiting === "advisor" };
@@ -302,8 +302,9 @@ export async function decide(user, id, { decision, note }) {
     if (r.status === "Approved") {
       // once the arrangement is approved, look at the student's classes: tell them only if one cannot be reached
       try {
-        const check = await scheduleCheck({ role: "coordinator", _id: user._id }, String(r.student), "");
-        if (check.summary.problems > 0) await createNotification({ recipient: r.student, title: "Some classes are hard to reach", message: `With your arrangement, ${check.summary.problems} of your classes are hard to reach. Open your request to attend another group with the same instructor.`, type: "accommodation", link: link(r._id) });
+        const owner = await User.findById(r.student).select("studentType").lean();
+        const check = owner?.studentType === "normal" ? await scheduleCheck({ role: "coordinator", _id: user._id }, String(r.student), "") : null;
+        if (check && check.summary.problems > 0) await createNotification({ recipient: r.student, title: "Some classes are hard to reach", message: `With your arrangement, ${check.summary.problems} of your classes are hard to reach. Open your request to attend another group with the same instructor.`, type: "accommodation", link: link(r._id) });
       } catch (error) {
         console.error("Schedule check after approval failed:", error.message);
       }

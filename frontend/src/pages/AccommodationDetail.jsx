@@ -12,6 +12,11 @@ import "../styles/course-projects.css";
 import "../styles/documents.css";
 
 /* One request, for the student and for the staff who decide it. */
+// For normal students only: the section shows up only when the server says cross attendance applies to them
+function ClassesBlock() {
+  return <ScheduleAccessCheck compact />;
+}
+
 export default function AccommodationDetail() {
   const { id } = useParams();
   const { user } = useAuth();
@@ -120,16 +125,11 @@ export default function AccommodationDetail() {
         <div className="ad-actions">
           {r.hasEvidence && <button type="button" className="button secondary" onClick={() => openEvidence(id).catch((err) => setError(message(err, "The file could not be opened.")))}><FileText size={15} aria-hidden="true" /> Medical document</button>}
           {staff && r.studentRef && <Link to={`/accessibility/schedule/${r.studentRef}`} className="button secondary">Walking times</Link>}
-          {staff && r.studentRef && <Link to={`/accessibility/planner/${r.studentRef}`} className="button secondary">Schedule plan</Link>}
+          {staff && r.studentRef && (user.role === "coordinator" || r.studentType === "advising") && <Link to={`/accessibility/planner/${r.studentRef}`} className="button secondary">Schedule plan</Link>}
         </div>
       </section>
 
-      {!staff && r.status === "Approved" && r.shownStatus === "Active" && (
-        <section className="dc-section ad-classes">
-          <h3>Your classes</h3>
-          <ScheduleAccessCheck compact />
-        </section>
-      )}
+      {!staff && r.status === "Approved" && r.shownStatus === "Active" && <ClassesBlock />}
 
       {staff && r.hasEvidence && (
         <div className="dc-analysis">

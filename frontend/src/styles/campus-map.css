@@ -203,3 +203,17 @@ li.ac-cross-card { cursor: default; }
 .sc-compact { display: grid; gap: 10px; }
 .sc-compact .sc-block { border: 0; padding: 0; }
 .ad-classes { margin-top: 12px; }
+
+.sc-fixcard { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #c98a1a; border-radius: 14px; background: rgba(201, 138, 26, 0.06); }
+.sc-fixcard.done { grid-template-columns: auto 1fr auto; align-items: center; border-color: #7b4aa0; background: rgba(123, 74, 160, 0.06); color: #6a3f8c; }
+.sc-fixcard-head { display: flex; gap: 10px; align-items: flex-start; color: #8a5f0c; }
+.sc-fixcard span { display: grid; font-size: 0.9rem; color: var(--text); }
+.sc-fixcard small { color: var(--muted); font-size: 0.78rem; }
+.sc-fixcard .dc-help { margin: 0; }
+.sc-opts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.sc-opts button { position: relative; display: grid; gap: 1px; width: 100%; height: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sc-opts button span { color: var(--muted); font-size: 0.78rem; }
+.sc-opts button.on { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 8%, var(--surface)); box-shadow: 0 0 0 1px var(--blue); }
+.sc-opts em { font-style: normal; font-size: 0.68rem; font-weight: 800; color: var(--blue); }
+.sc-attend { justify-self: start; }
+.sc-allgood { display: flex; align-items: center; gap: 8px; margin: 0; color: #1f7a49; font-weight: 700; font-size: 0.9rem; }

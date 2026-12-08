@@ -34,6 +34,7 @@ export default function ScheduleAccessCheck({ compact = false }) {
   const [open, setOpen] = useState(null); // the problem whose fixes are shown
   const [choice, setChoice] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [picks, setPicks] = useState({});
 
   const loadCross = () => getCross(studentId).then(setCross).catch(() => setCross(null));
   const reload = async () => { setData(await getScheduleCheck(studentId, mode)); await loadCross(); };
@@ -87,6 +88,64 @@ export default function ScheduleAccessCheck({ compact = false }) {
     } catch (err) {
       setError(message(err, "That could not be undone."));
     }
+  }
+
+  // The short version for a normal student: each class that is hard to reach, with the other times to pick from
+  if (compact) {
+    if (!cross?.eligible) return null;
+    const pickOf = (it) => picks[it.slot.id] ?? it.options[0]?.slot.id;
+    async function attend(it) {
+      setBusy(true);
+      try {
+        await startCross(it.slot.id, pickOf(it));
+        toast.success("Done. You attend that group for as long as your arrangement lasts.");
+        await loadCross();
+      } catch (err) {
+        setError(message(err, "That could not be arranged."));
+        loadCross();
+      } finally {
+        setBusy(false);
+      }
+    }
+    return (
+      <section className="dc-section ad-classes sc-compact">
+        <h3>Your classes</h3>
+        {error && <p className="error-message" role="alert">{error}</p>}
+        {cross.active.map((a) => (
+          <div key={a.id} className="sc-fixcard done">
+            <CheckCircle2 size={18} aria-hidden="true" />
+            <span><b>{a.course} {a.type}: group {a.group} instead of group {a.replaces}</b><small>{a.day} {a.startTime}–{a.endTime} · {a.room} · {a.instructor} · until {dateText(a.until)}</small></span>
+            <button type="button" className="ep-link" onClick={() => undo(a.id)}>Go back</button>
+          </div>
+        ))}
+        {cross.items.length === 0 && cross.active.length === 0 && <p className="sc-allgood"><CheckCircle2 size={18} aria-hidden="true" /> All your classes are easy to reach.</p>}
+        {cross.items.map((it) => (
+          <section key={it.slot.id} className="sc-fixcard">
+            <div className="sc-fixcard-head">
+              <TriangleAlert size={18} aria-hidden="true" />
+              <span><b>{it.slot.courseCode} {it.slot.type} · {it.slot.day} {it.slot.startTime} · {it.slot.room}</b><small>{it.reasons[0]}.</small></span>
+            </div>
+            {it.options.length === 0 ? <p className="dc-help">No other group with {it.slot.instructor || "the same instructor"} fits. The Coordinator can help you.</p> : (
+              <>
+                <p className="dc-help">Attend another group with the same instructor ({it.slot.instructor}) instead:</p>
+                <ul className="sc-opts">
+                  {it.options.map((o, i) => (
+                    <li key={o.slot.id}>
+                      <button type="button" className={pickOf(it) === o.slot.id ? "on" : ""} onClick={() => setPicks((x) => ({ ...x, [it.slot.id]: o.slot.id }))}>
+                        <b>{o.slot.day} {o.slot.startTime}</b>
+                        <span>Group {o.slot.groupNumber} · {o.slot.room}</span>
+                        {i === 0 && <em>Best fit</em>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button type="button" className="button primary sc-attend" disabled={busy} onClick={() => attend(it)}>{busy ? "Saving..." : "Attend this group"}</button>
+              </>
+            )}
+          </section>
+        ))}
+      </section>
+    );
   }
 
   if (error && !data) return <div className="cp-page"><p className="error-message" role="alert">{error}</p></div>;

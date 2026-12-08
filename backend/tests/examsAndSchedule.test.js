@@ -209,6 +209,17 @@ describe("Schedule walking checks and exam placement", { concurrency: false }, (
     assert.equal((await call("POST", `/api/exams/${exam}/clear`, COORD, { student: bId })).body.summary.placed, 3);
   });
 
+  test("cross attendance is only for normal students; advising students are looked after by their advisor", async () => {
+    const advising = await call("GET", "/api/accessibility/cross", mail("a"));
+    assert.equal(advising.body.eligible, false);
+    assert.equal(advising.body.reason, "advisor");
+    const item = (await call("GET", "/api/accessibility/schedule-check", mail("a"))).body;
+    assert.ok(item.days.length > 0);
+    assert.equal((await call("POST", "/api/accessibility/cross", mail("a"), { slot: String((await Slot.findOne({ groupNumber: 2 }))._id), altSlot: String((await Slot.findOne({ groupNumber: 6 }))._id) })).status, 403);
+    // from here on a and b are normal students
+    await User.updateMany({ email: { $in: [mail("a"), mail("b")] } }, { studentType: "normal" });
+  });
+
   test("cross attendance offers only same-instructor groups with a free seat that really fix the problem", async () => {
     const plan = await call("GET", "/api/accessibility/cross", mail("a"));
     assert.equal(plan.status, 200);
@@ -248,6 +259,10 @@ describe("Schedule walking checks and exam placement", { concurrency: false }, (
     setAiTestOverride(async () => ({ best: 99, reason: "x", headlines: ["one"] }));
     const e = await User.findOne({ email: mail("e") });
     assert.equal((await call("GET", "/api/accessibility/plan", mail("e"))).status, 403, "students do not see the planner");
+    // a normal student is planned by the Coordinator only
+    const a = await User.findOne({ email: mail("a") });
+    assert.equal((await call("GET", `/api/accessibility/plan?student=${a._id}`, ADV)).status, 404);
+    assert.equal((await call("GET", `/api/accessibility/plan?student=${a._id}`, COORD)).status, 200);
     assert.equal((await call("GET", `/api/accessibility/plan?student=${e._id}`, ADV2)).status, 404, "another advisor's student");
     const r = await call("GET", `/api/accessibility/plan?student=${e._id}`, ADV);
     assert.equal(r.status, 200);
