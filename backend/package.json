@@ -21,6 +21,7 @@
     "seed:verify": "node seed/topup/verify.js",
     "probation:add": "node seed/probationTestStudent.js",
     "check:data": "node tools/checkEvaluationData.js",
+    "seed:tutoring": "node seed/peerTutoringDemo.js",
     "test": "node --test \"tests/**/*.test.js\""
   },
   "keywords": [],

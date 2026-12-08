@@ -1,0 +1,362 @@
+/* Sprint 3 - Peer tutoring. Builds on graduation-plans.css and the shared theme tokens. */
+
+.pt-course-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-course {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border-left: 4px solid var(--blue);
+}
+
+.pt-course.status-approved {
+  border-left-color: var(--green);
+}
+
+.pt-course.status-rejected {
+  border-left-color: var(--red);
+}
+
+.pt-course-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Choosing courses to tutor */
+.pt-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.pt-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  cursor: pointer;
+}
+
+.pt-choice.checked {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.pt-choice.disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.pt-choice input {
+  margin-top: 3px;
+}
+
+.pt-choice span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pt-hours {
+  max-width: 140px;
+}
+
+.pt-person-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pt-person-head h2 {
+  margin: 0;
+}
+
+.pt-inline-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pt-inline-form .gp-note {
+  flex: 1;
+  min-width: 220px;
+}
+
+/* Session statuses (Requested uses the default chip colour) */
+.gp-status.completed {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.gp-status.declined,
+.gp-status.cancelled,
+.gp-status.noshow {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+/* Tutor cards */
+.pt-tutor-courses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+
+.pt-chip small {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.pt-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.pt-stats span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Suggestions */
+.pt-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-suggestions li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+/* Free times: days down, the five periods across */
+.pt-slots {
+  overflow-x: auto;
+}
+
+.pt-slots table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 6px;
+  min-width: 640px;
+}
+
+.pt-slots th {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.pt-slot {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+button.pt-slot {
+  cursor: pointer;
+  font-weight: 700;
+  border: 1px solid var(--green);
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+button.pt-slot.selected {
+  background: var(--green);
+  color: #fff;
+}
+
+div.pt-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border);
+  color: var(--muted);
+}
+
+/* Session cards */
+.pt-session-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.pt-session-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pt-section-title {
+  margin: 6px 0 0;
+  font-size: 1rem;
+  color: var(--muted);
+}
+
+.pt-search {
+  flex: 1;
+  min-width: 220px;
+}
+
+/* Ratings (flow step 7) */
+.pt-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--border);
+}
+
+.pt-stars svg.filled {
+  color: var(--orange);
+  fill: currentColor;
+}
+
+.pt-stars.editable button {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pt-rating-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+
+/* Did the session take place? (flow step 6) */
+.pt-confirm {
+  align-items: center;
+}
+
+.pt-confirm > span {
+  flex: 1;
+  min-width: 180px;
+  font-weight: 700;
+}
+
+/* Tutoring assignments (flow step 4) */
+.pt-assignment {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pt-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.pt-progress span {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  border-radius: inherit;
+}
+
+.pt-date {
+  max-width: 190px;
+}
+
+/* Inside Student details the page wrapper adds no extra padding */
+.pt-embedded {
+  padding: 0;
+}
+
+/* Coordinator overview: impact comparison (flow step 8) */
+.pt-impact {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.pt-impact-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.pt-impact-group p {
+  margin: 0;
+}
+
+.pt-impact-count {
+  font-size: 1.4rem;
+  font-weight: 800;
+}
+
+.pt-invited {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Leaves room above the tutor list when the page scrolls to it */
+.pt-find-list {
+  scroll-margin-top: 16px;
+}

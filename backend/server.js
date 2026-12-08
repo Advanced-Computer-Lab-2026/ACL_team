@@ -33,6 +33,8 @@ import currentTermRoutes from "./routes/currentTermRoutes.js";
 import graduationPlanRoutes from "./routes/graduationPlanRoutes.js";
 // Member 7 - Exit exams (Reqs 108, 109, 115)
 import exitExamRoutes from "./routes/exitExamRoutes.js";
+// Sprint 3 - Peer tutoring
+import peerTutoringRoutes from "./routes/peerTutoringRoutes.js";
 
 import calendarRoutes from "./routes/calendarRoutes.js";
 // Login
@@ -40,6 +42,7 @@ import authRoutes from "./routes/authRoutes.js";
 import paymobCallbackRoutes from "./routes/paymobCallbackRoutes.js";
 import authenticate from "./middleware/authenticate.js";
 import { sendProbationWarningsForNewTerm } from "./services/probationService.js";
+import { closeTutoringSessions, sendTutoringReminders } from "./services/peerTutoringService.js";
 import dns from "node:dns";
 const app = express();
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
@@ -140,6 +143,11 @@ app.use("/api/courses", courseRoutes);
 // =========================
 app.use("/api/me/wallet", walletRoutes);
 app.use("/api/calendar", calendarRoutes);
+
+// =========================
+// Peer tutoring (Sprint 3)
+// =========================
+app.use("/api/tutoring", peerTutoringRoutes);
 // =========================
 // Extra-hours financial records (Req 98 list, Req 99 search)
 // =========================
@@ -241,6 +249,15 @@ async function startServer() {
       );
     runProbationJob();
     setInterval(runProbationJob, 60 * 60 * 1000);
+
+    // Peer tutoring: remind both sides of an accepted session in the next 24 hours,
+    // close unanswered requests, and ask both sides to confirm sessions that ended
+    const runTutoringReminders = () =>
+      sendTutoringReminders()
+        .then(() => closeTutoringSessions())
+        .catch((error) => console.error("Tutoring sessions job failed:", error.message));
+    runTutoringReminders();
+    setInterval(runTutoringReminders, 15 * 60 * 1000);
 
     app.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);

@@ -56,6 +56,11 @@ const ROUTE_ACCESS = [
   // Member 7 - Exit exams (Req 109)
   { path: "/exit-exams", roles: ["coordinator"] },
 
+  // Sprint 3 - Peer tutoring
+  { path: "/tutoring", roles: ["student"] },
+  { path: "/tutoring/applications", roles: ["coordinator"] },
+  { path: "/tutoring/overview", roles: ["coordinator"] },
+
   // Coordinators
   { path: "/advising", roles: ["coordinator"] },
   { path: "/assign-group", roles: ["coordinator"] },

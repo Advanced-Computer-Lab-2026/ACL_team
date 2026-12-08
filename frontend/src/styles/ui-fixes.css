@@ -185,3 +185,20 @@ button.is-disabled:hover {
 .main-content select option:disabled {
   color: var(--muted);
 }
+
+/*
+| "Secondary danger" buttons (cancel a tutoring session, close tutoring, delete a graduation plan) stay
+| outlined with red text. The documents styles give every .button.danger a solid red background, which
+| together with the red text made these buttons unreadable. This rule is more specific, so it wins.
+*/
+.button.secondary.danger,
+.gp-page .button.secondary.danger {
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
+  background: var(--surface);
+  color: var(--red);
+}
+
+.button.secondary.danger:hover:not(:disabled),
+.gp-page .button.secondary.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red) 8%, var(--surface));
+}
