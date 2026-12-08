@@ -95,6 +95,18 @@ function DocumentRequestForm() {
       </div>
     );
   if (!doc) return <p className="cp-note" role="status">Loading the document...</p>;
+  // A free document with no purpose and one language has nothing to fill in: one card with the steps and the buttons
+  const nothingToFill = doc.free && !doc.requiresPurpose && doc.languages.length <= 1;
+  const freeActions = (
+    <div className="dc-card-actions">
+      <Link to="/documents" className="button secondary">
+        Cancel
+      </Link>
+      <button type="submit" className="button primary" disabled={!canSubmit}>
+        {busy ? "Please wait..." : "Submit request"}
+      </button>
+    </div>
+  );
 
   return (
     <div className="cp-page">
@@ -125,7 +137,7 @@ function DocumentRequestForm() {
       {doc.eligible && (
         <form onSubmit={submit}>
           <div className="dc-sections">
-            <section className="dc-section">
+            {!nothingToFill && (<section className="dc-section">
               <h3>Your request</h3>
               {doc.requiresPurpose && (
                 <>
@@ -169,17 +181,8 @@ function DocumentRequestForm() {
                   </li>
                 </ul>
               )}
-              {doc.free && (
-                <div className="dc-card-actions">
-                  <Link to="/documents" className="button secondary">
-                    Cancel
-                  </Link>
-                  <button type="submit" className="button primary" disabled={!canSubmit}>
-                    {busy ? "Please wait..." : "Submit request"}
-                  </button>
-                </div>
-              )}
-            </section>
+              {doc.free && freeActions}
+            </section>)}
 
             {doc.free ? (<section className="dc-section">
               <h3>What happens next</h3>
@@ -191,6 +194,7 @@ function DocumentRequestForm() {
                             <p className="dc-help">
                 The document carries a QR code anyone can scan to check it is genuine. A scan shows: {doc.verifierSees.length ? doc.verifierSees.join(", ").toLowerCase() : "only that it is valid"}. Never your grades.
               </p>
+              {nothingToFill && freeActions}
             </section>) : null}
 
             {!doc.free && (
