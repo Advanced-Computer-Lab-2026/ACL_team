@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { FileText } from "lucide-react";
 
-import { AgentThinking, ExcuseAnalysis } from "../components/AgentOrb.jsx";
+import { AgentThinking, ExcuseAnalysis, Orb } from "../components/AgentOrb.jsx";
 import { message, shortDate } from "../components/accommodationBits.jsx";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
@@ -29,31 +29,30 @@ export default function AccommodationDetail() {
   const load = useCallback(() => getAccommodation(id).then((d) => { setData(d); setError(""); }).catch((err) => setError(message(err, "This request could not be loaded."))), [id]);
   useEffect(() => { load(); }, [load]);
 
-  // Staff get the analyst's reading of the excuse. It runs once per request, and the animation is always shown briefly.
+  // The analyst reads the excuse only when the reviewer presses Analyze (it is kept afterwards)
   const requestId = data?.request?.id;
-  const needsAnalysis = Boolean(data) && user?.role !== "student" && data.request.hasEvidence;
   useEffect(() => {
-    if (!needsAnalysis) return undefined;
-    if (data.analysis) {
-      setAnalysis(data.analysis);
-      setBlock(data.approvalBlock);
-      return undefined;
-    }
-    let alive = true;
+    if (data?.analysis) { setAnalysis(data.analysis); setBlock(data.approvalBlock); }
+  }, [data]);
+  async function analyze() {
     setAnalyzing(true);
-    Promise.all([analyzeAccommodation(requestId), new Promise((resolve) => setTimeout(resolve, 2600))])
-      .then(([res]) => alive && (setAnalysis(res.analysis), setBlock(res.approvalBlock)))
-      .catch((err) => alive && setError(message(err, "The excuse could not be analysed.")))
-      .finally(() => alive && setAnalyzing(false));
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needsAnalysis, requestId]);
+    setError("");
+    try {
+      const [res] = await Promise.all([analyzeAccommodation(requestId), new Promise((resolve) => setTimeout(resolve, 2600))]);
+      setAnalysis(res.analysis);
+      setBlock(res.approvalBlock);
+    } catch (err) {
+      setError(message(err, "The excuse could not be analysed."));
+    } finally {
+      setAnalyzing(false);
+    }
+  }
 
   // when the excuse has no stamp the only possible decision is to reject
   useEffect(() => {
     if (!block) return;
     setChoice("rejected");
-    setNote((n) => n || (block.includes("no medical stamp") ? "The excuse has no medical stamp." : "The excuse is not a readable medical document."));
+    setNote((n) => n || (block.includes("no medical stamp") ? "The excuse has no medical stamp." : block.includes("do not match") ? "The dates in the excuse do not match the dates you entered." : "The excuse is not a readable medical document."));
   }, [block]);
 
   if (error && !data) return <div className="cp-page"><p className="error-message" role="alert">{error}</p></div>;
@@ -97,41 +96,53 @@ export default function AccommodationDetail() {
       </div>
       {error && <p className="error-message" role="alert">{error}</p>}
 
-      <div className="dc-sections dc-compact">
-        <section className="dc-section">
-          <h3>Request</h3>
-          <dl className="dc-facts">
-            {staff && <div><dt>Student</dt><dd>{r.studentName} · {r.studentId}</dd></div>}
-            <div><dt>Reason</dt><dd>{r.condition}</dd></div>
-            <div><dt>Covers</dt><dd>{r.kind === "planned" ? "The whole term" : `${shortDate(r.startDate)} – ${shortDate(r.endDate)}`}</dd></div>
-          </dl>
-          <p className="dc-help">{r.details}</p>
-          {staff && r.studentRef && <><Link to={`/accessibility/schedule/${r.studentRef}`} className="button secondary">Check this student's walking times</Link><Link to={`/accessibility/planner/${r.studentRef}`} className="button secondary">Plan this student's schedule</Link></>}
-          {r.hasEvidence && <button type="button" className="button secondary" onClick={() => openEvidence(id).catch((err) => setError(message(err, "The file could not be opened.")))}><FileText size={15} aria-hidden="true" /> Open medical document</button>}
-        </section>
-        <section className="dc-section">
-          <h3>What is needed</h3>
-          <ul className="dc-checks">{r.needs.map((n) => <li key={n.key} className="met">{n.label}</li>)}</ul>
-        </section>
-        <section className="dc-section">
-          <h3>Progress</h3>
-          {r.approvals.length === 0 && <p className="dc-help">{r.status === "Pending" ? `Waiting for the ${r.awaiting === "coordinator" ? "Coordinator" : "advisor"}.` : "No decision recorded."}</p>}
-          <ol className="cp-timeline">
-            {r.approvals.map((a, i) => <li key={i}><b>{a.role === "advisor" ? "Advisor" : "Coordinator"} {a.decision}</b> · {a.approverName} · {shortDate(a.decidedAt)}{a.note ? ` — ${a.note}` : ""}</li>)}
-          </ol>
-          {r.status === "Pending" && r.approvals.length > 0 && <p className="dc-help">Now waiting for the {r.awaiting === "coordinator" ? "Coordinator" : "advisor"}.</p>}
-        </section>
-      </div>
+      <section className="dc-section ad-card">
+        <div className="ad-cols">
+          <div>
+            <h3>Request</h3>
+            <dl className="dc-facts">
+              {staff && <div><dt>Student</dt><dd>{r.studentName} · {r.studentId}</dd></div>}
+              <div><dt>Reason</dt><dd>{r.condition}</dd></div>
+              <div><dt>Covers</dt><dd>{r.kind === "planned" ? "The whole term" : `${shortDate(r.startDate)} – ${shortDate(r.endDate)}`}</dd></div>
+            </dl>
+            {r.details && <p className="dc-help">“{r.details}”</p>}
+            <ul className="ad-needs">{r.needs.map((n) => <li key={n.key}>{n.label}</li>)}</ul>
+          </div>
+          <div>
+            <h3>Progress</h3>
+            {r.approvals.length === 0 && <p className="dc-help">{r.status === "Pending" ? `Waiting for the ${r.awaiting === "coordinator" ? "Coordinator" : "advisor"}.` : "No decision recorded."}</p>}
+            <ol className="cp-timeline">
+              {r.approvals.map((a, i) => <li key={i}><b>{a.role === "advisor" ? "Advisor" : "Coordinator"} {a.decision}</b> · {a.approverName} · {shortDate(a.decidedAt)}{a.note ? ` — ${a.note}` : ""}</li>)}
+            </ol>
+            {r.status === "Pending" && r.approvals.length > 0 && <p className="dc-help">Now waiting for the {r.awaiting === "coordinator" ? "Coordinator" : "advisor"}.</p>}
+          </div>
+        </div>
+        <div className="ad-actions">
+          {r.hasEvidence && <button type="button" className="button secondary" onClick={() => openEvidence(id).catch((err) => setError(message(err, "The file could not be opened.")))}><FileText size={15} aria-hidden="true" /> Medical document</button>}
+          {staff && r.studentRef && <Link to={`/accessibility/schedule/${r.studentRef}`} className="button secondary">Walking times</Link>}
+          {staff && r.studentRef && <Link to={`/accessibility/planner/${r.studentRef}`} className="button secondary">Schedule plan</Link>}
+        </div>
+      </section>
 
       {staff && r.hasEvidence && (
         <div className="dc-analysis">
           {analyzing && <AgentThinking agent={{ name: "Verity", role: "Medical Excuse Analyst", color: "#2a7f9e" }} />}
+          {!analyzing && !analysis && (
+            <div className="ag-panel" style={{ "--agent": "#2a7f9e" }}>
+              <Orb state="idle" />
+              <div>
+                <p className="ag-who"><b>Verity</b> · Medical Excuse Analyst</p>
+                <p className="ag-body">Verity can read the excuse and check the stamp, the signature and the dates.</p>
+              </div>
+              <button type="button" className="button primary" style={{ marginLeft: "auto" }} onClick={analyze}>Analyze the excuse</button>
+            </div>
+          )}
           {!analyzing && analysis && <ExcuseAnalysis analysis={analysis} approvalBlock={block} emergency={r.kind === "emergency"} />}
         </div>
       )}
 
       {data.canDecide && (
-        <form onSubmit={decide} className="dc-section dc-decide" style={{ marginTop: 12 }}>
+        <form onSubmit={decide} className="dc-section dc-decide ad-decide">
           <h3>Your decision</h3>
           {data.canGrantNow && <p className="dc-help">This is an emergency. If you approve now, it starts immediately and the advisor is told.</p>}
           {block && <p className="error-message" role="alert">{block}</p>}

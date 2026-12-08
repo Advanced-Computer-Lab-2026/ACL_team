@@ -71,7 +71,7 @@ export function ExcuseAnalysis({ analysis: a, approvalBlock, emergency }) {
   const problems = Boolean(approvalBlock);
   const doubts = !problems && (a.issues?.length > 0 || a.matchesStudent === false || a.confidence === "low" || a.signaturePresent === false);
   const tone = problems ? "bad" : doubts ? "warn" : "ok";
-  const title = problems ? "Cannot be approved" : doubts ? "Check before deciding" : "The excuse looks valid";
+  const title = problems ? "Invalid excuse" : doubts ? "Check before deciding" : "The excuse looks valid";
 
   return (
     <div className={`ag-panel result ${tone}`} role="status" aria-live="polite" style={{ "--agent": agent.color }}>

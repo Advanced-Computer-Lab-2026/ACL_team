@@ -391,3 +391,25 @@
 .ag-check.ok svg { color: #1f7a49; } .ag-check.warn svg { color: #b07a14; } .ag-check.bad svg { color: #b3302c; }
 .ag-check.bad { border-color: #b3302c; background: rgba(179, 48, 44, 0.05); }
 .ag-check.warn { border-color: #c98a1a; }
+
+/* Buttons that match the theme instead of plain white */
+.cp-page .button.secondary { background: color-mix(in srgb, var(--blue) 10%, transparent); color: var(--blue); border: 1px solid color-mix(in srgb, var(--blue) 35%, transparent); box-shadow: none; font-weight: 700; }
+.cp-page .button.secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--blue) 18%, transparent); }
+.cp-page .button.danger { background: transparent; color: #b3302c; border: 1px solid #b3302c; }
+.cp-page .dc-chip { background: color-mix(in srgb, var(--blue) 8%, transparent); color: var(--blue); border-color: color-mix(in srgb, var(--blue) 25%, transparent); }
+.cp-page .dc-chip.on { background: var(--blue); color: #fff; }
+
+/* Request review page: one card instead of many */
+.ad-card { gap: 10px; }
+.ad-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 24px; }
+.ad-cols h3 { margin: 0 0 6px; }
+.ad-cols .dc-facts { margin: 0; }
+.ad-needs { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ad-needs li { padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--blue) 10%, transparent); color: var(--blue); font-size: 0.78rem; font-weight: 700; }
+.ad-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.ad-actions .button { padding: 7px 14px; font-size: 0.84rem; }
+.ad-decide { margin-top: 12px; }
+@media (max-width: 760px) { .ad-cols { grid-template-columns: 1fr; gap: 12px; } }
+/* the analyst's checks as plain rows, not a grid of little cards */
+.ag-checks { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 2px 18px; }
+.ag-check { padding: 4px 0; border: 0 !important; border-radius: 0; background: none !important; }

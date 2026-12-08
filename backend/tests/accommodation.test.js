@@ -170,6 +170,9 @@ describe("Special arrangements requests", { concurrency: false }, () => {
     const mine = await call("GET", `/${made.body.request.id}`, S);
     assert.equal(mine.body.analysis, null);
     assert.equal(mine.body.approvalBlock, null);
+    // nothing is read until a reviewer presses Analyze
+    assert.equal(calls, 0);
+    assert.equal((await call("GET", `/${made.body.request.id}`, ADV)).body.analysis, null);
     // the advisor does, and it was read only once
     const seen = await call("POST", `/${made.body.request.id}/analyze`, ADV, {});
     assert.equal(seen.body.analysis.agent.name, "Verity");
@@ -206,6 +209,8 @@ describe("Special arrangements requests", { concurrency: false }, () => {
     const a = await call("POST", `/${id}/analyze`, ADV, {});
     assert.equal(a.body.analysis.matchesStudent, false);
     assert.equal(a.body.analysis.accepted, true);
+    assert.match(a.body.approvalBlock, /do not match/);
+    assert.equal((await call("POST", `/${id}/decision`, ADV, { decision: "approved" })).body.error.code, "EXCUSE_NOT_VALID");
     setAiTestOverride(good({ startDate: iso(-30), endDate: iso(-10) }));
     const again = await call("POST", `/${id}/analyze`, ADV, { force: true });
     assert.equal(again.body.analysis.accepted, false);
@@ -217,6 +222,7 @@ describe("Special arrangements requests", { concurrency: false }, () => {
     setAiTestOverride(good({ readable: false }));
     const id = (await emergency()).body.request.id;
     await wait(300);
+    await call("POST", `/${id}/analyze`, ADV, {});
     assert.equal((await call("POST", `/${id}/decision`, ADV, { decision: "approved" })).body.error.code, "EXCUSE_NOT_VALID");
     await AccommodationRequest.deleteMany({});
     resetAiTestOverride();

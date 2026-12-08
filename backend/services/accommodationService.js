@@ -101,11 +101,15 @@ function checkFile(file) {
 const iso = (d) => new Date(d).toISOString().slice(0, 10);
 
 // A request cannot be approved when the excuse has no medical stamp or is not a medical document
+// A reading made by an older assistant is not trusted: it has to be analyzed again
+const reading = (r) => (r.agentReading?.agent === "verity" ? r.agentReading : null);
+
 export function approvalBlock(r) {
-  const a = r.agentReading;
+  const a = reading(r);
   if (!a) return null;
-  if (a.readable === false) return "The analyst could not read this as a medical document, so it cannot be approved.";
+  if (!a.readable) return "The analyst could not read this as a medical document, so it cannot be approved.";
   if (a.stampPresent === false) return "The excuse has no medical stamp, so it cannot be approved. Reject it and tell the student why.";
+  if (a.matchesStudent === false) return "The dates in the excuse do not match the dates the student entered, so it cannot be approved. Reject it and tell the student why.";
   return null;
 }
 
@@ -130,11 +134,11 @@ async function runAnalysis(r) {
 
 const analysisView = (reading) => ({ ...reading, agent: agentCard("verity") });
 
-// Runs when a reviewer opens the request (and quietly right after it is sent). The answer is kept, so the file is read once.
+// Runs only when a reviewer presses Analyze. The answer is kept, so the file is read once.
 export async function analyze(user, id, { force = false } = {}) {
   const r = mongoose.isValidObjectId(id) ? await AccommodationRequest.findById(id) : null;
   if (!r || user.role === "student" || !(await access(user, r)).see) fail(404, "NOT_FOUND", "That request does not exist.");
-  if (r.agentReading && !force) return { analysis: analysisView(r.agentReading.toObject()), approvalBlock: approvalBlock(r) };
+  if (reading(r) && !force) return { analysis: analysisView(r.agentReading.toObject()), approvalBlock: approvalBlock(r) };
   try {
     const reading = await runAnalysis(r);
     if (!reading) return { analysis: null, approvalBlock: null };
@@ -194,7 +198,6 @@ export async function submit(user, body, file) {
     ...(file ? { evidence: { fileName: file.originalname.slice(0, 120), mime: file.mimetype, size: file.size, data: file.buffer } } : {}),
   });
 
-  analyze({ ...user, role: "advisor", _id: me.assignedAdvisor }, request._id).catch(() => {});
   await createNotification({ recipient: me.assignedAdvisor, title: kind === "emergency" ? "Emergency arrangement request" : "Arrangement request", message: `${user.fullName} asked for special arrangements (${request.requestId}).`, type: "accommodation", link: link(request._id) });
   if (kind === "emergency") await notifyRole("coordinator", { title: "Emergency arrangement request", message: `${user.fullName} made an emergency request (${request.requestId}). You can grant it right away.`, type: "accommodation", link: link(request._id) });
   return { request: view(request) };
@@ -257,7 +260,7 @@ export async function getOne(user, id) {
   const student = await User.findById(r.student).select("fullName studentId").lean();
   const names = new Map((await User.find({ _id: { $in: r.approvals.map((x) => x.approver) } }).select("fullName").lean()).map((u) => [String(u._id), u.fullName]));
   const staff = user.role !== "student";
-  return { request: { ...view(r, student), approvals: r.approvals.map((x) => ({ ...x, approverName: names.get(String(x.approver)) ?? "" })) }, analysis: staff && r.agentReading ? analysisView(r.agentReading) : null, approvalBlock: staff ? approvalBlock(r) : null, canDecide: a.decide, canGrantNow: a.decide && user.role === "coordinator" && r.kind === "emergency" && r.awaiting === "advisor" };
+  return { request: { ...view(r, student), approvals: r.approvals.map((x) => ({ ...x, approverName: names.get(String(x.approver)) ?? "" })) }, analysis: staff && reading(r) ? analysisView(r.agentReading) : null, approvalBlock: staff ? approvalBlock(r) : null, canDecide: a.decide, canGrantNow: a.decide && user.role === "coordinator" && r.kind === "emergency" && r.awaiting === "advisor" };
 }
 
 export async function decide(user, id, { decision, note }) {
