@@ -199,3 +199,7 @@ li.ac-cross-card { cursor: default; }
 .sc-break.wait { border-color: #c98a1a; } .sc-break.wait b { color: #8a5f0c; }
 .sc-break.bad { border-color: #b3302c; background: rgba(179, 48, 44, 0.06); } .sc-break.bad b { color: #b3302c; }
 .sc-break.on { background: color-mix(in srgb, var(--blue) 10%, transparent); }
+
+.sc-compact { display: grid; gap: 10px; }
+.sc-compact .sc-block { border: 0; padding: 0; }
+.ad-classes { margin-top: 12px; }

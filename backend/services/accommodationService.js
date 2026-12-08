@@ -5,6 +5,7 @@ import AcademicTerm from "../models/AcademicTerm.js";
 import DocumentCounter from "../models/DocumentCounter.js";
 import User from "../models/User.js";
 import { agentCard, analyzeExcuse } from "./agents.js";
+import { scheduleCheck } from "./accessibilityService.js";
 import { AiUnavailableError } from "./aiService.js";
 import { createNotification, notifyRole } from "./notificationService.js";
 
@@ -156,6 +157,7 @@ export async function submit(user, body, file) {
   if (user.role !== "student") fail(403, "FORBIDDEN", "Only students can ask for special arrangements.");
   const kind = body.kind;
   if (!["planned", "emergency"].includes(kind)) fail(400, "INVALID_KIND", "Choose planned or emergency.");
+  if (body.condition === undefined || body.condition === "") body = { ...body, condition: "Other medical reason" };
   if (!CONDITIONS.includes(body.condition)) fail(400, "INVALID_CONDITION", "Choose the reason from the list.");
   const needs = [].concat(body.needs ?? []).filter(Boolean);
   if (!needs.length || needs.some((n) => !NEEDS.includes(n))) fail(400, "INVALID_NEEDS", "Choose at least one thing you need.");
@@ -296,6 +298,15 @@ export async function decide(user, id, { decision, note }) {
     if (r.provisional) {
       const advisor = (await User.findById(r.student).select("assignedAdvisor").lean())?.assignedAdvisor;
       if (advisor) await createNotification({ recipient: advisor, title: "Emergency arrangement granted", message: `The Coordinator granted ${r.requestId} for one of your students straight away.`, type: "accommodation", link: link(r._id) });
+    }
+    if (r.status === "Approved") {
+      // once the arrangement is approved, look at the student's classes: tell them only if one cannot be reached
+      try {
+        const check = await scheduleCheck({ role: "coordinator", _id: user._id }, String(r.student), "");
+        if (check.summary.problems > 0) await createNotification({ recipient: r.student, title: "Some classes are hard to reach", message: `With your arrangement, ${check.summary.problems} of your classes are hard to reach. Open your request to attend another group with the same instructor.`, type: "accommodation", link: link(r._id) });
+      } catch (error) {
+        console.error("Schedule check after approval failed:", error.message);
+      }
     }
   } else {
     await notifyRole("coordinator", { title: "Arrangement request needs you", message: `The advisor approved ${r.requestId}. It is now with you.`, type: "accommodation", link: link(r._id) });

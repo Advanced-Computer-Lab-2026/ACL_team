@@ -39,7 +39,7 @@ export function ListRow({ to, icon: Icon, title, sub, state, tone, label }) {
 export function ArrangementCard({ r, to, kicker }) {
   const s = STATE[r.shownStatus] ?? STATE.Pending;
   const status = r.status === "Pending" ? `Waiting for ${r.awaiting === "coordinator" ? "Coordinator" : "advisor"}` : s.label;
-  return <ListRow to={to} icon={Accessibility} title={`${kicker ? `${kicker} · ` : ""}${r.kind === "emergency" ? "Emergency" : "Planned"} arrangement`} sub={`${SHORT[r.condition] ?? r.condition} · ${period(r)} · ${r.requestId}`} state={status} tone={r.status === "Pending" ? "wait" : s.tone} label={`Open request ${r.requestId}`} />;
+  return <ListRow to={to} icon={Accessibility} title={`${kicker ? `${kicker} · ` : ""}${r.kind === "emergency" ? "Emergency" : "Planned"} arrangement`} sub={`${period(r)} · ${r.requestId}`} state={status} tone={r.status === "Pending" ? "wait" : s.tone} label={`Open request ${r.requestId}`} />;
 }
 
 // Every assistant shows under its own name and job, so people always know who is helping

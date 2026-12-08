@@ -246,7 +246,10 @@ describe("Schedule walking checks and exam placement", { concurrency: false }, (
 
   test("Karim proposes plans built by the server and his choice must be one of them", async () => {
     setAiTestOverride(async () => ({ best: 99, reason: "x", headlines: ["one"] }));
-    const r = await call("GET", "/api/accessibility/plan", mail("e"));
+    const e = await User.findOne({ email: mail("e") });
+    assert.equal((await call("GET", "/api/accessibility/plan", mail("e"))).status, 403, "students do not see the planner");
+    assert.equal((await call("GET", `/api/accessibility/plan?student=${e._id}`, ADV2)).status, 404, "another advisor's student");
+    const r = await call("GET", `/api/accessibility/plan?student=${e._id}`, ADV);
     assert.equal(r.status, 200);
     assert.equal(r.body.agent.name, "Karim");
     if (r.body.plans.length) assert.ok(r.body.best >= 0 && r.body.best < r.body.plans.length);

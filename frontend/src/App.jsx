@@ -329,7 +329,6 @@ function App() {
                       <Route path="/campus-map" element={<CampusMapPage />} />
                       <Route path="/accessibility/schedule" element={<ScheduleAccessCheck />} />
                       <Route path="/accessibility/schedule/:studentId" element={<ScheduleAccessCheck />} />
-                      <Route path="/accessibility/planner" element={<SchedulePlanner />} />
                       <Route path="/accessibility/planner/:studentId" element={<SchedulePlanner />} />
                       <Route path="/exams" element={<StudentExams />} />
                       <Route path="/exams/manage" element={<ExamManage />} />

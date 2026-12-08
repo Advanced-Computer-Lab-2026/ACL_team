@@ -50,9 +50,9 @@ for (const seat of seats) {
   await seat.save();
 }
 if (needy) await ExamSeat.updateOne({ exam: exam._id, student: needy._id }, { gate: "1" });
-// A realistic problem for the walking-times demo: the lift of the third floor of building C is out of order, so
-// third-floor classes cannot be reached step-free. (npm run seed:campus puts the lift back.)
-const broken = await Room.findOne({ code: "C3.102" });
-if (broken) { broken.liftAccess = false; await broken.save(); }
+// A realistic problem for the demo: the lift that serves one lab room is out of order, so that single class cannot be
+// reached step-free. (npm run seed:campus puts the lifts back.)
+await Room.updateOne({ code: "C3.102" }, { liftAccess: true });
+await Room.updateOne({ code: "C7.202" }, { liftAccess: false });
 console.log(`Exam ${top.code} final created with ${await ExamSeat.countDocuments({ exam: exam._id })} seats. Step-free student: ${needy?.email ?? "none"}.`);
 await mongoose.disconnect();

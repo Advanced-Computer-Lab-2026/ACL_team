@@ -44,8 +44,8 @@ export default function SchedulePlanner() {
       <div className="page-heading">
         <div>
           <p className="eyebrow">ACCESSIBILITY · SCHEDULE PLANNER</p>
-          <h1>{studentId ? (plan?.student.name ?? "Student") : "My schedule planner"}</h1>
-          <p className="page-description">Karim looks at the gaps between classes, the walking times and the days you spend on campus, and suggests which tutorial or lab groups would make your week easier. It works for every student; with an approved arrangement, step-free routes are used.</p>
+          <h1>Schedule plan{plan ? ` · ${plan.student.name}` : ""}</h1>
+          <p className="page-description">Karim looks at the gaps between this student's classes, the walking times and the days on campus, and suggests which tutorial or lab groups would make the week easier.</p>
         </div>
         <button type="button" className="button primary" onClick={ask} disabled={state === "thinking"}><Sparkles size={15} aria-hidden="true" /> {plan ? "Plan again" : "Ask Karim"}</button>
       </div>
@@ -84,10 +84,10 @@ export default function SchedulePlanner() {
               </section>
             ))}
           </div>
-          {plan.plans.length > 0 && <p className="dc-help">Karim only advises. To move to another group, use the usual swap process or ask your advisor.</p>}
+          {plan.plans.length > 0 && <p className="dc-help">Karim only advises. Moving the student to another group goes through the usual swap process.</p>}
         </>
       )}
-      <p className="dc-help"><Link to={studentId ? `/accessibility/schedule/${studentId}` : "/accessibility/schedule"}>See the walking times of this schedule</Link></p>
+      <p className="dc-help"><Link to={`/accessibility/schedule/${studentId}`}>See the walking times of this schedule</Link></p>
     </div>
   );
 }

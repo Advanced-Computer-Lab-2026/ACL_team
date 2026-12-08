@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { FileText } from "lucide-react";
 
+import ScheduleAccessCheck from "./ScheduleAccessCheck.jsx";
 import { AgentThinking, ExcuseAnalysis, Orb } from "../components/AgentOrb.jsx";
 import { message, shortDate } from "../components/accommodationBits.jsx";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
@@ -102,7 +103,6 @@ export default function AccommodationDetail() {
             <h3>Request</h3>
             <dl className="dc-facts">
               {staff && <div><dt>Student</dt><dd>{r.studentName} · {r.studentId}</dd></div>}
-              <div><dt>Reason</dt><dd>{r.condition}</dd></div>
               <div><dt>Covers</dt><dd>{r.kind === "planned" ? "The whole term" : `${shortDate(r.startDate)} – ${shortDate(r.endDate)}`}</dd></div>
             </dl>
             {r.details && <p className="dc-help">“{r.details}”</p>}
@@ -123,6 +123,13 @@ export default function AccommodationDetail() {
           {staff && r.studentRef && <Link to={`/accessibility/planner/${r.studentRef}`} className="button secondary">Schedule plan</Link>}
         </div>
       </section>
+
+      {!staff && r.status === "Approved" && r.shownStatus === "Active" && (
+        <section className="dc-section ad-classes">
+          <h3>Your classes</h3>
+          <ScheduleAccessCheck compact />
+        </section>
+      )}
 
       {staff && r.hasEvidence && (
         <div className="dc-analysis">

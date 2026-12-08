@@ -66,7 +66,6 @@ const ROUTE_ACCESS = [
   { path: "/group-finder", roles: ["student"] },
   { path: "/accessibility/schedule", roles: ["student"] },
   { path: "/accessibility/schedule/:studentId", roles: ["advisor", "coordinator", "administrator"] },
-  { path: "/accessibility/planner", roles: ["student"] },
   { path: "/accessibility/planner/:studentId", roles: ["advisor", "coordinator", "administrator"] },
   { path: "/exams", roles: ["student"] },
   { path: "/exams/manage", roles: ["coordinator"] },

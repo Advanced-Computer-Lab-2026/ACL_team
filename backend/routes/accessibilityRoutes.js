@@ -28,8 +28,8 @@ router.get("/cross", people, handle((req) => crossPlan(req.user, who(req))));
 router.post("/cross", requireRole("student"), handle((req) => startCross(req.user, req.body ?? {})));
 router.post("/cross/:id/cancel", people, handle((req) => cancelCross(req.user, req.params.id)));
 
-// Karim: the most convenient schedule, for any student. The plans are worked out by the server; Karim chooses and explains.
-router.get("/plan", people, handle(async (req) => {
+// Karim: the most convenient schedule of a student, for advisors and the Coordinator. The plans are worked out by the server; Karim chooses and explains.
+router.get("/plan", requireRole("advisor", "coordinator", "administrator"), handle(async (req) => {
   const built = await buildPlans(req.user, who(req));
   const agent = agentCard("karim");
   if (!built.plans.length) return { agent, ...built, usedAgent: false, best: null, reason: "" };

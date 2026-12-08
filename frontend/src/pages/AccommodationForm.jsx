@@ -18,7 +18,6 @@ export default function AccommodationForm() {
   const toast = useToast();
   const [options, setOptions] = useState(null);
   const [kind, setKind] = useState("planned");
-  const [condition, setCondition] = useState("");
   const [needs, setNeeds] = useState([]);
   const [details, setDetails] = useState("");
   const [start, setStart] = useState(today());
@@ -31,7 +30,7 @@ export default function AccommodationForm() {
     getAccommodationOptions().then(setOptions).catch((err) => setError(message(err, "The form could not be loaded.")));
   }, []);
 
-  const ready = condition && needs.length && details.trim().length >= 10 && file && (kind === "planned" || (start && end)) && !busy;
+  const ready = needs.length && details.trim().length >= 10 && file && (kind === "planned" || (start && end)) && !busy;
   const toggle = (key) => setNeeds((n) => (n.includes(key) ? n.filter((x) => x !== key) : [...n, key]));
 
   async function submit(event) {
@@ -40,7 +39,6 @@ export default function AccommodationForm() {
     setError("");
     const form = new FormData();
     form.append("kind", kind);
-    form.append("condition", condition);
     needs.forEach((n) => form.append("needs", n));
     form.append("details", details.trim());
     if (kind === "emergency") {
@@ -64,8 +62,6 @@ export default function AccommodationForm() {
       {hint && <small>{hint}</small>}
     </button>
   );
-  const CONDITION_HINT = { "Mobility aid (wheelchair, crutches, walker)": "Wheelchair, crutches, walker", "Injury or surgery": "Recovering", "Chronic condition": "Long-term", "Other medical reason": "Anything else" };
-  const CONDITION_TITLE = { "Mobility aid (wheelchair, crutches, walker)": "Mobility aid" };
 
   return (
     <div className="cp-page">
@@ -112,20 +108,13 @@ export default function AccommodationForm() {
           </fieldset>
 
           <fieldset className="af-block">
-            <legend><i>3</i> Reason</legend>
-            <div className="af-grid four" role="radiogroup" aria-label="Reason">
-              {options.conditions.map((c) => <Tile key={c} on={condition === c} title={CONDITION_TITLE[c] ?? c} hint={CONDITION_HINT[c]} onClick={() => setCondition(c)} />)}
-            </div>
-          </fieldset>
-
-          <fieldset className="af-block">
-            <legend><i>4</i> Arrangements needed</legend>
+            <legend><i>3</i> Arrangements needed</legend>
             <div className="af-grid three" role="group" aria-label="Arrangements needed">
               {options.needs.map((n) => <Tile key={n.key} role="checkbox" on={needs.includes(n.key)} title={n.label} onClick={() => toggle(n.key)} />)}
             </div>
           </fieldset>
           <fieldset className="af-block af-wide">
-            <legend><i>5</i> Details</legend>
+            <legend><i>4</i> Details</legend>
             <label className="af-field">
               <span>Tell us a little more about your situation</span>
               <textarea rows={2} value={details} onChange={(e) => setDetails(e.target.value)} maxLength={1000} placeholder="For example: broken leg, using crutches until the end of March." />

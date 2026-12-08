@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { Accessibility, CheckCircle2, Footprints, Pause, Play, RotateCcw, Shuffle, Sparkles, TriangleAlert } from "lucide-react";
+import { useParams } from "react-router-dom";
+import { Accessibility, CheckCircle2, Footprints, Pause, Play, RotateCcw, Shuffle, TriangleAlert } from "lucide-react";
 
 import CampusMap, { usePlayback } from "../components/CampusMap.jsx";
 import { message } from "../components/accommodationBits.jsx";
@@ -20,7 +20,8 @@ const MODES = [["walk", "Usual route", Footprints], ["stepfree", "Step-free", Ac
 const short = (day) => day.slice(0, 3);
 const dateText = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
-export default function ScheduleAccessCheck() {
+// compact: the short version a student sees inside their approved arrangement (no week, no map, no route toggle)
+export default function ScheduleAccessCheck({ compact = false }) {
   const { studentId } = useParams();
   const toast = useToast();
   const [mode, setMode] = useState("");
@@ -89,7 +90,7 @@ export default function ScheduleAccessCheck() {
   }
 
   if (error && !data) return <div className="cp-page"><p className="error-message" role="alert">{error}</p></div>;
-  if (!data || !campus) return <div className="cp-page"><p className="cp-note">Loading...</p></div>;
+  if (!data || (!campus && !compact)) return <div className="cp-page"><p className="cp-note">Loading...</p></div>;
 
   const s = data.summary;
   const attention = problems.length;
@@ -99,11 +100,11 @@ export default function ScheduleAccessCheck() {
   const canFix = Boolean(cross?.eligible) && !studentId;
 
   return (
-    <div className="cp-page sc-page">
-      <div className="page-heading">
+    <div className={compact ? "sc-page sc-compact" : "cp-page sc-page"}>
+      {!compact && <div className="page-heading">
         <div>
           <p className="eyebrow">ACCESSIBILITY · WALKING TIMES</p>
-          <h1>{studentId ? data.student.name : "My walking times"}</h1>
+          <h1>{data.student.name}</h1>
           <p className="page-description">Can you get from each class to the next in the time you have?{data.modeReason === "arrangement" ? " Checked step-free because of an approved arrangement." : ""}</p>
         </div>
         <div className="sc-modes" role="tablist" aria-label="Route type">
@@ -111,7 +112,7 @@ export default function ScheduleAccessCheck() {
             <button key={id} type="button" role="tab" aria-selected={data.mode === id} className={data.mode === id ? "on" : ""} onClick={() => setMode(id)}><Icon size={14} aria-hidden="true" /> {label}</button>
           ))}
         </div>
-      </div>
+      </div>}
       {error && <p className="error-message" role="alert">{error}</p>}
 
       {data.days.length === 0 ? <p className="cp-note">There are no classes in this schedule yet.</p> : (
@@ -119,10 +120,9 @@ export default function ScheduleAccessCheck() {
           <div className={`sc-verdict ${attention ? "bad" : "ok"}`}>
             {attention ? <TriangleAlert size={20} aria-hidden="true" /> : <CheckCircle2 size={20} aria-hidden="true" />}
             <div>
-              <b>{attention ? `${attention} ${attention === 1 ? "thing needs" : "things need"} attention` : "Your week works"}</b>
+              <b>{attention ? `${attention} ${attention === 1 ? "class is" : "classes are"} hard to reach` : compact ? "All your classes are easy to reach" : "Your week works"}</b>
               <span>{s.classes} classes{s.ok ? ` · ${s.ok} comfortable breaks` : ""}{s.tight ? ` · ${s.tight} tight` : ""}</span>
             </div>
-            {!studentId && <Link to="/accessibility/planner" className="sc-link"><Sparkles size={14} aria-hidden="true" /> Plan a better week with Karim</Link>}
           </div>
 
           {cross?.active?.length > 0 && (
@@ -137,7 +137,7 @@ export default function ScheduleAccessCheck() {
             </ul>
           )}
 
-          <div className="cm-layout">
+          <div className={compact ? "" : "cm-layout"}>
             <div className="sc-main">
               {attention > 0 && (
                 <section className="sc-block">
@@ -194,7 +194,7 @@ export default function ScheduleAccessCheck() {
                 </section>
               )}
 
-              <section className="sc-block">
+              {!compact && <section className="sc-block">
                 <h3>Your week</h3>
                 <div className="sc-days" role="tablist" aria-label="Day">
                   {data.days.map((d) => (
@@ -224,10 +224,10 @@ export default function ScheduleAccessCheck() {
                     })}
                   </ol>
                 )}
-              </section>
+              </section>}
             </div>
 
-            <aside className="cm-side">
+            {!compact && <aside className="cm-side">
               <CampusMap campus={campus} route={route} mode={mode} progress={playback.progress} />
               {selected ? (
                 <>
@@ -240,7 +240,7 @@ export default function ScheduleAccessCheck() {
                   </div>
                 </>
               ) : <p className="dc-help">Pick a break to see the walk.</p>}
-            </aside>
+            </aside>}
           </div>
         </>
       )}

@@ -178,12 +178,6 @@ export const NAV_LINKS = [
     roles: ["student"],
   },
   {
-    to: "/accessibility/planner",
-    label: "Schedule Planner",
-    icon: Accessibility,
-    roles: ["student"],
-  },
-  {
     to: "/accommodations/review",
     label: "Arrangement Requests",
     icon: Accessibility,
