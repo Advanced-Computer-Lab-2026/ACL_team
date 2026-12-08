@@ -178,7 +178,8 @@ describe("Schedule walking checks and exam placement", { concurrency: false }, (
     assert.equal((await call("GET", `/api/accessibility/plan?student=${e._id}`, ADV2)).status, 404, "another advisor's student");
     const r = await call("GET", `/api/accessibility/plan?student=${e._id}`, ADV);
     assert.equal(r.status, 200);
-    assert.equal(r.body.agent.name, "Kairos");
+    assert.equal(r.body.agent.name, "Advisor 2", "an advisor gets their first name plus 2");
+    assert.equal((await call("GET", `/api/accessibility/plan?student=${a._id}`, COORD)).body.agent.name, "Mohsen");
     if (r.body.plans.length) assert.ok(r.body.best >= 0 && r.body.best < r.body.plans.length);
     resetAiTestOverride();
   });

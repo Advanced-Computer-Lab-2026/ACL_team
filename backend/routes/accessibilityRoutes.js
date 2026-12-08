@@ -31,7 +31,7 @@ router.post("/cross/:id/cancel", people, handle((req) => cancelCross(req.user, r
 // Kairos: the most convenient schedule of a student, for advisors and the Coordinator. The plans are worked out by the server; Kairos chooses and explains.
 router.get("/plan", requireRole("advisor", "coordinator", "administrator"), handle(async (req) => {
   const built = await buildPlans(req.user, who(req));
-  const agent = agentCard("kairos");
+  const agent = agentCard("kairos", req.user);
   if (!built.plans.length) return { agent, ...built, usedAgent: false, best: null, reason: "" };
   let verdict = { best: 0, reason: "", headlines: built.plans.map((p) => p.label) };
   let usedAgent = true;
