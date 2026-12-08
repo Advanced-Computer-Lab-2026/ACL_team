@@ -92,11 +92,6 @@ import AccommodationReview from "./pages/AccommodationReview.jsx";
 import AccommodationDetail from "./pages/AccommodationDetail.jsx";
 import ScheduleAccessCheck from "./pages/ScheduleAccessCheck.jsx";
 import SchedulePlanner from "./pages/SchedulePlanner.jsx";
-import StudentExams from "./pages/StudentExams.jsx";
-import StudentExamDetail from "./pages/StudentExamDetail.jsx";
-import ExamManage from "./pages/ExamManage.jsx";
-import ExamNew from "./pages/ExamNew.jsx";
-import ExamPlacement from "./pages/ExamPlacement.jsx";
 import CampusMapPage from "./pages/CampusMapPage.jsx";
 import MandatoryRemovalRequests from "./pages/MandatoryRemovalRequests";
 function Placeholder({ title }) {
@@ -330,11 +325,6 @@ function App() {
                       <Route path="/accessibility/schedule" element={<ScheduleAccessCheck />} />
                       <Route path="/accessibility/schedule/:studentId" element={<ScheduleAccessCheck />} />
                       <Route path="/accessibility/planner/:studentId" element={<SchedulePlanner />} />
-                      <Route path="/exams" element={<StudentExams />} />
-                      <Route path="/exams/manage" element={<ExamManage />} />
-                      <Route path="/exams/manage/new" element={<ExamNew />} />
-                      <Route path="/exams/manage/:id" element={<ExamPlacement />} />
-                      <Route path="/exams/:id" element={<StudentExamDetail />} />
                       <Route path="/accommodations" element={<Accommodations />} />
                       <Route path="/accommodations/new" element={<AccommodationForm />} />
                       <Route path="/accommodations/review" element={<AccommodationReview />} />

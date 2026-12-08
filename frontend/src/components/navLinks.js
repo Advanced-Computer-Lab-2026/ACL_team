@@ -160,18 +160,6 @@ export const NAV_LINKS = [
     roles: ["student", "advisor", "coordinator", "administrator"],
   },
   {
-    to: "/exams",
-    label: "My Exams",
-    icon: ClipboardCheck,
-    roles: ["student"],
-  },
-  {
-    to: "/exams/manage",
-    label: "Exams",
-    icon: ClipboardCheck,
-    roles: ["coordinator"],
-  },
-  {
     to: "/accommodations",
     label: "Special Arrangements",
     icon: Accessibility,
