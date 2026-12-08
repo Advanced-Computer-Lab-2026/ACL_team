@@ -6,6 +6,7 @@ import {
   ClipboardList,
   FolderKanban,
   GraduationCap,
+  HandHelping,
   History,
   LayoutDashboard,
   ListChecks,
@@ -317,6 +318,28 @@ export const NAV_LINKS = [
     studentTypes: ["advising"],
   },
 
+  // Sprint 3 - Peer tutoring
+  {
+    to: "/tutoring",
+    label: "Peer tutoring",
+    icon: HandHelping,
+    roles: ["student"],
+  },
+
+  {
+    to: "/tutoring/overview",
+    label: "Tutoring overview",
+    icon: HandHelping,
+    roles: ["coordinator"],
+  },
+
+  {
+    to: "/tutoring/applications",
+    label: "Tutor applications",
+    icon: HandHelping,
+    roles: ["coordinator"],
+  },
+
   {
     to: "/notifications",
     label: "Notifications",
@@ -388,6 +411,15 @@ export const NAV_GROUPS = [
     icon: BookOpen,
     roles: ["administrator"],
     paths: ["/offerings", "/course-catalogue", "/terms"],
+  },
+  {
+    // Sprint 3 - Peer tutoring: the overview (flow step 8) and the applications (steps 2, 6, 7)
+    id: "tutoring",
+    label: "Peer tutoring",
+    icon: HandHelping,
+    roles: ["coordinator"],
+    paths: ["/tutoring/overview", "/tutoring/applications"],
+    labels: { "/tutoring/overview": "Overview", "/tutoring/applications": "Tutor applications" },
   },
 
   /* ------------------------------------------------------------- students */

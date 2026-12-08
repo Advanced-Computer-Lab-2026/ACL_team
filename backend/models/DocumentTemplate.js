@@ -22,6 +22,11 @@ export const PLACEHOLDERS = {
   expectedGraduation: { label: "Expected graduation term", sample: "Summer 2027", needsRule: "acceptedGraduationPlan" },
   advisorName: { label: "Advisor name", sample: "Dr. Sara Mahmoud", needsRule: "hasAdvisor" },
   recommendationText: { label: "Text written by the advisor", sample: "(the advisor's recommendation)", needsApprover: "advisor" },
+  // Peer tutoring (Sprint 3): the tutor's completed sessions, as on their tutoring record
+  tutoringCourses: { label: "Courses tutored", sample: "CSEN 301 (Data Structures and Algorithms), CSEN 403 (Algorithms)", needsRule: "hasTutored" },
+  tutoringSessions: { label: "Tutoring sessions completed", sample: "11", needsRule: "hasTutored" },
+  tutoringHours: { label: "Hours tutored", sample: "16.5", needsRule: "hasTutored" },
+  tutoringRating: { label: "Average learner rating", sample: "4.5 out of 5 from 4 ratings", needsRule: "hasTutored" },
 };
 
 const documentTemplateSchema = new mongoose.Schema(

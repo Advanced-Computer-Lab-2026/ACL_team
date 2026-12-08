@@ -1,5 +1,6 @@
 /*
-| The six official documents of the university system (feature 4) and the wording of each. Chosen because a student
+| The official documents of the university system (feature 4) and the wording of each: six general ones and the
+| peer tutoring certificate. Chosen because a student
 | really shows them to someone outside the university: an embassy, an employer, another university, a sponsor.
 | Fees are in EGP and are only a starting point: the Administrator changes everything in the database.
 */
@@ -87,6 +88,22 @@ export const DOCUMENTS = [
     template: {
       title: "Academic Recommendation Letter",
       body: "To whom it may concern,\n\nI have advised {{studentName}}, student ID {{studentId}}, of the {{faculty}}.\n\n{{recommendationText}}\n\n{{advisorName}}\nAcademic Advisor\n\nIssued on {{issueDate}} for: {{purpose}}.\n\nDocument ID: {{documentId}}",
+    },
+  },
+  // Peer tutoring (Sprint 3): the hours and courses come from the tutor's completed sessions
+  {
+    key: "peer-tutoring-certificate",
+    name: "Peer Tutoring Certificate",
+    description: "Certifies the courses you tutored and your tutoring hours. Reviewed by the Coordinator.",
+    fee: 0,
+    eligibility: ["activeStudent", "hasTutored"],
+    approvalFlow: ["coordinator"],
+    validityDays: null,
+    requiresPurpose: false,
+    disclosedFields: ["studentName", "studentId", "issueDate"],
+    template: {
+      title: "Peer Tutoring Certificate",
+      body: "This is to certify that {{studentName}}, student ID {{studentId}}, of the {{faculty}}, served as a peer tutor at the German University in Cairo, approved by the Coordinator.\n\nCourses tutored: {{tutoringCourses}}.\n\n{{studentName}} completed {{tutoringSessions}} tutoring sessions, a total of {{tutoringHours}} hours of tutoring. Average learner rating: {{tutoringRating}}.\n\nIssued on {{issueDate}}.\n\nDocument ID: {{documentId}}",
     },
   },
 ];

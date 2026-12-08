@@ -18,6 +18,7 @@ import mongoose from "mongoose";
 import { DocumentError } from "./documentConfigService.js";
 import { currentTerm } from "./documentEligibilityService.js";
 import { createNotification } from "./notificationService.js";
+import { tutoringCertificateFacts } from "./peerTutoringService.js";
 
 /*
 | Feature 4: making, keeping and checking the official documents.
@@ -98,6 +99,7 @@ async function buildContent({ request, student, documentId, issuedAt, recommenda
   };
   if (template.body.includes("{{registeredCourses}}")) text.registeredCourses = await registeredCourses(student._id);
   if (template.body.includes("{{expectedGraduation}}")) text.expectedGraduation = await expectedGraduation(student._id);
+  if (/\{\{tutoring\w+\}\}/.test(template.body)) Object.assign(text, await tutoringCertificateFacts(student._id));
 
   const paragraphs = [];
   let table;

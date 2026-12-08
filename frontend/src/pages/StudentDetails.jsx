@@ -3,7 +3,8 @@ import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { useAuth } from "../context/useAuth.js";
 import AdvisingSummary from "../components/AdvisingSummary.jsx";
 import ScheduleHistoryTable from "../components/ScheduleHistoryTable.jsx";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import TutoringAssignments from "../components/TutoringAssignments.jsx";
 import StudentAdvisingDetails from "./StudentAdvisingDetails.jsx";
 import Schedule from "./Schedule.jsx";
 import StudentPreferences from "./StudentPreferences.jsx";
@@ -18,7 +19,9 @@ function StudentDetails() {
   const toast = useToast();
   const { user } = useAuth();
   const { studentId } = useParams();
-  const [tab, setTab] = useState("overview");
+  // ?tab=tutoring (from a tutoring notification) opens that tab
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState(searchParams.get("tab") === "tutoring" ? "tutoring" : "overview");
   const navigate = useNavigate();
 
   const [student, setStudent] = useState(null);
@@ -153,6 +156,7 @@ function StudentDetails() {
             ["extraHours", "Extra hours"],
             ["schedule", "Schedule"],
             ["preferences", "Preferences"],
+            ["tutoring", "Tutoring"],
           ].map(([id, label]) => (
             <button
               key={id}
@@ -182,6 +186,8 @@ function StudentDetails() {
       )}
       {tab === "schedule" && <Schedule studentId={student.studentId} embedded />}
       {tab === "preferences" && <StudentPreferences studentId={student.id} embedded />}
+      {/* Sprint 3 - Peer tutoring, flow step 4 */}
+      {tab === "tutoring" && <TutoringAssignments studentId={student.id} />}
 
       {tab === "overview" && (
       <section className="sd-card">

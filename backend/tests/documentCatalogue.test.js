@@ -12,6 +12,8 @@ import GraduationPlan from "../models/GraduationPlan.js";
 import StudentSchedule from "../models/StudentSchedule.js";
 import DocumentTemplate from "../models/DocumentTemplate.js";
 import DocumentType from "../models/DocumentType.js";
+import TutorProfile from "../models/TutorProfile.js";
+import TutoringSession from "../models/TutoringSession.js";
 import documentRoutes from "../routes/documentRoutes.js";
 import authenticate from "../middleware/authenticate.js";
 import { signToken } from "../services/authService.js";
@@ -57,6 +59,9 @@ describe("Official documents - student catalogue", { concurrency: false }, () =>
     for (const s of [ready, probation]) await StudentSchedule.create({ student: s._id, term: term._id, studentType: "advising", status: "Draft", courses: [course._id] });
     for (const s of [ready, probation]) await AcademicRecord.create({ student: s._id, course: course._id, courseCode: "CSEN 603", academicYear: "2025/2026", season: "Winter", status: "passed", grade: "B", gradePoints: 2.7, creditHours: 4 });
     await GraduationPlan.create({ student: ready._id, advisor: advisor._id, status: "Accepted", assignments: [] });
+    // The ready student is also a peer tutor with one completed session (peer tutoring certificate)
+    await TutorProfile.create({ student: ready._id, requestedHours: 3, maxHours: 3, courses: [{ course: course._id, courseCode: "CSEN 603", grade: "B", status: "Approved" }] });
+    await TutoringSession.create({ tutor: ready._id, learner: probation._id, course: course._id, courseCode: "CSEN 603", topic: "Testing", date: "2026-12-01", period: 1, startsAt: new Date(Date.now() - 3 * day), endsAt: new Date(Date.now() - 3 * day + 90 * 60 * 1000), status: "Completed", completedAt: new Date() });
 
     await DocumentType.init();
     await DocumentTemplate.init();
@@ -86,7 +91,7 @@ describe("Official documents - student catalogue", { concurrency: false }, () =>
   test("a student sees every active document with its fee, how it is issued and how long it lasts", async () => {
     const res = await catalogue("ready@student.guc.edu.eg");
     assert.equal(res.status, 200);
-    assert.equal(res.body.documents.length, 6);
+    assert.equal(res.body.documents.length, 7);
 
     const transcript = entry(res, "official-transcript");
     assert.equal(transcript.fee, 150);
@@ -122,6 +127,7 @@ describe("Official documents - student catalogue", { concurrency: false }, () =>
     assert.deepEqual(unmet(entry(res, "official-transcript")), ["hasGradedCourses"]);
     assert.deepEqual(unmet(entry(res, "expected-graduation-letter")).sort(), ["acceptedGraduationPlan", "hasAdvisor"]);
     assert.deepEqual(unmet(entry(res, "recommendation-letter")).sort(), ["hasAdvisor", "hasGradedCourses"]);
+    assert.deepEqual(unmet(entry(res, "peer-tutoring-certificate")), ["hasTutored"]);
   });
 
   test("a graduation plan that is not accepted does not count", async () => {
@@ -145,7 +151,7 @@ describe("Official documents - student catalogue", { concurrency: false }, () =>
     const res = await catalogue("ready@student.guc.edu.eg");
     assert.equal(entry(res, "enrollment-certificate"), undefined);
     assert.equal(entry(res, "recommendation-letter"), undefined);
-    assert.equal(res.body.documents.length, 4);
+    assert.equal(res.body.documents.length, 5);
     await DocumentType.updateOne({ key: "enrollment-certificate" }, { active: true });
     await DocumentTemplate.updateOne({ key: "recommendation-letter" }, { active: true });
   });

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Check, X } from "lucide-react";
+import { Check, MessageCircleQuestion, X } from "lucide-react";
 
+import ExplainedButton from "../components/ExplainedButton.jsx";
 import { decideOnRequest, getReviewRequest } from "../services/documentService.js";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import "../styles/course-projects.css";
@@ -18,12 +19,6 @@ const formatDate = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeri
 const egp = (n) => `${Number(n).toLocaleString("en-GB", { maximumFractionDigits: 2 })} EGP`;
 const ROLE = { advisor: "Advisor", coordinator: "Coordinator" };
 
-const CHOICES = [
-  ["approve", "Approve"],
-  ["moreInfo", "Ask for more information"],
-  ["reject", "Reject"],
-];
-
 function DocumentReviewDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -31,7 +26,6 @@ function DocumentReviewDetail() {
   const confirm = useConfirm();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
-  const [choice, setChoice] = useState("approve");
   const [reason, setReason] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,11 +45,12 @@ function DocumentReviewDetail() {
   if (!data) return <div className="cp-page"><p className="cp-note">Loading...</p></div>;
 
   const { request: r, student: s } = data;
-  const needsReason = choice !== "approve";
-  const ready = !busy && (!needsReason || reason.trim().length >= 5) && (choice !== "approve" || !data.needsRecommendation || text.trim().length >= 40);
+  // Rejecting or asking a question needs a message for the student; an advisor's letter needs the recommendation
+  const reasonMissing = reason.trim().length < 5 ? "Write a message for the student first (at least 5 characters)." : null;
+  const letterMissing = data.needsRecommendation && text.trim().length < 40 ? "Write your recommendation first (at least 40 characters)." : null;
 
-  async function submit(event) {
-    event.preventDefault();
+  async function decide(choice) {
+    const needsReason = choice !== "approve";
     const refund = r.fee > 0 && choice === "reject" ? ` ${egp(r.fee)} will be given back to the student.` : "";
     const ok = await confirm({
       title: choice === "approve" ? "Approve this request?" : choice === "reject" ? "Reject this request?" : "Ask the student for more information?",
@@ -152,34 +147,32 @@ function DocumentReviewDetail() {
       )}
 
       {data.canAct ? (
-        <form onSubmit={submit} className="dc-section dc-decide" style={{ marginTop: 12 }}>
+        <section className="dc-section dc-decide" style={{ marginTop: 12 }}>
           <h3>Your decision</h3>
-          <div className="dc-chips" role="radiogroup" aria-label="Decision">
-            {CHOICES.map(([key, label]) => (
-              <button key={key} type="button" role="radio" aria-checked={choice === key} className={`dc-chip${choice === key ? " on" : ""}`} onClick={() => setChoice(key)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          {choice === "approve" && data.needsRecommendation && (
+          {data.needsRecommendation && (
             <label>
-              <span>Your recommendation (printed on the letter)</span>
+              <span>Your recommendation (printed on the letter, needed to approve)</span>
               <textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} maxLength={1500} placeholder="Write about the student's work, in at least 40 characters." />
             </label>
           )}
-          {needsReason && (
-            <label>
-              <span>{choice === "reject" ? "Why is it rejected? The student will read this." : "What do you need from the student?"}</span>
-              <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="At least 5 characters" />
-            </label>
-          )}
-          <div className="dc-card-actions">
-            <Link to="/documents/review" className="button secondary">Cancel</Link>
-            <button type="submit" className={`button ${choice === "reject" ? "danger" : "primary"}`} disabled={!ready}>
-              {busy ? "Please wait..." : choice === "approve" ? "Approve" : choice === "reject" ? "Reject" : "Send question"}
-            </button>
+          <label>
+            <span>Message to the student (needed to reject or to ask a question)</span>
+            <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="For example: please upload your passport copy, or why the request is rejected." />
+          </label>
+          <div className="dc-card-actions dc-decide-actions">
+            <Link to="/documents/review" className="button secondary">Back to the requests</Link>
+            <span className="dc-decide-gap" />
+            <ExplainedButton className="button secondary" busy={busy} disabledReason={reasonMissing} warningTitle="Message needed" onClick={() => decide("moreInfo")}>
+              <MessageCircleQuestion size={15} aria-hidden="true" /> Ask for more information
+            </ExplainedButton>
+            <ExplainedButton className="button reject" busy={busy} disabledReason={reasonMissing} warningTitle="Message needed" onClick={() => decide("reject")}>
+              <X size={15} aria-hidden="true" /> Reject
+            </ExplainedButton>
+            <ExplainedButton className="button approve" busy={busy} disabledReason={letterMissing} warningTitle="Recommendation needed" onClick={() => decide("approve")}>
+              <Check size={15} aria-hidden="true" /> Approve
+            </ExplainedButton>
           </div>
-        </form>
+        </section>
       ) : (
         <p className="cp-note">{data.waitingForStudent ? "This request is waiting for the student to answer your question." : "This request is not waiting for you."}</p>
       )}

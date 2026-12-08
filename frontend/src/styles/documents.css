@@ -189,7 +189,7 @@
 .dc-seg button:focus-visible, .dc-link:focus-visible, .dc-field:focus-visible, .dc-filter:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 
 /* free document page */
-.dc-card-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); }
+.dc-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); }
 .dc-card-actions .button { text-decoration: none; min-width: 120px; text-align: center; }
 .dc-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .dc-next li { display: flex; align-items: flex-start; gap: 10px; font-size: 0.9rem; }
@@ -203,6 +203,10 @@
 .dc-checks li.met { color: #1f7a49; }
 .dc-decide textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; resize: vertical; }
 .dc-decide label { display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600; }
+/* Back on the left, the three decisions on the right */
+.dc-decide-actions { align-items: center; }
+.dc-decide-actions .dc-decide-gap { flex: 1; }
+.dc-decide-actions .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
 .button.danger { background: #b3302c; border-color: #b3302c; color: #fff; }
 .dc-card header .dc-state { margin: 0; padding: 3px 9px; font-size: 0.78rem; }
 .dc-reply { display: grid; gap: 6px; }

@@ -18,6 +18,8 @@ export const ELIGIBILITY_RULES = {
   hasGradedCourses: { label: "Has graded courses", description: "The student has at least one graded course on their transcript." },
   acceptedGraduationPlan: { label: "Accepted graduation plan", description: "The student has a graduation plan accepted by the Coordinator." },
   hasAdvisor: { label: "Has an advisor", description: "An advisor is assigned to the student." },
+  // Peer tutoring (Sprint 3): for the tutoring certificate
+  hasTutored: { label: "Has tutored", description: "The student is an approved peer tutor with at least one completed tutoring session." },
 };
 
 // What a public QR scan may show besides the type, issuer and status, which are always shown

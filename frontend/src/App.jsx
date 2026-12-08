@@ -81,6 +81,10 @@ import GraduationPlanReviewDetail from "./pages/GraduationPlanReviewDetail.jsx";
 import MyGraduationPlan from "./pages/MyGraduationPlan.jsx";
 // Member 7 - Exit exams (Reqs 108, 109, 115)
 import ExitExamRequests from "./pages/ExitExamRequests.jsx";
+// Sprint 3 - Peer tutoring
+import PeerTutoring from "./pages/PeerTutoring.jsx";
+import TutorApplications from "./pages/TutorApplications.jsx";
+import TutoringOverview from "./pages/TutoringOverview.jsx";
 
 // Schedule Templates - Req 28 + Req 29
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
@@ -594,6 +598,11 @@ function App() {
                         path="/exit-exams"
                         element={<ExitExamRequests />}
                       />
+
+                      {/* Sprint 3 - Peer tutoring */}
+                      <Route path="/tutoring" element={<PeerTutoring />} />
+                      <Route path="/tutoring/applications" element={<TutorApplications />} />
+                      <Route path="/tutoring/overview" element={<TutoringOverview />} />
 
 
                       {/* =========================
