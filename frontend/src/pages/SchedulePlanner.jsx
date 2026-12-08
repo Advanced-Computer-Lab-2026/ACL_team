@@ -4,6 +4,7 @@ import { ArrowRight, Sparkles } from "lucide-react";
 
 import { AgentThinking, Orb } from "../components/AgentOrb.jsx";
 import { message } from "../components/accommodationBits.jsx";
+import { useAuth } from "../context/useAuth.js";
 import { getPlan } from "../services/accessibilityService.js";
 import "../styles/campus-map.css";
 import "../styles/course-projects.css";
@@ -14,7 +15,7 @@ import "../styles/documents.css";
 | other groups of the same course that still have a seat, and measures each one. Kairos picks the best for the student
 | and says why. It is advice: moving the student still goes through the usual swap process.
 */
-const AGENT = { name: "Kairos", role: "Schedule Planner", color: "#7b4aa0" };
+const plannerName = (user) => (user?.role === "coordinator" ? "Mohsen" : user?.role === "advisor" ? `${String(user.fullName ?? "").replace(/^(Dr\.?|Prof\.?|Eng\.?)\s+/i, "").split(/\s+/)[0] || "Advisor"} 2` : "Planner");
 const STEPS = ["Reading the timetable", "Measuring the breaks", "Trying other groups", "Choosing the best week"];
 const at = (g) => (g ? `${g.day.slice(0, 3)} ${g.startTime}` : "");
 
@@ -51,6 +52,8 @@ function PlanCard({ plan, before, best }) {
 
 export default function SchedulePlanner() {
   const { studentId } = useParams();
+  const { user } = useAuth();
+  const AGENT = { name: plannerName(user), role: "Schedule Planner", color: "#7b4aa0" };
   const [state, setState] = useState("idle");
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState("");

@@ -16,7 +16,7 @@ export async function cancelCross(id) {
   return (await api.post(`/accessibility/cross/${id}/cancel`)).data;
 }
 
-// Karim, the Schedule Planner
+// The Schedule Planner (Mohsen for the Coordinator, "<first name> 2" for advisors)
 export async function getPlan(studentId) {
   return (await api.get("/accessibility/plan", { params: studentId ? { student: studentId } : {} })).data;
 }

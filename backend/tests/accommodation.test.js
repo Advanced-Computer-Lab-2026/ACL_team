@@ -175,7 +175,7 @@ describe("Special arrangements requests", { concurrency: false }, () => {
     assert.equal((await call("GET", `/${made.body.request.id}`, ADV)).body.analysis, null);
     // the advisor does, and it was read only once
     const seen = await call("POST", `/${made.body.request.id}/analyze`, ADV, {});
-    assert.equal(seen.body.analysis.agent.name, "Verity");
+    assert.equal(seen.body.analysis.agent.name, "Tabahy");
     assert.equal(seen.body.analysis.stampPresent, true);
     assert.equal(seen.body.analysis.accepted, true);
     assert.equal(seen.body.analysis.matchesStudent, true);

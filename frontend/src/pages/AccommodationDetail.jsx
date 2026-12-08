@@ -133,13 +133,13 @@ export default function AccommodationDetail() {
 
       {staff && r.hasEvidence && (
         <div className="dc-analysis">
-          {analyzing && <AgentThinking agent={{ name: "Verity", role: "Medical Excuse Analyst", color: "#2a7f9e" }} />}
+          {analyzing && <AgentThinking agent={{ name: "Tabahy", role: "Medical Excuse Analyst", color: "#2a7f9e" }} />}
           {!analyzing && !analysis && (
             <div className="ag-panel" style={{ "--agent": "#2a7f9e" }}>
               <Orb state="idle" />
               <div>
-                <p className="ag-who"><b>Verity</b> · Medical Excuse Analyst</p>
-                <p className="ag-body">Verity can read the excuse and check the stamp, the signature and the dates.</p>
+                <p className="ag-who"><b>Tabahy</b> · Medical Excuse Analyst</p>
+                <p className="ag-body">Tabahy can read the excuse and check the stamp, the signature and the dates.</p>
               </div>
               <button type="button" className="button primary" style={{ marginLeft: "auto" }} onClick={analyze}>Analyze the excuse</button>
             </div>
