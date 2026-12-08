@@ -217,3 +217,7 @@ li.ac-cross-card { cursor: default; }
 .sc-opts em { font-style: normal; font-size: 0.68rem; font-weight: 800; color: var(--blue); }
 .sc-attend { justify-self: start; }
 .sc-allgood { display: flex; align-items: center; gap: 8px; margin: 0; color: #1f7a49; font-weight: 700; font-size: 0.9rem; }
+
+.sc-week { display: grid; gap: 8px; padding-top: 4px; }
+.sc-week-title { margin: 0; font-weight: 800; font-size: 0.9rem; }
+.sc-break.static { cursor: default; }

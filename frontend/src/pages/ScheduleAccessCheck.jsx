@@ -92,7 +92,8 @@ export default function ScheduleAccessCheck({ compact = false }) {
 
   // The short version for a normal student: each class that is hard to reach, with the other times to pick from
   if (compact) {
-    if (!cross?.eligible) return null;
+    if (!data) return null;
+    const normal = Boolean(cross?.eligible);
     const pickOf = (it) => picks[it.slot.id] ?? it.options[0]?.slot.id;
     async function attend(it) {
       setBusy(true);
@@ -111,15 +112,16 @@ export default function ScheduleAccessCheck({ compact = false }) {
       <section className="dc-section ad-classes sc-compact">
         <h3>Your classes</h3>
         {error && <p className="error-message" role="alert">{error}</p>}
-        {cross.active.map((a) => (
+        {!normal && <p className="sc-allgood"><CheckCircle2 size={18} aria-hidden="true" /> Your advisor looks after your schedule and the walking between your classes.</p>}
+        {normal && cross.active.map((a) => (
           <div key={a.id} className="sc-fixcard done">
             <CheckCircle2 size={18} aria-hidden="true" />
             <span><b>{a.course} {a.type}: group {a.group} instead of group {a.replaces}</b><small>{a.day} {a.startTime}–{a.endTime} · {a.room} · {a.instructor} · until {dateText(a.until)}</small></span>
             <button type="button" className="ep-link" onClick={() => undo(a.id)}>Go back</button>
           </div>
         ))}
-        {cross.items.length === 0 && cross.active.length === 0 && <p className="sc-allgood"><CheckCircle2 size={18} aria-hidden="true" /> All your classes are easy to reach.</p>}
-        {cross.items.map((it) => (
+        {normal && cross.items.length === 0 && cross.active.length === 0 && <p className="sc-allgood"><CheckCircle2 size={18} aria-hidden="true" /> All your classes are easy to reach.</p>}
+        {normal && cross.items.map((it) => (
           <section key={it.slot.id} className="sc-fixcard">
             <div className="sc-fixcard-head">
               <TriangleAlert size={18} aria-hidden="true" />
@@ -144,6 +146,7 @@ export default function ScheduleAccessCheck({ compact = false }) {
             )}
           </section>
         ))}
+        <WeekList data={data} />
       </section>
     );
   }
@@ -303,6 +306,45 @@ export default function ScheduleAccessCheck({ compact = false }) {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+// Read-only week for students: the classes of one day at a time, with the break and the walk between them
+function WeekList({ data }) {
+  const [day, setDay] = useState(data.days[0]?.day ?? "");
+  const shown = data.days.find((d) => d.day === day) ?? data.days[0];
+  if (!shown) return null;
+  const hasProblem = (d) => data.problemList.some((p) => p.day === d);
+  return (
+    <div className="sc-week">
+      <p className="sc-week-title">Your week</p>
+      <div className="sc-days" role="tablist" aria-label="Day">
+        {data.days.map((d) => (
+          <button key={d.day} type="button" role="tab" aria-selected={shown.day === d.day} className={`${shown.day === d.day ? "on" : ""}${hasProblem(d.day) ? " warn" : ""}`} onClick={() => setDay(d.day)}>{short(d.day)}{hasProblem(d.day) && <i aria-label="has a problem" />}</button>
+        ))}
+      </div>
+      <ol className="sc-timeline">
+        {shown.slots.map((sl, i) => {
+          const t = shown.transitions[i - 1];
+          const info = t && (data.mode === "stepfree" ? t.stepfree : t.walk);
+          return (
+            <li key={sl.id}>
+              {t && (
+                <div className={`sc-break static ${t.closedEnd ? "bad" : STATUS[t.status][1]}`}>
+                  <b>{t.closedEnd ? "Room has steps" : t.gapMinutes < 0 ? "Overlap" : STATUS[t.status][0]}</b>
+                  <span>{t.gapMinutes < 0 ? `${-t.gapMinutes} min` : `${t.gapMinutes} min break`}{t.closedEnd ? "" : ` · ${t.fromRoom === t.toRoom ? "same room" : info?.ok ? `${info.minutes} min walk · ${info.meters} m` : "no route"}`}</span>
+                </div>
+              )}
+              <div className={`sc-class${sl.crossId ? " temp" : ""}`}>
+                <time>{sl.startTime}<br />{sl.endTime}</time>
+                <span><b>{sl.courseCode} {sl.type}</b><small>{sl.instructor || `Group ${sl.groupNumber}`}{sl.crossId ? ` · group ${sl.groupNumber} instead of ${sl.replacesGroup}` : ""}</small></span>
+                <em>{sl.room}</em>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
