@@ -110,17 +110,20 @@ export default function ScheduleAccessCheck({ compact = false }) {
     }
     return (
       <section className="dc-section ad-classes sc-compact">
-        <h3>Your classes</h3>
+        <div className="sc-head">
+          <h3>Your classes</h3>
+          {normal && <span className={`sc-chip ${cross.items.length ? "wait" : "ok"}`}>{cross.items.length ? `${cross.items.length} to fix` : cross.active.length ? "Group changed" : "All easy to reach"}</span>}
+        </div>
         {error && <p className="error-message" role="alert">{error}</p>}
         {!normal && <p className="sc-allgood"><CheckCircle2 size={18} aria-hidden="true" /> Your advisor looks after your schedule and the walking between your classes.</p>}
         {normal && cross.active.map((a) => (
           <div key={a.id} className="sc-fixcard done">
-            <CheckCircle2 size={18} aria-hidden="true" />
-            <span><b>{a.course} {a.type}: group {a.group} instead of group {a.replaces}</b><small>{a.day} {a.startTime}–{a.endTime} · {a.room} · {a.instructor} · until {dateText(a.until)}</small></span>
-            <button type="button" className="ep-link" onClick={() => undo(a.id)}>Go back</button>
+            <Shuffle size={18} aria-hidden="true" />
+            <span><b>{a.course} {a.type} moved to group {a.group}</b><small>{a.day} {a.startTime}–{a.endTime} · {a.room} · until {dateText(a.until)}</small></span>
+            <button type="button" className="button secondary sc-back" onClick={() => undo(a.id)}>Go back</button>
           </div>
         ))}
-        {normal && cross.items.length === 0 && cross.active.length === 0 && <p className="sc-allgood"><CheckCircle2 size={18} aria-hidden="true" /> All your classes are easy to reach.</p>}
+        {normal && cross.items.length === 0 && cross.active.length === 0 && <p className="sc-allgood"><CheckCircle2 size={18} aria-hidden="true" /> You can get to every class in time.</p>}
         {normal && cross.items.map((it) => (
           <section key={it.slot.id} className="sc-fixcard">
             <div className="sc-fixcard-head">
@@ -278,7 +281,7 @@ export default function ScheduleAccessCheck({ compact = false }) {
                           )}
                           <div className={`sc-class${sl.crossId ? " temp" : ""}`}>
                             <time>{sl.startTime}<br />{sl.endTime}</time>
-                            <span><b>{sl.courseCode} {sl.type}</b><small>{sl.instructor || `Group ${sl.groupNumber}`}{sl.crossId ? ` · group ${sl.groupNumber} instead of ${sl.replacesGroup}` : ""}</small></span>
+                            <span><b>{sl.courseCode} {sl.type}</b><small>{sl.instructor || `Group ${sl.groupNumber}`}{sl.crossId ? " · changed group" : ""}</small></span>
                             <em className={sl.stepFree === false && data.mode === "stepfree" ? "bad" : ""}>{sl.room}</em>
                           </div>
                         </li>
@@ -318,7 +321,6 @@ function WeekList({ data }) {
   const hasProblem = (d) => data.problemList.some((p) => p.day === d);
   return (
     <div className="sc-week">
-      <p className="sc-week-title">Your week</p>
       <div className="sc-days" role="tablist" aria-label="Day">
         {data.days.map((d) => (
           <button key={d.day} type="button" role="tab" aria-selected={shown.day === d.day} className={`${shown.day === d.day ? "on" : ""}${hasProblem(d.day) ? " warn" : ""}`} onClick={() => setDay(d.day)}>{short(d.day)}{hasProblem(d.day) && <i aria-label="has a problem" />}</button>
@@ -332,13 +334,13 @@ function WeekList({ data }) {
             <li key={sl.id}>
               {t && (
                 <div className={`sc-break static ${t.closedEnd ? "bad" : STATUS[t.status][1]}`}>
-                  <b>{t.closedEnd ? "Room has steps" : t.gapMinutes < 0 ? "Overlap" : STATUS[t.status][0]}</b>
-                  <span>{t.gapMinutes < 0 ? `${-t.gapMinutes} min` : `${t.gapMinutes} min break`}{t.closedEnd ? "" : ` · ${t.fromRoom === t.toRoom ? "same room" : info?.ok ? `${info.minutes} min walk · ${info.meters} m` : "no route"}`}</span>
+                  <i aria-hidden="true" />
+                  <span>{t.closedEnd ? "Room has steps" : t.gapMinutes < 0 ? `Overlap of ${-t.gapMinutes} min` : `${t.gapMinutes} min break`}{t.closedEnd ? "" : ` · ${t.fromRoom === t.toRoom ? "same room" : info?.ok ? `${info.minutes} min walk` : "no route"}`}{!t.closedEnd && t.status !== "ok" && t.gapMinutes >= 0 ? <b> · {STATUS[t.status][0]}</b> : null}</span>
                 </div>
               )}
               <div className={`sc-class${sl.crossId ? " temp" : ""}`}>
                 <time>{sl.startTime}<br />{sl.endTime}</time>
-                <span><b>{sl.courseCode} {sl.type}</b><small>{sl.instructor || `Group ${sl.groupNumber}`}{sl.crossId ? ` · group ${sl.groupNumber} instead of ${sl.replacesGroup}` : ""}</small></span>
+                <span><b>{sl.courseCode} {sl.type}</b><small>{sl.instructor || `Group ${sl.groupNumber}`}{sl.crossId ? " · changed group" : ""}</small></span>
                 <em>{sl.room}</em>
               </div>
             </li>

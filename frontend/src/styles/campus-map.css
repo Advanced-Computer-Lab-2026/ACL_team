@@ -229,3 +229,29 @@ li.ac-cross-card { cursor: default; }
 .pl-changes li small { color: var(--muted); font-size: 0.74rem; }
 .pl-others summary { cursor: pointer; color: var(--blue); font-weight: 700; font-size: 0.88rem; padding: 4px 0; }
 .pl-others-grid { display: grid; gap: 10px; margin-top: 8px; }
+
+/* Student view: one calm card (header chip, changed-group row, one day at a time) */
+.sc-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sc-head h3 { margin: 0; }
+.sc-chip { padding: 3px 11px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; }
+.sc-chip.ok { background: rgba(46, 157, 98, 0.12); color: #1f7a49; }
+.sc-chip.wait { background: rgba(201, 138, 26, 0.14); color: #8a5f0c; }
+.sc-fixcard.done { background: rgba(123, 74, 160, 0.06); }
+.sc-back { padding: 6px 14px; font-size: 0.82rem; }
+.sc-compact .sc-week { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--border); gap: 10px; }
+.sc-compact .sc-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0; padding: 3px; border-radius: 999px; background: color-mix(in srgb, var(--blue) 7%, transparent); }
+.sc-compact .sc-days button { border: 0; padding: 7px 0; color: var(--text); font-weight: 700; }
+.sc-compact .sc-days button.on { background: var(--blue); color: #fff; box-shadow: 0 2px 6px color-mix(in srgb, var(--blue) 30%, transparent); }
+.sc-compact .sc-days i { top: 4px; right: 22%; }
+.sc-compact .sc-timeline { gap: 0; }
+.sc-compact .sc-class { padding: 10px 14px; border-radius: 12px; background: var(--surface); }
+.sc-compact .sc-class time { white-space: nowrap; font-size: 0.78rem; }
+.sc-compact .sc-class span b { font-size: 0.92rem; }
+.sc-break.static { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: auto; margin: 0 0 0 22px; padding: 6px 0 6px 14px; border: 0; border-left: 2px dashed color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 0; background: none; font-size: 0.76rem; }
+.sc-break.static i { width: 8px; height: 8px; border-radius: 50%; background: #2e9d62; flex: none; }
+.sc-break.static.wait i { background: #c98a1a; }
+.sc-break.static.bad i { background: #b3302c; }
+.sc-break.static span { color: var(--muted); }
+.sc-break.static span b { font-weight: 800; }
+.sc-break.static.wait span b { color: #8a5f0c; }
+.sc-break.static.bad span, .sc-break.static.bad span b { color: #b3302c; }
