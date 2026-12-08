@@ -86,6 +86,13 @@ import ExitExamRequests from "./pages/ExitExamRequests.jsx";
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
 import ScheduleHistoryPage from "./pages/ScheduleHistoryPage.jsx";
 import Sidebar, { SidebarRail } from "./components/Sidebar";
+import Accommodations from "./pages/Accommodations.jsx";
+import AccommodationForm from "./pages/AccommodationForm.jsx";
+import AccommodationReview from "./pages/AccommodationReview.jsx";
+import AccommodationDetail from "./pages/AccommodationDetail.jsx";
+import ScheduleAccessCheck from "./pages/ScheduleAccessCheck.jsx";
+import SchedulePlanner from "./pages/SchedulePlanner.jsx";
+import CampusMapPage from "./pages/CampusMapPage.jsx";
 import MandatoryRemovalRequests from "./pages/MandatoryRemovalRequests";
 function Placeholder({ title }) {
   return (
@@ -313,6 +320,15 @@ function App() {
                         path="/course-projects"
                         element={<CourseProjects />}
                       />
+
+                      <Route path="/campus-map" element={<CampusMapPage />} />
+                      <Route path="/accessibility/schedule" element={<ScheduleAccessCheck />} />
+                      <Route path="/accessibility/schedule/:studentId" element={<ScheduleAccessCheck />} />
+                      <Route path="/accessibility/planner/:studentId" element={<SchedulePlanner />} />
+                      <Route path="/accommodations" element={<Accommodations />} />
+                      <Route path="/accommodations/new" element={<AccommodationForm />} />
+                      <Route path="/accommodations/review" element={<AccommodationReview />} />
+                      <Route path="/accommodations/:id" element={<AccommodationDetail />} />
 
                       <Route
                         path="/documents"

@@ -41,6 +41,9 @@ import calendarRoutes from "./routes/calendarRoutes.js";
 // Login
 import authRoutes from "./routes/authRoutes.js";
 import { issuePendingApproved, sweepExpiry } from "./services/documentIssueService.js";
+import accommodationRoutes from "./routes/accommodationRoutes.js";
+import accessibilityRoutes from "./routes/accessibilityRoutes.js";
+import campusRoutes from "./routes/campusRoutes.js";
 import verifyPage from "./routes/verifyPage.js";
 import verifyRoutes from "./routes/verifyRoutes.js";
 import paymobCallbackRoutes from "./routes/paymobCallbackRoutes.js";
@@ -134,6 +137,9 @@ app.use("/api/project-allocation", projectAllocationRoutes);
 app.use("/api/course-projects", courseProjectRoutes);
 app.use("/api/documents", documentRoutes);
 app.use("/api/verify", verifyRoutes);
+app.use("/api/campus", campusRoutes);
+app.use("/api/accessibility", accessibilityRoutes);
+app.use("/api/accommodations", accommodationRoutes);
 app.use("/verify", verifyPage);
 app.use("/api/advising-schedules", advisingScheduleRoutes);
 

@@ -17,7 +17,6 @@ const message = (err, fallback) => err?.response?.data?.error?.message || err?.r
 const formatDate = (iso) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const egp = (n) => `${Number(n).toLocaleString("en-GB", { maximumFractionDigits: 2 })} EGP`;
 const ROLE = { advisor: "Advisor", coordinator: "Coordinator" };
-const DECISION = { approved: "approved it", rejected: "rejected it", moreInfo: "asked for more information" };
 
 const CHOICES = [
   ["approve", "Approve"],
@@ -36,6 +35,7 @@ function DocumentReviewDetail() {
   const [reason, setReason] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState("details");
 
   useEffect(() => {
     getReviewRequest(id).then(setData).catch((err) => setError(message(err, "The request could not be loaded.")));
@@ -84,50 +84,61 @@ function DocumentReviewDetail() {
         </div>
       </div>
 
-      <div className="dc-sections">
-        <section className="dc-section">
-          <h3>Student</h3>
-          <dl className="dc-facts">
-            <div><dt>Name</dt><dd>{s.name}</dd></div>
-            <div><dt>Student ID</dt><dd>{s.studentId || "-"}</dd></div>
-            <div><dt>Faculty</dt><dd>{s.faculty || "-"}{s.major ? ` (${s.major})` : ""}</dd></div>
-            <div><dt>Semester</dt><dd>{s.semester ?? "-"}</dd></div>
-            <div><dt>GPA</dt><dd>{typeof s.gpa === "number" ? s.gpa.toFixed(2) : "-"}</dd></div>
-            <div><dt>Advisor</dt><dd>{s.advisor || "-"}</dd></div>
-          </dl>
-        </section>
+      <div className="template-tabs" role="tablist">
+        {[["details", "Details"], ["activity", "Activity"]].map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
 
-        <section className="dc-section">
-          <h3>Request</h3>
-          <dl className="dc-facts">
-            <div><dt>Purpose</dt><dd>{r.purpose || "-"}</dd></div>
-            <div><dt>Fee</dt><dd>{r.fee === 0 ? "Free" : `${egp(r.fee)} by ${r.paidBy}`}</dd></div>
-            <div><dt>Route</dt><dd>{r.approvalFlow.map((x) => ROLE[x]).join(" then ")}</dd></div>
-          </dl>
-          <ol className="dc-steps" aria-label="Progress">
-            {r.steps.map((st) => (
-              <li key={st.label} className={st.state}>
-                {st.state === "done" ? <Check size={13} aria-hidden="true" /> : <i aria-hidden="true" />}
-                {st.label}
-              </li>
-            ))}
-          </ol>
-        </section>
+      {tab === "details" && (
+        <div className="dc-sections dc-compact">
+          <section className="dc-section">
+            <h3>Student</h3>
+            <dl className="dc-facts">
+              <div><dt>Name</dt><dd>{s.name}</dd></div>
+              <div><dt>Student ID</dt><dd>{s.studentId || "-"}</dd></div>
+              <div><dt>Faculty</dt><dd>{s.faculty || "-"}{s.major ? ` (${s.major})` : ""}</dd></div>
+              <div><dt>Semester · GPA</dt><dd>{s.semester ?? "-"} · {typeof s.gpa === "number" ? s.gpa.toFixed(2) : "-"}</dd></div>
+              <div><dt>Advisor</dt><dd>{s.advisor || "-"}</dd></div>
+            </dl>
+          </section>
 
-        <section className="dc-section">
-          <h3>Requirements, checked now</h3>
-          <ul className="dc-checks">
-            {data.checks.map((c) => (
-              <li key={c.label} className={c.met ? "met" : "unmet"}>
-                {c.met ? <Check size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />}
-                <span>{c.met ? c.label : c.reason}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+          <section className="dc-section">
+            <h3>Request</h3>
+            <dl className="dc-facts">
+              <div><dt>Purpose</dt><dd>{r.purpose || "-"}</dd></div>
+              <div><dt>Fee</dt><dd>{r.fee === 0 ? "Free" : `${egp(r.fee)} by ${r.paidBy}`}</dd></div>
+              <div><dt>Route</dt><dd>{r.approvalFlow.map((x) => ROLE[x]).join(" then ")}</dd></div>
+            </dl>
+            <ol className="dc-steps inline" aria-label="Progress">
+              {r.steps.map((st) => (
+                <li key={st.label} className={st.state}>
+                  {st.state === "done" ? <Check size={13} aria-hidden="true" /> : <i aria-hidden="true" />}
+                  {st.label}
+                </li>
+              ))}
+            </ol>
+          </section>
 
+          <section className="dc-section">
+            <h3>Requirements, checked now</h3>
+            <ul className="dc-checks">
+              {data.checks.map((c) => (
+                <li key={c.label} className={c.met ? "met" : "unmet"}>
+                  {c.met ? <Check size={14} aria-hidden="true" /> : <X size={14} aria-hidden="true" />}
+                  <span>{c.met ? c.label : c.reason}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      )}
+
+      {tab === "activity" && (
         <section className="dc-section">
-          <h3>What happened so far</h3>
+          <h3>Activity</h3>
           <ol className="cp-timeline">
             {data.history.map((h, i) => (
               <li key={i}>
@@ -137,20 +148,6 @@ function DocumentReviewDetail() {
               </li>
             ))}
           </ol>
-        </section>
-      </div>
-
-      {r.decisions.length > 0 && (
-        <section className="dc-section" style={{ marginTop: 12 }}>
-          <h3>Decisions</h3>
-          <ul className="dc-checks">
-            {r.decisions.map((d, i) => (
-              <li key={i}><span>{d.by || ROLE[d.role]} ({ROLE[d.role]}) {DECISION[d.decision]}{d.reason ? `: ${d.reason}` : ""}</span></li>
-            ))}
-            {r.replies.map((x, i) => (
-              <li key={`r${i}`}><span>Student answered: {x.message}</span></li>
-            ))}
-          </ul>
         </section>
       )}
 

@@ -51,6 +51,8 @@ const slotSchema = new mongoose.Schema(
     startTime: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
     endTime: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
     room: { type: String, required: true, trim: true },
+    // The instructor of this group. Needed so that someone who attends another group for a while can stay with the same instructor
+    instructor: { type: String, trim: true, default: "" },
     maxCapacity: { type: Number, required: true, min: 1 },
     assignedCount: { type: Number, default: 0, min: 0 },
   },
