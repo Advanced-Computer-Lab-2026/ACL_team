@@ -21,9 +21,10 @@ export function Orb({ state = "thinking" }) {
   );
 }
 
-const STEPS = ["Opening the document", "Reading the text", "Looking for the dates", "Looking for the medical stamp", "Checking the signature"];
+const DOC_STEPS = ["Opening the document", "Reading the text", "Looking for the dates", "Looking for the medical stamp", "Checking the signature"];
 
-export function AgentThinking({ agent }) {
+export function AgentThinking({ agent, steps = DOC_STEPS }) {
+  const STEPS = steps;
   const [step, setStep] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setStep((s) => Math.min(s + 1, STEPS.length - 1)), 1100);

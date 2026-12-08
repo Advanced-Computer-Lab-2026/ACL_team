@@ -137,18 +137,6 @@
 li.ac-cross-card { cursor: default; }
 .ac-cross-card span, .ac-cross-card small { color: var(--muted); font-size: 0.8rem; }
 .ac-cross-card.on { border-color: #7b4aa0; background: rgba(123, 74, 160, 0.07); }
-.pl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; }
-.pl-card { display: grid; gap: 8px; align-content: start; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
-.pl-card.best { border-color: #7b4aa0; box-shadow: 0 0 0 2px rgba(123, 74, 160, 0.12); }
-.pl-card h3 { margin: 0; font-size: 1rem; }
-.pl-pick { justify-self: start; padding: 2px 10px; border-radius: 999px; background: #7b4aa0; color: #fff; font-size: 0.72rem; font-weight: 800; }
-.pl-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; list-style: none; margin: 0; padding: 0; }
-.pl-nums li { padding: 6px 4px; border-radius: 10px; background: var(--accent-soft); text-align: center; font-size: 0.74rem; color: var(--muted); }
-.pl-nums b { display: block; font-size: 0.95rem; color: var(--text); }
-.pl-nums .good b { color: #1f7a49; } .pl-nums .worse b { color: #b3302c; }
-.pl-changes { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 0.84rem; }
-.pl-changes li { padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; }
-.pl-changes small { display: block; color: var(--muted); }
 
 /* Walking times page */
 .sc-page { gap: 14px; }
@@ -221,3 +209,23 @@ li.ac-cross-card { cursor: default; }
 .sc-week { display: grid; gap: 8px; padding-top: 4px; }
 .sc-week-title { margin: 0; font-weight: 800; font-size: 0.9rem; }
 .sc-break.static { cursor: default; }
+
+/* Schedule plan page */
+.pl-page { max-width: 820px; }
+.pl-start, .pl-verdict { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 16px; background: color-mix(in srgb, var(--agent, #7b4aa0) 6%, var(--surface)); }
+.pl-start > div, .pl-verdict > div { flex: 1; display: grid; gap: 2px; }
+.pl-start-text, .pl-verdict-text { margin: 0; font-size: 0.9rem; color: var(--muted); }
+.pl-verdict-title { margin: 0; font-size: 1.1rem; font-weight: 800; color: var(--text); }
+.pl-card { display: grid; gap: 10px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.pl-card.best { border-color: #7b4aa0; }
+.pl-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pl-card h3 { margin: 0; font-size: 1rem; }
+.pl-pick { padding: 2px 10px; border-radius: 999px; background: #7b4aa0; color: #fff; font-size: 0.72rem; font-weight: 800; }
+.pl-gains { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-gains li { padding: 3px 11px; border-radius: 999px; background: rgba(46, 157, 98, 0.13); color: #1f7a49; font-size: 0.8rem; font-weight: 700; }
+.pl-changes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.pl-changes li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 0.88rem; }
+.pl-changes li span { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
+.pl-changes li small { color: var(--muted); font-size: 0.74rem; }
+.pl-others summary { cursor: pointer; color: var(--blue); font-weight: 700; font-size: 0.88rem; padding: 4px 0; }
+.pl-others-grid { display: grid; gap: 10px; margin-top: 8px; }

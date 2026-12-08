@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Sparkles } from "lucide-react";
+import { ArrowRight, Sparkles } from "lucide-react";
 
-import { AgentThinking } from "../components/AgentOrb.jsx";
+import { AgentThinking, Orb } from "../components/AgentOrb.jsx";
 import { message } from "../components/accommodationBits.jsx";
 import { getPlan } from "../services/accessibilityService.js";
 import "../styles/campus-map.css";
@@ -10,12 +10,44 @@ import "../styles/course-projects.css";
 import "../styles/documents.css";
 
 /*
-| Karim, the Schedule Planner. The server works out a few complete plans (moving tutorials and labs to other groups of
-| the same course and lecture group that still have a seat) and measures each one. Karim picks the best for this
-| student and explains why. It is advice: moving to another group still goes through the usual swap process.
+| Kairos, the Schedule Planner (staff only). The server works out a few complete plans by moving tutorials and labs to
+| other groups of the same course that still have a seat, and measures each one. Kairos picks the best for the student
+| and says why. It is advice: moving the student still goes through the usual swap process.
 */
-const FIGURES = [["problems", "problems", true], ["tight", "tight breaks", true], ["idleMinutes", "min waiting", true], ["campusDays", "days on campus", true]];
-const when = (g) => (g ? `${g.day} ${g.startTime}–${g.endTime} · ${g.room}` : "");
+const AGENT = { name: "Kairos", role: "Schedule Planner", color: "#7b4aa0" };
+const STEPS = ["Reading the timetable", "Measuring the breaks", "Trying other groups", "Choosing the best week"];
+const at = (g) => (g ? `${g.day.slice(0, 3)} ${g.startTime}` : "");
+
+// Only what got better, in plain words
+function gains(before, after) {
+  const out = [];
+  if (after.problems < before.problems) out.push(`${before.problems - after.problems} fewer problem${before.problems - after.problems === 1 ? "" : "s"}`);
+  if (after.tight < before.tight) out.push(`${before.tight - after.tight} fewer tight break${before.tight - after.tight === 1 ? "" : "s"}`);
+  if (after.idleMinutes < before.idleMinutes) out.push(`${before.idleMinutes - after.idleMinutes} min less waiting`);
+  if (after.campusDays < before.campusDays) out.push(`${before.campusDays - after.campusDays} day${before.campusDays - after.campusDays === 1 ? "" : "s"} less on campus`);
+  return out;
+}
+
+function PlanCard({ plan, before, best }) {
+  const better = gains(before, plan.after);
+  return (
+    <section className={`pl-card${best ? " best" : ""}`}>
+      <div className="pl-card-head">
+        <h3>{plan.headline}</h3>
+        {best && <span className="pl-pick">Recommended</span>}
+      </div>
+      {better.length > 0 && <ul className="pl-gains">{better.map((g) => <li key={g}>{g}</li>)}</ul>}
+      <ul className="pl-changes">
+        {plan.changes.map((c) => (
+          <li key={`${c.course}-${c.type}`}>
+            <b>{c.course} {c.type}</b>
+            <span>{at(c.from)} <small>{c.from?.room}</small><ArrowRight size={14} aria-hidden="true" />{at(c.to)} <small>{c.to.room}</small></span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export default function SchedulePlanner() {
   const { studentId } = useParams();
@@ -27,67 +59,67 @@ export default function SchedulePlanner() {
     setState("thinking");
     setError("");
     try {
-      const [p] = await Promise.all([getPlan(studentId), new Promise((r) => setTimeout(r, 2600))]);
+      const [p] = await Promise.all([getPlan(studentId), new Promise((r) => setTimeout(r, 3200))]);
       setPlan(p);
       setState("done");
     } catch (err) {
-      setError(message(err, "Karim could not plan right now."));
+      setError(message(err, "The planner could not plan right now."));
       setState("idle");
     }
   }
   useEffect(() => { setPlan(null); setState("idle"); }, [studentId]);
 
-  const order = plan?.plans.map((p, i) => ({ p, i })).sort((a, b) => (b.i === plan.best) - (a.i === plan.best)) ?? [];
+  const best = plan?.plans[plan.best] ?? null;
+  const others = plan?.plans.filter((_, i) => i !== plan.best) ?? [];
 
   return (
-    <div className="cp-page">
+    <div className="cp-page pl-page">
       <div className="page-heading">
         <div>
-          <p className="eyebrow">ACCESSIBILITY · SCHEDULE PLANNER</p>
-          <h1>Schedule plan{plan ? ` · ${plan.student.name}` : ""}</h1>
-          <p className="page-description">Karim looks at the gaps between this student's classes, the walking times and the days on campus, and suggests which tutorial or lab groups would make the week easier.</p>
+          <p className="eyebrow">ACCESSIBILITY · SCHEDULE PLAN</p>
+          <h1>{plan ? plan.student.name : "Schedule plan"}</h1>
+          <p className="page-description">Suggests tutorial or lab groups that make this student's week easier.</p>
         </div>
-        <button type="button" className="button primary" onClick={ask} disabled={state === "thinking"}><Sparkles size={15} aria-hidden="true" /> {plan ? "Plan again" : "Ask Karim"}</button>
+        {state !== "idle" || plan ? (
+          <button type="button" className="button secondary" onClick={ask} disabled={state === "thinking"}>Plan again</button>
+        ) : null}
       </div>
       {error && <p className="error-message" role="alert">{error}</p>}
-      {state === "thinking" && <AgentThinking agent={{ name: "Karim", role: "Schedule Planner", color: "#7b4aa0" }} />}
+
+      {state === "idle" && !plan && (
+        <section className="pl-start" style={{ "--agent": AGENT.color }}>
+          <Orb state="thinking" />
+          <div>
+            <p className="ag-who"><b>{AGENT.name}</b> · {AGENT.role}</p>
+            <p className="pl-start-text">{AGENT.name} reads this student's timetable, measures every break and walk, and looks for better groups with a free seat.</p>
+          </div>
+          <button type="button" className="button primary" onClick={ask}><Sparkles size={15} aria-hidden="true" /> Plan this week</button>
+        </section>
+      )}
+
+      {state === "thinking" && <AgentThinking agent={AGENT} steps={STEPS} />}
 
       {state === "done" && plan && (
         <>
-          <div className={`ag-panel result ${plan.plans.length ? "ok" : ""}`} style={{ "--agent": plan.agent.color }}>
-            <span className="ag-orb ok" aria-hidden="true"><i className="b1" /><i className="b2" /><i className="b3" /></span>
-            <div className="ag-result">
+          <section className="pl-verdict" style={{ "--agent": plan.agent.color }}>
+            <Orb state={best ? "ok" : "ok"} />
+            <div>
               <p className="ag-who"><b>{plan.agent.name}</b> · {plan.agent.role}</p>
-              <p className="ag-title">{plan.plans.length ? "I found a better week" : "Your week is already well planned"}</p>
-              <p className="ag-body">
-                {plan.plans.length ? (plan.reason || "These plans reduce the problems in your schedule.") : "No other group with a free seat improves your schedule, so I would keep it as it is."}
-                {plan.plans.length > 0 && !plan.usedAgent ? " (Karim was not available, so the plans are ordered by the numbers alone.)" : ""}
-              </p>
-              <p className="ag-body">Now: {plan.before.problems} problems · {plan.before.tight} tight breaks · {plan.before.idleMinutes} min waiting · {plan.before.campusDays} days on campus{plan.mode === "stepfree" ? " · step-free routes" : ""}.</p>
+              <p className="pl-verdict-title">{best ? "A better week is possible" : "This week is already well planned"}</p>
+              <p className="pl-verdict-text">{best ? (plan.reason || "These changes reduce the waiting and the problems in the schedule.") : "No other group with a free seat improves this schedule, so it can stay as it is."}</p>
             </div>
-          </div>
-          <div className="pl-grid">
-            {order.map(({ p, i }) => (
-              <section key={p.key} className={`pl-card${i === plan.best ? " best" : ""}`}>
-                {i === plan.best && <span className="pl-pick">Karim's pick</span>}
-                <h3>{p.headline}</h3>
-                <ul className="pl-nums">
-                  {FIGURES.map(([k, label]) => (
-                    <li key={k} className={p.after[k] < plan.before[k] ? "good" : p.after[k] > plan.before[k] ? "worse" : ""}><b>{p.after[k]}</b>{label}</li>
-                  ))}
-                </ul>
-                <ul className="pl-changes">
-                  {p.changes.map((c) => (
-                    <li key={`${c.course}-${c.type}`}><b>{c.course} {c.type}: group {c.from?.groupNumber} → group {c.to.groupNumber}</b><small>{when(c.from)}</small><small>to {when(c.to)}{c.to.instructor ? ` · ${c.to.instructor}` : ""}</small></li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-          {plan.plans.length > 0 && <p className="dc-help">Karim only advises. Moving the student to another group goes through the usual swap process.</p>}
+          </section>
+          {best && <PlanCard plan={best} before={plan.before} best />}
+          {others.length > 0 && (
+            <details className="pl-others">
+              <summary>{others.length} other option{others.length === 1 ? "" : "s"}</summary>
+              <div className="pl-others-grid">{others.map((p) => <PlanCard key={p.key} plan={p} before={plan.before} />)}</div>
+            </details>
+          )}
+          {best && <p className="dc-help">This is advice only. Moving the student to another group goes through the usual swap process.</p>}
         </>
       )}
-      <p className="dc-help"><Link to={`/accessibility/schedule/${studentId}`}>See the walking times of this schedule</Link></p>
+      <p className="dc-help"><Link to={`/accessibility/schedule/${studentId}`}>See this student's walking times</Link></p>
     </div>
   );
 }

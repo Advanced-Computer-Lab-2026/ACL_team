@@ -108,7 +108,7 @@ export default function ExamPlacement() {
                 <li>{view.halls.reduce((n, h) => n + h.capacity - h.used, 0)}<small>free seats</small></li>
       </ul>
 
-      {thinking && <AgentThinking agent={{ name: "Mazen", role: "Exam Hall Placer", color: "#b07a14" }} />}
+      {thinking && <AgentThinking agent={{ name: "Mazen", role: "Exam Hall Placer", color: "#b07a14" }} steps={["Reading the gates students chose", "Finding the nearest halls", "Checking free seats", "Placing the groups"]} />}
       {proposal && !thinking && (
         <div className="ag-panel result ok" style={{ "--agent": proposal.agent.color }}>
           <span className="ag-orb ok" aria-hidden="true"><i className="b1" /><i className="b2" /><i className="b3" /></span>

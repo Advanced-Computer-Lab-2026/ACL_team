@@ -214,7 +214,7 @@ export async function cancelCross(user, id) {
   return { ok: true };
 }
 
-/* ------------------------------------------------------------------------------------ Karim's plans */
+/* ------------------------------------------------------------------------------------ Kairos's plans */
 
 const WEIGHTS = {
   safe: { label: "Safest walks", problem: 1000, tight: 120, idle: 0.5, day: 5, walk: 2 },
