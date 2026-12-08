@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, DoorOpen } from "lucide-react";
+import { ClipboardCheck } from "lucide-react";
 
-import { CertCard } from "../components/CertCard.jsx";
-import { message } from "../components/accommodationBits.jsx";
+import { ListRow, message } from "../components/accommodationBits.jsx";
 import { getMyExams } from "../services/examService.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
@@ -28,22 +27,11 @@ export default function StudentExams() {
       {error && <p className="error-message" role="alert">{error}</p>}
       {!exams && !error && <p className="cp-note">Loading...</p>}
       {exams?.length === 0 && <p className="cp-note">You have no exams yet.</p>}
-      <div className="dc-certs">
+      <ul className="ar-list">
         {exams?.map((e) => (
-          <CertCard
-            key={e.id}
-            to={`/exams/${e.id}`}
-            typeKey="exam"
-            title={e.course}
-            kicker={e.kind}
-            state={e.past ? "muted" : ""}
-            lines={[`${e.startTime}–${e.endTime}`]}
-            equalFacts
-            facts={[{ icon: DoorOpen, text: e.hall ? `Hall ${e.hall}` : STATUS[e.status][0], tone: STATUS[e.status][1] }, { icon: CalendarDays, text: fmt(e.date) }]}
-            label={`Open the ${e.kind} exam of ${e.course}`}
-          />
+          <ListRow key={e.id} to={`/exams/${e.id}`} icon={ClipboardCheck} title={`${e.course} ${e.kind.toLowerCase()} exam`} sub={`${fmt(e.date)} · ${e.startTime}–${e.endTime}`} state={e.hall ? `Hall ${e.hall}` : STATUS[e.status][0]} tone={e.hall ? "ok" : STATUS[e.status][1]} label={`Open the ${e.kind} exam of ${e.course}`} />
         ))}
-      </div>
+      </ul>
     </div>
   );
 }

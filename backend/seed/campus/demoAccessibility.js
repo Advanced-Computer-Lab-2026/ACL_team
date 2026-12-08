@@ -6,6 +6,7 @@ import AccommodationRequest from "../../models/AccommodationRequest.js";
 import Exam from "../../models/Exam.js";
 import ExamSeat from "../../models/ExamSeat.js";
 import StudentSchedule from "../../models/StudentSchedule.js";
+import Room from "../../models/Room.js";
 import User from "../../models/User.js";
 import { createExam, enrolledCourses } from "../../services/examService.js";
 
@@ -49,5 +50,9 @@ for (const seat of seats) {
   await seat.save();
 }
 if (needy) await ExamSeat.updateOne({ exam: exam._id, student: needy._id }, { gate: "1" });
+// A realistic problem for the walking-times demo: the lift of the third floor of building C is out of order, so
+// third-floor classes cannot be reached step-free. (npm run seed:campus puts the lift back.)
+const broken = await Room.findOne({ code: "C3.102" });
+if (broken) { broken.liftAccess = false; await broken.save(); }
 console.log(`Exam ${top.code} final created with ${await ExamSeat.countDocuments({ exam: exam._id })} seats. Step-free student: ${needy?.email ?? "none"}.`);
 await mongoose.disconnect();

@@ -24,6 +24,7 @@
     "seed:campus": "node seed/campus/run.js",
     "demo:accessibility": "node seed/campus/demoAccessibility.js",
     "seed:instructors": "node seed/campus/instructors.js",
+    "fix:overlaps": "node seed/fixOverlaps.js",
     "demo:groups": "node seed/groups/demoFinalize.js",
     "seed:topup": "node seed/topup/run.js",
     "seed:verify": "node seed/topup/verify.js",

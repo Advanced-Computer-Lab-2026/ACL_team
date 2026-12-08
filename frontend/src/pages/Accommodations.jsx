@@ -33,9 +33,9 @@ export default function Accommodations() {
       {error && <p className="error-message" role="alert">{error}</p>}
       {!requests && !error && <p className="cp-note">Loading...</p>}
       {requests?.length === 0 && <p className="cp-note">You have not made a request yet.</p>}
-      <div className="dc-certs">
+      <ul className="ar-list">
         {requests?.map((r) => <ArrangementCard key={r.id} r={r} to={`/accommodations/${r.id}`} />)}
-      </div>
+      </ul>
     </div>
   );
 }

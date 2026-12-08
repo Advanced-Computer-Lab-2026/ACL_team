@@ -40,6 +40,7 @@ export default function ExamNew() {
         <div>
           <p className="eyebrow">COORDINATOR · EXAMS</p>
           <h1>New exam</h1>
+          <p className="page-description">Only students whose medical arrangement is approved for the exam date are placed by the system. They are told to choose their entry gate.</p>
         </div>
       </div>
       {error && <p className="error-message" role="alert">{error}</p>}

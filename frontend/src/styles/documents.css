@@ -413,3 +413,19 @@
 /* the analyst's checks as plain rows, not a grid of little cards */
 .ag-checks { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 2px 18px; }
 .ag-check { padding: 4px 0; border: 0 !important; border-radius: 0; background: none !important; }
+
+/* Lists of requests as compact rows */
+.ar-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ar-row { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); text-decoration: none; transition: border-color 0.15s, box-shadow 0.15s; }
+.ar-row:hover { border-color: var(--blue); box-shadow: 0 2px 10px color-mix(in srgb, var(--blue) 12%, transparent); }
+.ar-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--blue) 10%, transparent); color: var(--blue); }
+.ar-main { flex: 1; display: grid; min-width: 0; }
+.ar-main b { font-size: 0.92rem; }
+.ar-main small { color: var(--muted); font-size: 0.78rem; }
+.ar-state { flex: none; padding: 3px 11px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; background: var(--accent-soft); }
+.ar-state.ok { background: rgba(46, 157, 98, 0.14); color: #1f7a49; }
+.ar-state.wait { background: rgba(201, 138, 26, 0.14); color: #8a5f0c; }
+.ar-state.bad { background: rgba(179, 48, 44, 0.12); color: #b3302c; }
+/* page headers of the accessibility pages: actions sit at the top right, text keeps a readable width */
+.cp-page .page-heading { align-items: flex-start; }
+.cp-page .page-heading .page-description { max-width: 640px; }

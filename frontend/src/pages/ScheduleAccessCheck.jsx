@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Accessibility, Footprints, Pause, Play, RotateCcw, Shuffle, Sparkles } from "lucide-react";
+import { Accessibility, CheckCircle2, Footprints, Pause, Play, RotateCcw, Shuffle, Sparkles, TriangleAlert } from "lucide-react";
 
 import CampusMap, { usePlayback } from "../components/CampusMap.jsx";
 import { message } from "../components/accommodationBits.jsx";
@@ -12,26 +12,32 @@ import "../styles/course-projects.css";
 import "../styles/documents.css";
 
 /*
-| Walking times of a schedule (accessibility feature, step 3). Each break between two classes is compared with the
-| time needed to walk from one room to the next. Anyone with an approved arrangement is checked step-free by default.
+| Walking times of a schedule (accessibility feature). The page answers one question first: does the week work?
+| Problems come first, each with the way to fix it; the rest of the week is one day at a time.
 */
 const STATUS = { ok: ["Comfortable", "ok"], tight: ["Tight", "wait"], short: ["Too short", "bad"], blocked: ["No way there", "bad"] };
-const MODES = [["walk", "Usual route", Footprints], ["stepfree", "Step-free route", Accessibility]];
+const MODES = [["walk", "Usual route", Footprints], ["stepfree", "Step-free", Accessibility]];
+const short = (day) => day.slice(0, 3);
+const dateText = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 export default function ScheduleAccessCheck() {
   const { studentId } = useParams();
+  const toast = useToast();
   const [mode, setMode] = useState("");
   const [data, setData] = useState(null);
+  const [cross, setCross] = useState(null);
   const [campus, setCampus] = useState(null);
   const [error, setError] = useState("");
   const [picked, setPicked] = useState(null);
-  const [cross, setCross] = useState(null);
+  const [day, setDay] = useState("");
+  const [open, setOpen] = useState(null); // the problem whose fixes are shown
   const [choice, setChoice] = useState(null);
   const [busy, setBusy] = useState(false);
-  const toast = useToast();
-  const loadCross = () => getCross(studentId).then(setCross).catch(() => setCross(null));
 
-  useEffect(() => { getCampus().then(setCampus).catch(() => {}); loadCross(); }, [studentId]);
+  const loadCross = () => getCross(studentId).then(setCross).catch(() => setCross(null));
+  const reload = async () => { setData(await getScheduleCheck(studentId, mode)); await loadCross(); };
+
+  useEffect(() => { getCampus().then(setCampus).catch(() => {}); loadCross(); }, [studentId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let alive = true;
     getScheduleCheck(studentId, mode)
@@ -40,14 +46,31 @@ export default function ScheduleAccessCheck() {
     return () => { alive = false; };
   }, [studentId, mode]);
 
+  const transitions = useMemo(() => data?.days.flatMap((d) => d.transitions.map((t) => ({ ...t, day: d.day }))) ?? [], [data]);
+  // every problem in plain words, tied to the break it is about
+  const problems = useMemo(() => {
+    if (!data) return [];
+    return data.problemList.map((p, i) => {
+      if (p.type === "room") return { key: `r${i}`, day: p.day, title: `${p.course} in ${p.room}`, why: "This room can only be reached by stairs, or its lift is out of order.", slotIds: [p.slotId], transition: null };
+      const t = transitions.find((x) => x.from === p.fromId && x.to === p.toId);
+      const overlap = t && t.gapMinutes < 0;
+      return { key: `g${i}`, day: p.day, title: `${p.from} → ${p.to}`, why: overlap ? `The two classes overlap by ${-t.gapMinutes} min.` : p.status === "blocked" ? "There is no way to walk between these rooms." : `Only ${t?.gapMinutes ?? 0} min between them, and the walk takes ${(mode === "stepfree" ? t?.stepfree : t?.walk)?.minutes ?? "?"} min.`, slotIds: [p.fromId, p.toId], transition: t };
+    });
+  }, [data, transitions, mode]);
+
+  const selected = picked ?? problems.find((p) => p.transition)?.transition ?? transitions.find((t) => t.status === "tight") ?? transitions[0];
+  const shownDay = day || selected?.day || data?.days[0]?.day || "";
+  const route = selected?.points?.length ? { ok: true, points: selected.points, seconds: (mode === "stepfree" ? selected.stepfree : selected.walk).seconds } : null;
+  const playback = usePlayback(route?.seconds, selected ? `${selected.from}-${selected.to}-${mode}` : "");
+
   async function confirm() {
     setBusy(true);
     try {
       await startCross(choice.slot, choice.alt);
-      toast.success("Done. You will attend that group for as long as your arrangement lasts.");
+      toast.success("Done. You attend that group for as long as your arrangement lasts.");
       setChoice(null);
-      await loadCross();
-      setData(await getScheduleCheck(studentId, mode));
+      setOpen(null);
+      await reload();
     } catch (err) {
       setError(message(err, "That could not be arranged."));
       loadCross();
@@ -59,145 +82,167 @@ export default function ScheduleAccessCheck() {
     try {
       await cancelCross(id);
       toast.success("You attend your registered group again.");
-      await loadCross();
-      setData(await getScheduleCheck(studentId, mode));
+      await reload();
     } catch (err) {
       setError(message(err, "That could not be undone."));
     }
   }
 
-  const transitions = useMemo(() => data?.days.flatMap((d) => d.transitions.map((t) => ({ ...t, day: d.day }))) ?? [], [data]);
-  const selected = picked ?? transitions.find((t) => ["short", "blocked"].includes(t.status)) ?? transitions.find((t) => t.status === "tight") ?? transitions[0];
-  const route = selected && selected.points?.length ? { ok: true, points: selected.points, seconds: (mode === "stepfree" ? selected.stepfree : selected.walk).seconds } : null;
-  const playback = usePlayback(route?.seconds, selected ? `${selected.from}-${selected.to}-${mode}` : "");
-
   if (error && !data) return <div className="cp-page"><p className="error-message" role="alert">{error}</p></div>;
   if (!data || !campus) return <div className="cp-page"><p className="cp-note">Loading...</p></div>;
+
   const s = data.summary;
+  const attention = problems.length;
+  const dayData = data.days.find((d) => d.day === shownDay);
+  const dayHasProblem = (d) => problems.some((p) => p.day === d);
+  const fixesFor = (p) => (cross?.items ?? []).filter((it) => p.slotIds.includes(it.slot.id));
+  const canFix = Boolean(cross?.eligible) && !studentId;
 
   return (
-    <div className="cp-page">
+    <div className="cp-page sc-page">
       <div className="page-heading">
         <div>
           <p className="eyebrow">ACCESSIBILITY · WALKING TIMES</p>
           <h1>{studentId ? data.student.name : "My walking times"}</h1>
-          <p className="page-description">
-            Each break between two classes is compared with the time needed to walk to the next room{data.mode === "stepfree" ? ", avoiding steps and counting the wait for a lift" : ""}.
-            {data.modeReason === "arrangement" ? " Checked step-free because of an approved arrangement." : ""}
-          </p>
+          <p className="page-description">Can you get from each class to the next in the time you have?{data.modeReason === "arrangement" ? " Checked step-free because of an approved arrangement." : ""}</p>
+        </div>
+        <div className="sc-modes" role="tablist" aria-label="Route type">
+          {MODES.map(([id, label, Icon]) => (
+            <button key={id} type="button" role="tab" aria-selected={data.mode === id} className={data.mode === id ? "on" : ""} onClick={() => setMode(id)}><Icon size={14} aria-hidden="true" /> {label}</button>
+          ))}
         </div>
       </div>
       {error && <p className="error-message" role="alert">{error}</p>}
 
-      <div className="ac-bar">
-        <div className="dc-chips" role="tablist" aria-label="Route type">
-          {MODES.map(([id, label, Icon]) => (
-            <button key={id} type="button" role="tab" aria-selected={data.mode === id} className={`dc-chip${data.mode === id ? " on" : ""}`} onClick={() => setMode(id)}><Icon size={14} aria-hidden="true" /> {label}</button>
-          ))}
-        </div>
-        <ul className="ac-stats">
-          <li>{s.classes}<small>classes</small></li>
-          <li className="ok">{s.ok}<small>comfortable</small></li>
-          <li className="wait">{s.tight}<small>tight</small></li>
-          <li className="bad">{s.short}<small>too short</small></li>
-          <li className={s.closedRooms ? "bad" : ""}>{s.closedRooms}<small>rooms with steps</small></li>
-        </ul>
-      </div>
-
-      {!studentId && <p className="dc-help"><Sparkles size={13} aria-hidden="true" /> Want a better timetable? <Link to="/accessibility/planner">Ask Karim, the Schedule Planner</Link>.</p>}
       {data.days.length === 0 ? <p className="cp-note">There are no classes in this schedule yet.</p> : (
-        <div className="cm-layout">
-          <div className="ac-days">
-            {data.days.map((d) => (
-              <section key={d.day} className="dc-section ac-day">
-                <h3>{d.day}</h3>
-                <ol>
-                  {d.slots.map((sl, i) => {
-                    const t = d.transitions[i - 1];
-                    return (
-                      <li key={sl.id}>
-                        {t && (
-                          <button type="button" className={`ac-break ${STATUS[t.status][1]}${selected === transitions.find((x) => x.from === t.from && x.to === t.to) ? " on" : ""}`} onClick={() => setPicked(transitions.find((x) => x.from === t.from && x.to === t.to))}>
-                            <b>{t.gapMinutes < 0 ? "Classes overlap" : STATUS[t.status][0]}</b>
-                            <span>{t.gapMinutes < 0 ? `${-t.gapMinutes} min overlap` : `${t.gapMinutes} min break`} · {t.fromRoom === t.toRoom ? "same room" : `${(data.mode === "stepfree" ? t.stepfree : t.walk).ok ? `${(data.mode === "stepfree" ? t.stepfree : t.walk).minutes} min walk` : "no route"}`}</span>
-                          </button>
-                        )}
-                        <div className="ac-class">
-                          <time>{sl.startTime}–{sl.endTime}</time>
-                          <span><b>{sl.courseCode}</b> {sl.type}{sl.instructor ? ` · ${sl.instructor}` : ""}{sl.crossId && <small className="ac-temp">Group {sl.groupNumber} instead of group {sl.replacesGroup}</small>}</span>
-                          <em className={sl.stepFree === false ? "bad" : ""}>{sl.room}{sl.stepFree === false ? " · steps" : ""}</em>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </section>
-            ))}
+        <>
+          <div className={`sc-verdict ${attention ? "bad" : "ok"}`}>
+            {attention ? <TriangleAlert size={20} aria-hidden="true" /> : <CheckCircle2 size={20} aria-hidden="true" />}
+            <div>
+              <b>{attention ? `${attention} ${attention === 1 ? "thing needs" : "things need"} attention` : "Your week works"}</b>
+              <span>{s.classes} classes{s.ok ? ` · ${s.ok} comfortable breaks` : ""}{s.tight ? ` · ${s.tight} tight` : ""}</span>
+            </div>
+            {!studentId && <Link to="/accessibility/planner" className="sc-link"><Sparkles size={14} aria-hidden="true" /> Plan a better week with Karim</Link>}
           </div>
 
-          <aside className="cm-side">
-            <CampusMap campus={campus} route={route} mode={mode} progress={playback.progress} />
-            {selected ? (
-              <>
-                <p className="dc-help"><b>{selected.day}:</b> {selected.fromRoom} → {selected.toRoom}</p>
-                <div className="cm-player">
-                  <button type="button" className="button secondary" onClick={() => (playback.progress >= 1 ? playback.replay() : playback.setPlaying(!playback.playing))} aria-label={playback.playing ? "Pause" : "Play"}>
-                    {playback.playing ? <Pause size={16} /> : playback.progress >= 1 ? <RotateCcw size={16} /> : <Play size={16} />}
-                  </button>
-                  <input type="range" min="0" max="100" value={Math.round(playback.progress * 100)} onChange={(e) => { playback.setPlaying(false); playback.setProgress(e.target.value / 100); }} aria-label="Position along the route" />
-                </div>
-              </>
-            ) : <p className="dc-help">Pick a break to see the walk.</p>}
-          </aside>
-        </div>
-      )}
-
-      {cross?.eligible && (
-        <section className="dc-section ac-cross">
-          <h3><Shuffle size={16} aria-hidden="true" /> Same instructor, another group</h3>
-          <p className="dc-help">While your arrangement lasts (until {new Date(cross.until).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}), a class that is hard to reach can be attended in another group of the same course taught by the same instructor. Your registered group does not change.</p>
-          {cross.active.length > 0 && (
-            <ul className="ac-cross-list">
+          {cross?.active?.length > 0 && (
+            <ul className="sc-temps">
               {cross.active.map((a) => (
-                <li key={a.id} className="ac-cross-card on">
-                  <b>{a.course} {a.type}: group {a.group}{a.replaces ? ` instead of group ${a.replaces}` : ""}</b>
-                  <span>{a.day} {a.startTime}–{a.endTime} · {a.room} · {a.instructor}</span>
-                  <small>Until {new Date(a.until).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</small>
-                  <button type="button" className="ep-link" onClick={() => undo(a.id)}>Go back to my own group</button>
+                <li key={a.id}>
+                  <Shuffle size={15} aria-hidden="true" />
+                  <span><b>{a.course} {a.type}: group {a.group}</b> instead of group {a.replaces} · {a.day} {a.startTime} · {a.room} · until {dateText(a.until)}</span>
+                  <button type="button" className="ep-link" onClick={() => undo(a.id)}>Go back</button>
                 </li>
               ))}
             </ul>
           )}
-          {cross.items.length === 0 && cross.active.length === 0 && <p className="cp-note">None of your classes needs this right now.</p>}
-          {!studentId && cross.items.map((it) => (
-            <div key={it.slot.id} className="ac-cross-item">
-              <p><b>{it.slot.courseCode} {it.slot.type}, group {it.slot.groupNumber}</b> ({it.slot.day} {it.slot.startTime}, {it.slot.room}): {it.reasons[0]}.</p>
-              {it.options.length === 0 ? <p className="cp-note">No other group with the same instructor fits.</p> : (
-                <ul className="ac-cross-list">
-                  {it.options.map((o) => {
-                    const on = choice?.alt === o.slot.id;
-                    return (
-                      <li key={o.slot.id}>
-                        <button type="button" className={`ac-cross-card${on ? " on" : ""}`} onClick={() => setChoice({ slot: it.slot.id, alt: o.slot.id, text: `${it.slot.courseCode} ${it.slot.type} group ${o.slot.groupNumber}, ${o.slot.day} ${o.slot.startTime} in ${o.slot.room}` })}>
-                          <b>Group {o.slot.groupNumber}</b>
-                          <span>{o.slot.day} {o.slot.startTime}–{o.slot.endTime}</span>
-                          <small>{o.slot.room} · {o.remaining} seat{o.remaining === 1 ? "" : "s"} free · {o.problemsAfter === 0 ? "fixes the problem" : "fewer problems"}</small>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+
+          <div className="cm-layout">
+            <div className="sc-main">
+              {attention > 0 && (
+                <section className="sc-block">
+                  <h3>Needs attention</h3>
+                  <ul className="sc-problems">
+                    {problems.map((p) => {
+                      const fixes = canFix ? fixesFor(p) : [];
+                      const isOpen = open === p.key;
+                      return (
+                        <li key={p.key} className={`sc-problem${selected && p.transition && selected.from === p.transition.from && selected.to === p.transition.to ? " on" : ""}`}>
+                          <button type="button" className="sc-problem-head" onClick={() => { if (p.transition) { setPicked(p.transition); setDay(p.day); } setOpen(isOpen ? null : p.key); }}>
+                            <span><b>{p.day}: {p.title}</b><small>{p.why}</small></span>
+                            {canFix && <em>{fixes.some((f) => f.options.length) ? "See fixes" : "No fix"}</em>}
+                          </button>
+                          {isOpen && canFix && (
+                            <div className="sc-fixes">
+                              {fixes.every((f) => f.options.length === 0) ? <p className="dc-help">No other group with the same instructor fits. Please talk to your advisor.</p> : (
+                                <>
+                                  <p className="dc-help">Attend another group of the same course with the same instructor until {dateText(cross.until)}. Your registered group does not change.</p>
+                                  {fixes.map((f) => f.options.length > 0 && (
+                                    <div key={f.slot.id}>
+                                      <p className="sc-fix-for">Instead of {f.slot.courseCode} {f.slot.type} group {f.slot.groupNumber}</p>
+                                      <ul className="ac-cross-list">
+                                        {f.options.map((o) => {
+                                          const on = choice?.alt === o.slot.id;
+                                          return (
+                                            <li key={o.slot.id}>
+                                              <button type="button" className={`ac-cross-card${on ? " on" : ""}`} onClick={() => setChoice({ slot: f.slot.id, alt: o.slot.id, text: `${f.slot.courseCode} ${f.slot.type} group ${o.slot.groupNumber}, ${o.slot.day} ${o.slot.startTime} in ${o.slot.room}` })}>
+                                                <b>Group {o.slot.groupNumber}</b>
+                                                <span>{o.slot.day} {o.slot.startTime}–{o.slot.endTime}</span>
+                                                <small>{o.slot.room} · {o.remaining} free seat{o.remaining === 1 ? "" : "s"}</small>
+                                              </button>
+                                            </li>
+                                          );
+                                        })}
+                                      </ul>
+                                    </div>
+                                  ))}
+                                  {choice && fixes.some((f) => f.options.some((o) => o.slot.id === choice.alt)) && (
+                                    <div className="sc-confirm">
+                                      <span>Attend {choice.text}?</span>
+                                      <button type="button" className="button primary" disabled={busy} onClick={confirm}>{busy ? "Saving..." : "Yes, attend it"}</button>
+                                      <button type="button" className="button secondary" onClick={() => setChoice(null)}>Cancel</button>
+                                    </div>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
               )}
-              {choice && it.options.some((o) => o.slot.id === choice.alt) && (
-                <div className="dc-card-actions">
-                  <span className="dc-help">Attend {choice.text} until your arrangement ends?</span>
-                  <button type="button" className="button primary" disabled={busy} onClick={confirm}>{busy ? "Saving..." : "Yes, attend this group"}</button>
-                  <button type="button" className="button secondary" onClick={() => setChoice(null)}>Cancel</button>
+
+              <section className="sc-block">
+                <h3>Your week</h3>
+                <div className="sc-days" role="tablist" aria-label="Day">
+                  {data.days.map((d) => (
+                    <button key={d.day} type="button" role="tab" aria-selected={shownDay === d.day} className={`${shownDay === d.day ? "on" : ""}${dayHasProblem(d.day) ? " warn" : ""}`} onClick={() => setDay(d.day)}>{short(d.day)}{dayHasProblem(d.day) && <i aria-label="has a problem" />}</button>
+                  ))}
                 </div>
-              )}
+                {dayData && (
+                  <ol className="sc-timeline">
+                    {dayData.slots.map((sl, i) => {
+                      const t = dayData.transitions[i - 1];
+                      const info = t && (mode === "stepfree" ? t.stepfree : t.walk);
+                      return (
+                        <li key={sl.id}>
+                          {t && (
+                            <button type="button" className={`sc-break ${t.closedEnd ? "bad" : STATUS[t.status][1]}${selected && selected.from === t.from && selected.to === t.to ? " on" : ""}`} onClick={() => setPicked(transitions.find((x) => x.from === t.from && x.to === t.to))}>
+                              <b>{t.closedEnd ? "Room has steps" : t.gapMinutes < 0 ? "Overlap" : STATUS[t.status][0]}</b>
+                              <span>{t.gapMinutes < 0 ? `${-t.gapMinutes} min` : `${t.gapMinutes} min break`}{t.closedEnd ? "" : ` · ${t.fromRoom === t.toRoom ? "same room" : info?.ok ? `${info.minutes} min walk` : "no route"}`}</span>
+                            </button>
+                          )}
+                          <div className={`sc-class${sl.crossId ? " temp" : ""}`}>
+                            <time>{sl.startTime}<br />{sl.endTime}</time>
+                            <span><b>{sl.courseCode} {sl.type}</b><small>{sl.instructor || `Group ${sl.groupNumber}`}{sl.crossId ? ` · group ${sl.groupNumber} instead of ${sl.replacesGroup}` : ""}</small></span>
+                            <em className={sl.stepFree === false && data.mode === "stepfree" ? "bad" : ""}>{sl.room}</em>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </section>
             </div>
-          ))}
-        </section>
+
+            <aside className="cm-side">
+              <CampusMap campus={campus} route={route} mode={mode} progress={playback.progress} />
+              {selected ? (
+                <>
+                  <p className="dc-help"><b>{selected.day}:</b> {selected.fromRoom} → {selected.toRoom}</p>
+                  <div className="cm-player">
+                    <button type="button" className="button secondary" onClick={() => (playback.progress >= 1 ? playback.replay() : playback.setPlaying(!playback.playing))} aria-label={playback.playing ? "Pause" : "Play"}>
+                      {playback.playing ? <Pause size={16} /> : playback.progress >= 1 ? <RotateCcw size={16} /> : <Play size={16} />}
+                    </button>
+                    <input type="range" min="0" max="100" value={Math.round(playback.progress * 100)} onChange={(e) => { playback.setPlaying(false); playback.setProgress(e.target.value / 100); }} aria-label="Position along the route" />
+                  </div>
+                </>
+              ) : <p className="dc-help">Pick a break to see the walk.</p>}
+            </aside>
+          </div>
+        </>
       )}
     </div>
   );

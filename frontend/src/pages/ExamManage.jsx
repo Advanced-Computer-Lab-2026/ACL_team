@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDays, DoorOpen, Plus } from "lucide-react";
+import { ClipboardCheck, Plus } from "lucide-react";
 
-import { CertCard } from "../components/CertCard.jsx";
-import { message } from "../components/accommodationBits.jsx";
+import { ListRow, message } from "../components/accommodationBits.jsx";
 import { getExams } from "../services/examService.js";
 import "../styles/course-projects.css";
 import "../styles/documents.css";
@@ -29,21 +28,11 @@ export default function ExamManage() {
       {error && <p className="error-message" role="alert">{error}</p>}
       {!exams && !error && <p className="cp-note">Loading...</p>}
       {exams?.length === 0 && <p className="cp-note">No exam has been created yet.</p>}
-      <div className="dc-certs">
+      <ul className="ar-list">
         {exams?.map((e) => (
-          <CertCard
-            key={e.id}
-            to={`/exams/manage/${e.id}`}
-            typeKey="exam"
-            title={e.course}
-            kicker={e.kind}
-            lines={[`${e.startTime}–${e.endTime}`]}
-            equalFacts
-            facts={[{ icon: DoorOpen, text: `${e.placed}/${e.seats} placed`, tone: e.seats && e.placed === e.seats ? "ok" : "wait" }, { icon: CalendarDays, text: fmt(e.date) }]}
-            label={`Open the ${e.kind} exam of ${e.course}`}
-          />
+          <ListRow key={e.id} to={`/exams/manage/${e.id}`} icon={ClipboardCheck} title={`${e.course} ${e.kind.toLowerCase()} exam`} sub={`${fmt(e.date)} · ${e.startTime}–${e.endTime}`} state={`${e.placed}/${e.seats} placed`} tone={e.seats && e.placed === e.seats ? "ok" : "wait"} label={`Open the ${e.kind} exam of ${e.course}`} />
         ))}
-      </div>
+      </ul>
     </div>
   );
 }

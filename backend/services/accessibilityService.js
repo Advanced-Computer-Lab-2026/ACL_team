@@ -97,18 +97,20 @@ function evaluate(ctx, slots, mode = ctx.mode) {
       const walk = walkBetween(ctx, a.room, b.room, "walk");
       const stepfree = walkBetween(ctx, a.room, b.room, "stepfree");
       const shown = mode === "stepfree" ? stepfree : walk;
+      // a room that cannot be entered is reported once, as a room problem, not again for every walk towards it
+      const closedEnd = mode === "stepfree" && (a.stepFree === false || b.stepFree === false);
       const status = a.room === b.room ? "ok" : judgeTransition(shown, gap);
       if (gap > 0) idle += gap;
       if (shown.ok) walkMinutes += shown.minutes;
-      transitions.push({ from: a.id, to: b.id, fromRoom: a.room, toRoom: b.room, gapMinutes: gap, walk: slim(walk), stepfree: slim(stepfree), status, points: shown.ok ? shown.points : [] });
-      if (status === "short" || status === "blocked") problems.push({ type: "gap", day, from: `${a.courseCode} ${a.type}`, to: `${b.courseCode} ${b.type}`, fromId: a.id, toId: b.id, status });
+      transitions.push({ from: a.id, to: b.id, closedEnd, fromRoom: a.room, toRoom: b.room, gapMinutes: gap, walk: slim(walk), stepfree: slim(stepfree), status, points: shown.ok ? shown.points : [] });
+      if (!closedEnd && (status === "short" || status === "blocked")) problems.push({ type: "gap", day, from: `${a.courseCode} ${a.type}`, to: `${b.courseCode} ${b.type}`, fromId: a.id, toId: b.id, status });
     }
     return { day, slots: list, transitions };
   }).filter((d) => d.slots.length > 0);
   const closed = mode === "stepfree" ? slots.filter((s) => s.stepFree === false) : [];
   closed.forEach((s) => problems.push({ type: "room", day: s.day, room: s.room, course: `${s.courseCode} ${s.type}`, slotId: s.id }));
   const all = days.flatMap((d) => d.transitions);
-  return { days, problems, closed, metrics: { classes: slots.length, breaks: all.length, ok: all.filter((t) => t.status === "ok").length, tight: all.filter((t) => t.status === "tight").length, short: all.filter((t) => ["short", "blocked"].includes(t.status)).length, closedRooms: closed.length, problems: problems.length, idleMinutes: idle, campusDays: days.length, walkMinutes } };
+  return { days, problems, closed, metrics: { classes: slots.length, breaks: all.length, ok: all.filter((t) => t.status === "ok").length, tight: all.filter((t) => t.status === "tight").length, short: all.filter((t) => !t.closedEnd && ["short", "blocked"].includes(t.status)).length, closedRooms: closed.length, problems: problems.length, idleMinutes: idle, campusDays: days.length, walkMinutes } };
 }
 
 export async function scheduleCheck(user, studentId, requestedMode) {
