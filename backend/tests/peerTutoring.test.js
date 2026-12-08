@@ -13,6 +13,7 @@ import Notification from "../models/Notification.js";
 import TutorProfile from "../models/TutorProfile.js";
 import TutoringSession from "../models/TutoringSession.js";
 import User from "../models/User.js";
+import { evaluateEligibility } from "../services/documentEligibilityService.js";
 import {
   TutoringError,
   applyToTutor,
@@ -41,6 +42,7 @@ import {
   getMyTutorContext,
   listTutorApplications,
   setTutorHours,
+  tutoringCertificateFacts,
 } from "../services/peerTutoringService.js";
 
 // Sprint 3 - Peer tutoring
@@ -386,6 +388,24 @@ describe("Peer tutoring - steps 6 and 7", () => {
     const { record } = await getMyTutorContext(fx.strong);
     assert.deepEqual([record.sessions, record.hours, record.rating], [1, 1.5, 4]);
     assert.equal(record.recent[0].comment, "Clear explanations");
+  });
+
+  test("the tutoring certificate needs a completed session and shows the record", async () => {
+    const check = async (student) => (await evaluateEligibility(student, ["hasTutored"]))[0].met;
+    // Approved but nothing completed yet
+    assert.equal(await check(fx.strong), false);
+
+    const session = await pastSession(3);
+    await confirmSession(fx.weak, session._id, { held: true });
+    await confirmSession(fx.strong, session._id, { held: true });
+    await rateSession(fx.weak, session._id, { rating: 5 });
+    assert.equal(await check(fx.strong), true);
+    assert.equal(await check(fx.weak), false);
+
+    const facts = await tutoringCertificateFacts(fx.strong._id);
+    assert.equal(facts.tutoringCourses, `CSEN 301 (${csen301.name})`);
+    assert.deepEqual([facts.tutoringSessions, facts.tutoringHours], ["1", "1.5"]);
+    assert.equal(facts.tutoringRating, "5 out of 5 from 1 rating");
   });
 
   test("two no-shows are reported to the coordinator", async () => {

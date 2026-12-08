@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { CircleAlert, Clock, GraduationCap, MessageSquare, RefreshCw, Send } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Award, CircleAlert, Clock, GraduationCap, MessageSquare, RefreshCw, Send } from "lucide-react";
 
 import ExplainedButton from "../components/ExplainedButton.jsx";
 import { errorText, formatDate } from "../components/GraduationPlanParts.jsx";
@@ -22,6 +22,8 @@ const TABS = [
   { id: "tutor", label: "Become a tutor" },
 ];
 const INTRO_MAX = 600;
+// The document type key in the official documents catalogue (backend/seed/documents/catalogue.js)
+const TUTORING_CERTIFICATE = "peer-tutoring-certificate";
 
 // Flow step 7: the hours logged from completed sessions and the latest ratings
 function TutorRecord({ record }) {
@@ -64,6 +66,16 @@ function TutorRecord({ record }) {
             ))}
           </ul>
         </>
+      )}
+
+      {/* Feature 4 (official documents): a certificate of the hours and courses above */}
+      {record.sessions > 0 && (
+        <div className="gp-actions">
+          <span className="gp-muted">Need proof of your tutoring? The coordinator reviews the certificate before it is issued.</span>
+          <Link className="button secondary" to={`/documents/${TUTORING_CERTIFICATE}/request`}>
+            <Award size={15} /> Request a tutoring certificate
+          </Link>
+        </div>
       )}
     </section>
   );

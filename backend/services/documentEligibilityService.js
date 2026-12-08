@@ -6,6 +6,7 @@ import User from "../models/User.js";
 import { paymobRuntime } from "./paymobAdapter.js";
 import GraduationPlan from "../models/GraduationPlan.js";
 import StudentSchedule from "../models/StudentSchedule.js";
+import { hasTutored } from "./peerTutoringService.js";
 
 /*
 | Feature 4, step 2: what a student can ask for. The eligibility rules are checked against the real records, never
@@ -46,6 +47,11 @@ const CHECKS = {
 
   async hasAdvisor({ student }) {
     return { met: Boolean(student.assignedAdvisor), reason: "No advisor is assigned to you yet." };
+  },
+
+  async hasTutored({ student }) {
+    const met = await hasTutored(student._id);
+    return { met, reason: "You need to be an approved peer tutor with at least one completed tutoring session." };
   },
 };
 

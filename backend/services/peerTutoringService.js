@@ -1060,6 +1060,34 @@ export async function getTutorRecord(tutorId) {
   };
 }
 
+/*
+| The tutoring certificate (feature 4, official documents). What a tutor has done, written out for the
+| certificate's wording: only completed sessions count, as on the tutor's own record.
+*/
+export async function hasTutored(tutorId) {
+  const [approved, completed] = await Promise.all([
+    TutorProfile.exists({ student: tutorId, "courses.status": "Approved" }),
+    TutoringSession.exists({ tutor: tutorId, status: "Completed" }),
+  ]);
+  return Boolean(approved && completed);
+}
+
+export async function tutoringCertificateFacts(tutorId) {
+  const record = await tutorRecord(tutorId);
+  const byCourse = await TutoringSession.aggregate([
+    { $match: { tutor: new mongoose.Types.ObjectId(String(tutorId)), status: "Completed" } },
+    { $group: { _id: "$courseCode", course: { $first: "$course" } } },
+    { $sort: { _id: 1 } },
+  ]);
+  const names = new Map((await Course.find({ _id: { $in: byCourse.map((c) => c.course) } }).select("name").lean()).map((c) => [String(c._id), c.name]));
+  return {
+    tutoringCourses: byCourse.map((c) => (names.get(String(c.course)) ? `${c._id} (${names.get(String(c.course))})` : c._id)).join(", "),
+    tutoringSessions: String(record.sessions),
+    tutoringHours: String(record.hours),
+    tutoringRating: record.rating ? `${record.rating} out of 5 from ${record.ratings} ${record.ratings === 1 ? "rating" : "ratings"}` : "not rated yet",
+  };
+}
+
 /* ---------------------------------------- Step 6-7: the Coordinator's view */
 
 // GET /api/tutoring/coordinator/attention

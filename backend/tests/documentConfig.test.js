@@ -59,7 +59,7 @@ describe("Official documents - configuration", { concurrency: false }, () => {
   });
 
   test("the starting catalogue is valid: every template only uses data its document type guarantees", () => {
-    assert.equal(DOCUMENTS.length, 6);
+    assert.equal(DOCUMENTS.length, 7);
     for (const d of DOCUMENTS) {
       for (const name of placeholdersIn(`${d.template.title} ${d.template.body}`)) {
         const p = PLACEHOLDERS[name];
