@@ -214,3 +214,21 @@ export async function createIntention({ config, fetchImpl, intention }) {
     clientSecret,
   };
 }
+
+// Give a card payment back. Returns true only when Paymob confirms it.
+export async function refundTransaction({ config, fetchImpl, transactionId, amountPiastres }) {
+  if (!config || typeof fetchImpl !== "function") return false;
+  try {
+    const response = await fetchImpl(`${config.baseUrl}/api/acceptance/void_refund/refund`, {
+      method: "POST",
+      headers: { Authorization: `Token ${config.secretKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ transaction_id: Number(transactionId), amount_cents: amountPiastres }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response?.ok) return false;
+    const payload = await response.json().catch(() => ({}));
+    return payload?.success !== false;
+  } catch {
+    return false;
+  }
+}

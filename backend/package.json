@@ -17,6 +17,15 @@
     "fix:term-dates": "node fixTermDates.js",
     "seed:exit-exam-demo": "node seedExitExamDemo.js",
     "seed:unified": "node seed/unified/run.js",
+    "seed:projects": "node seed/projects/run.js",
+    "seed:groups": "node seed/groups/run.js",
+    "seed:documents": "node seed/documents/run.js",
+    "docs:rebuild-pdfs": "node seed/documents/rebuildPdfs.js",
+    "seed:campus": "node seed/campus/run.js",
+    "demo:accessibility": "node seed/campus/demoAccessibility.js",
+    "seed:instructors": "node seed/campus/instructors.js",
+    "fix:overlaps": "node seed/fixOverlaps.js",
+    "demo:groups": "node seed/groups/demoFinalize.js",
     "seed:topup": "node seed/topup/run.js",
     "seed:verify": "node seed/topup/verify.js",
     "probation:add": "node seed/probationTestStudent.js",
@@ -38,7 +47,9 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.10.2",
     "multer": "^2.4.0",
-    "nodemailer": "^10.1.0"
+    "nodemailer": "^10.1.0",
+    "pdfkit": "^0.21.0",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "mongodb-memory-server": "^11.3.0",

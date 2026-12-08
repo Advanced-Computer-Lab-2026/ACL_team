@@ -44,6 +44,20 @@ import { AuthProvider } from "./context/AuthContext.jsx";
 // Course / academic pages
 import CourseOfferings from "./pages/CourseOfferings.jsx";
 import PendingWork from "./pages/PendingWork.jsx";
+import ProjectAllocation from "./pages/ProjectAllocation.jsx";
+import CourseProjects from "./pages/CourseProjects.jsx";
+import DocumentPaymentReturn from "./pages/DocumentPaymentReturn.jsx";
+import DocumentRequestForm from "./pages/DocumentRequestForm.jsx";
+import DocumentCatalogue from "./pages/DocumentCatalogue.jsx";
+import DocumentDetail from "./pages/DocumentDetail.jsx";
+import DocumentRequestDetail from "./pages/DocumentRequestDetail.jsx";
+import DocumentReview from "./pages/DocumentReview.jsx";
+import DocumentReviewDetail from "./pages/DocumentReviewDetail.jsx";
+import DocumentVerify from "./pages/DocumentVerify.jsx";
+import DocumentTypes from "./pages/DocumentTypes.jsx";
+import DocumentTypeEditor from "./pages/DocumentTypeEditor.jsx";
+import ProjectGroup from "./pages/ProjectGroup.jsx";
+import GroupFinder from "./pages/GroupFinder.jsx";
 import BuildSchedule from "./pages/BuildSchedule.jsx";
 import SlotChanges from "./pages/SlotChanges.jsx";
 import StaffSlotChanges from "./pages/StaffSlotChanges.jsx";
@@ -76,6 +90,13 @@ import TutoringOverview from "./pages/TutoringOverview.jsx";
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
 import ScheduleHistoryPage from "./pages/ScheduleHistoryPage.jsx";
 import Sidebar, { SidebarRail } from "./components/Sidebar";
+import Accommodations from "./pages/Accommodations.jsx";
+import AccommodationForm from "./pages/AccommodationForm.jsx";
+import AccommodationReview from "./pages/AccommodationReview.jsx";
+import AccommodationDetail from "./pages/AccommodationDetail.jsx";
+import ScheduleAccessCheck from "./pages/ScheduleAccessCheck.jsx";
+import SchedulePlanner from "./pages/SchedulePlanner.jsx";
+import CampusMapPage from "./pages/CampusMapPage.jsx";
 import MandatoryRemovalRequests from "./pages/MandatoryRemovalRequests";
 function Placeholder({ title }) {
   return (
@@ -145,6 +166,10 @@ function App() {
             path="/login"
             element={<Login />}
           />
+
+          {/* The check behind the QR code on an official document: no login */}
+          <Route path="/verify" element={<DocumentVerify />} />
+          <Route path="/verify/:code" element={<DocumentVerify />} />
 
           <Route
             path="/forgot-password"
@@ -288,6 +313,90 @@ function App() {
                       <Route
                         path="/assign-group"
                         element={<AssignStandardGroup />}
+                      />
+
+                      <Route
+                        path="/project-allocation"
+                        element={<ProjectAllocation />}
+                      />
+
+                      <Route
+                        path="/course-projects"
+                        element={<CourseProjects />}
+                      />
+
+                      <Route path="/campus-map" element={<CampusMapPage />} />
+                      <Route path="/accessibility/schedule" element={<ScheduleAccessCheck />} />
+                      <Route path="/accessibility/schedule/:studentId" element={<ScheduleAccessCheck />} />
+                      <Route path="/accessibility/planner/:studentId" element={<SchedulePlanner />} />
+                      <Route path="/accommodations" element={<Accommodations />} />
+                      <Route path="/accommodations/new" element={<AccommodationForm />} />
+                      <Route path="/accommodations/review" element={<AccommodationReview />} />
+                      <Route path="/accommodations/:id" element={<AccommodationDetail />} />
+
+                      <Route
+                        path="/documents"
+                        element={<DocumentCatalogue />}
+                      />
+
+                      <Route
+                        path="/documents/requests/:id"
+                        element={<DocumentRequestDetail />}
+                      />
+
+                      <Route
+                        path="/documents/mine/:id"
+                        element={<DocumentDetail />}
+                      />
+
+                      <Route
+                        path="/documents/review"
+                        element={<DocumentReview />}
+                      />
+
+                      <Route
+                        path="/documents/review/:id"
+                        element={<DocumentReviewDetail />}
+                      />
+
+                      <Route
+                        path="/documents/payment/:id"
+                        element={<DocumentPaymentReturn />}
+                      />
+
+                      <Route
+                        path="/documents/:key/request"
+                        element={<DocumentRequestForm />}
+                      />
+
+                      <Route
+                        path="/document-types"
+                        element={<DocumentTypes />}
+                      />
+
+                      <Route
+                        path="/document-types/issued/:id"
+                        element={<DocumentDetail />}
+                      />
+
+                      <Route
+                        path="/document-types/new"
+                        element={<DocumentTypeEditor />}
+                      />
+
+                      <Route
+                        path="/document-types/:typeId"
+                        element={<DocumentTypeEditor />}
+                      />
+
+                      <Route
+                        path="/group-finder"
+                        element={<GroupFinder />}
+                      />
+
+                      <Route
+                        path="/course-projects/:projectId"
+                        element={<ProjectGroup />}
                       />
 
 

@@ -23,6 +23,9 @@ import notificationRoutes from "./routes/notificationRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
 import pendingWorkRoutes from "./routes/pendingWorkRoutes.js";
 import slotChangeRequestRoutes from "./routes/slotChangeRequestRoutes.js";
+import projectAllocationRoutes from "./routes/projectAllocationRoutes.js";
+import courseProjectRoutes from "./routes/courseProjectRoutes.js";
+import documentRoutes from "./routes/documentRoutes.js";
 import swapRequestRoutes from "./routes/swapRequestRoutes.js";
 import advisingScheduleRoutes from "./routes/advisingScheduleRoutes.js";
 import advisingRoutes from "./routes/advisingRoutes.js";
@@ -39,10 +42,17 @@ import peerTutoringRoutes from "./routes/peerTutoringRoutes.js";
 import calendarRoutes from "./routes/calendarRoutes.js";
 // Login
 import authRoutes from "./routes/authRoutes.js";
+import { issuePendingApproved, sweepExpiry } from "./services/documentIssueService.js";
+import accommodationRoutes from "./routes/accommodationRoutes.js";
+import accessibilityRoutes from "./routes/accessibilityRoutes.js";
+import campusRoutes from "./routes/campusRoutes.js";
+import verifyPage from "./routes/verifyPage.js";
+import verifyRoutes from "./routes/verifyRoutes.js";
 import paymobCallbackRoutes from "./routes/paymobCallbackRoutes.js";
 import authenticate from "./middleware/authenticate.js";
 import { sendProbationWarningsForNewTerm } from "./services/probationService.js";
 import { closeTutoringSessions, sendTutoringReminders } from "./services/peerTutoringService.js";
+import { syncProjectStatuses } from "./services/courseProjectService.js";
 import dns from "node:dns";
 const app = express();
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
@@ -126,6 +136,14 @@ app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/pending-work", pendingWorkRoutes);
 app.use("/api/schedule-history", scheduleHistoryRoutes);
 app.use("/api/slot-change-requests", slotChangeRequestRoutes);
+app.use("/api/project-allocation", projectAllocationRoutes);
+app.use("/api/course-projects", courseProjectRoutes);
+app.use("/api/documents", documentRoutes);
+app.use("/api/verify", verifyRoutes);
+app.use("/api/campus", campusRoutes);
+app.use("/api/accessibility", accessibilityRoutes);
+app.use("/api/accommodations", accommodationRoutes);
+app.use("/verify", verifyPage);
 app.use("/api/advising-schedules", advisingScheduleRoutes);
 
 // =========================
@@ -258,6 +276,19 @@ async function startServer() {
         .catch((error) => console.error("Tutoring sessions job failed:", error.message));
     runTutoringReminders();
     setInterval(runTutoringReminders, 15 * 60 * 1000);
+
+    // Team formation opens and closes by itself on its dates (feature 3)
+    const closeProjects = () => syncProjectStatuses().catch((error) => console.error("Updating course projects failed:", error.message));
+    closeProjects();
+    setInterval(closeProjects, 60 * 1000);
+
+    // Official documents: warn before one expires, and finish issuing any that were approved but not made yet
+    const documentsSweep = () =>
+      sweepExpiry()
+        .then(() => issuePendingApproved())
+        .catch((error) => console.error("Documents sweep failed:", error.message));
+    documentsSweep();
+    setInterval(documentsSweep, 60 * 60 * 1000);
 
     app.listen(PORT, () => {
       console.log(`Server running on http://localhost:${PORT}`);

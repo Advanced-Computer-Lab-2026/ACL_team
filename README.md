@@ -251,7 +251,11 @@ export function usePaged(items, pageSize = PAGE_SIZE, resetKey = "") {
    PAYMOB_SECRET_KEY=
    PAYMOB_PUBLIC_KEY=
    PAYMOB_HMAC_SECRET=
-   PAYMOB_INTEGRATION_ID=
+   PAYMOB_CARD_INTEGRATION_ID=
+   PAYMOB_NOTIFICATION_URL=   # public URL (e.g. ngrok) ending in /api/payments/paymob/callback
+   PAYMOB_REDIRECTION_URL=
+   PAYMOB_BILLING_PHONE=
+   FRONTEND_URL=http://localhost:5190
    ```
 4. Install the frontend:
    ```bash

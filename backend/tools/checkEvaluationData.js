@@ -50,13 +50,17 @@ check("terms", "The current term's advising and swap deadlines are still open", 
   return `advising closes in ${advising} days, swaps in ${swap} days${swap < 14 ? "  <- swaps close soon" : ""}`;
 });
 
-check("24", "A term with no offerings to copy into, and earlier terms with offerings to copy from", async () => {
+check("24", "A term with no offerings, and an earlier term of the SAME season with offerings to copy from (a copy never crosses seasons)", async () => {
   const withCounts = [];
   for (const t of terms) withCounts.push({ t, n: await count("courseofferings", { term: t._id }) });
-  const targets = withCounts.filter((x) => x.n === 0 && x.t.termStart > now).map((x) => `${x.t.season} ${x.t.academicYear}`);
-  const sources = withCounts.filter((x) => x.n > 0 && x.t.termStart < now).map((x) => `${x.t.season} ${x.t.academicYear} (${x.n})`);
-  need(targets.length && sources.length, `targets: ${targets.length}, sources: ${sources.length}`);
-  return `copy from ${sources.join(", ")} into ${targets.join(", ")}`;
+  const pairs = [];
+  for (const target of withCounts.filter((x) => x.n === 0 && x.t.termStart > now)) {
+    for (const source of withCounts.filter((x) => x.n > 0 && x.t.termStart < now && x.t.season === target.t.season)) {
+      pairs.push(`${source.t.season} ${source.t.academicYear} (${source.n}) into ${target.t.season} ${target.t.academicYear}`);
+    }
+  }
+  need(pairs.length > 0, "no empty future term has an earlier term of the same season to copy from");
+  return pairs.join("; ");
 });
 
 check("75-78", "Winter courses offer several groups, so choosing and changing a group means something", async () => {
