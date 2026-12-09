@@ -13,11 +13,11 @@ function errorMessage(error, fallback) {
 
 const TABS = [
   { id: "semester", label: "Improve this semester", hint: "The courses you are taking now, plus failed courses you still need to retake." },
-  { id: "cumulative", label: "Improve my accumulative CGPA", hint: "The next courses to take, picked to help your CGPA most: failed courses first, then heavy credits where you usually do well." },
+  { id: "cumulative", label: "Improve my cumulative CGPA", hint: "The next courses to take, picked to help your CGPA most: failed courses first, then heavy credits where you usually do well." },
 ];
 
 /*
-| Student: ask your advisor for help. Two goals to choose from (this semester, or the accumulative CGPA through next courses).
+| Student: ask your advisor for help. Two goals to choose from (this semester, or the cumulative CGPA through next courses).
 | The target can only be set to something realistic for the student's own record.
 */
 export default function AcademicImprovement() {
@@ -29,6 +29,7 @@ export default function AcademicImprovement() {
   const [concerns, setConcerns] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   const planFor = (d, m) => (m === "cumulative" ? d?.planningNext : d?.planning);
   const defaultsFor = (d, m) => {
@@ -53,9 +54,13 @@ export default function AcademicImprovement() {
   }, []);
 
   const planning = planFor(data, mode);
+  const next = planning?.next ?? [];
+  const shown = showAll ? next : next.filter((c) => c.recommended || chosen.includes(c.code));
+  const load = next.filter((c) => chosen.includes(c.code)).reduce((sum, c) => sum + c.creditHours, 0);
   const toggle = (code) => setChosen((now) => (now.includes(code) ? now.filter((c) => c !== code) : [...now, code]));
   const pickMode = (next) => {
     setMode(next);
+    setShowAll(false);
     const d = defaultsFor(data, next);
     setTarget(d.target);
     setChosen(d.chosen);
@@ -125,18 +130,25 @@ export default function AcademicImprovement() {
                   {planning && !planning.courses.length && <p className="ai-muted">You have no courses in progress and nothing to retake.</p>}
                 </div>
               ) : (
-                <ul className="sim-next">
-                  {(planning?.next ?? []).slice(0, 12).map((c) => (
-                    <li key={c.code} className={chosen.includes(c.code) ? "on" : ""}>
-                      <label>
-                        <input type="checkbox" checked={chosen.includes(c.code)} onChange={() => toggle(c.code)} />
-                        <span><b>{c.code}</b> {c.name}<small>{c.why}</small></span>
-                        <em>{c.creditHours} cr{c.recommended ? " · suggested" : ""}</em>
-                      </label>
-                    </li>
-                  ))}
-                  {planning && !planning.next?.length && <li className="ai-muted">No remaining courses to suggest.</li>}
-                </ul>
+                <div className="sim-cum">
+                  <p className="sim-sub">We suggest these because they can lift your CGPA the most. Untick any you do not plan to take.</p>
+                  <div className="sim-load" aria-label={`Planned load ${load} of 18 credits`}>
+                    <span>Planned load <b>{load}</b> of 18 credits</span>
+                    <i><u style={{ width: `${Math.min(100, (load / 18) * 100)}%` }} className={load > 18 ? "over" : ""} /></i>
+                  </div>
+                  <div className="sim-cards">
+                    {shown.map((c) => (
+                      <button key={c.code} type="button" className={`sim-card-course${chosen.includes(c.code) ? " on" : ""}`} aria-pressed={chosen.includes(c.code)} onClick={() => toggle(c.code)}>
+                        <span className="sim-card-top"><b>{c.code}</b><em>{c.creditHours} credits</em></span>
+                        <span className="sim-card-name">{c.name}</span>
+                        <small>{c.why}</small>
+                        <span className="sim-card-tick" aria-hidden="true">{chosen.includes(c.code) ? "✓" : "+"}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {planning && !planning.next?.length && <p className="ai-muted">No remaining courses to suggest.</p>}
+                  {(planning?.next?.length ?? 0) > shown.length && <button type="button" className="sim-link" onClick={() => setShowAll(true)}>Show {planning.next.length - shown.length} more courses</button>}
+                </div>
               )}
             </div>
 
@@ -155,7 +167,7 @@ export default function AcademicImprovement() {
               <h2>Your requests</h2>
               <ul className="sim-list">
                 {data.requests.map((r) => (
-                  <li key={r.id}><span>{r.mode === "cumulative" ? "Accumulative" : "This semester"} · target {r.targetCgpa.toFixed(2)} · {r.strugglingCourses.map((c) => c.code).join(", ")}</span><span className="ai-status">{r.status}</span></li>
+                  <li key={r.id}><span>{r.mode === "cumulative" ? "Cumulative" : "This semester"} · target {r.targetCgpa.toFixed(2)} · {r.strugglingCourses.map((c) => c.code).join(", ")}</span><span className="ai-status">{r.status}</span></li>
                 ))}
               </ul>
             </section>

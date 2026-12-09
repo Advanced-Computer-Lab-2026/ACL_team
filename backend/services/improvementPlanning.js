@@ -39,11 +39,18 @@ export function planningContext({ snapshot, baseline, indicators = [], mode = "s
   const retakes = snapshot.failedCourses.filter((c) => !passed.has(c.code));
   const ahead = [...snapshot.currentCourses.map((c) => c.code), ...retakes.map((c) => c.code)].filter((code, i, all) => all.indexOf(code) === i);
   const difficulty = new Map(indicators.map((i) => [i.code, i]));
-  // Accumulative mode: the next courses to choose from are the retakes plus what is still required
+  // Cumulative mode: the next courses to choose from are the retakes plus what is still required
   const remaining = (snapshot.remainingCourses ?? []).filter((c) => c.creditHours > 0 && !passed.has(c.code) && !current.has(c.code));
   const candidates = [...retakes.map((c) => c.code), ...remaining.map((c) => c.code)].filter((code, i, all) => all.indexOf(code) === i);
   return { baseline, latest, names, current, retakes: new Set(retakes.map((c) => c.code)), ahead, difficulty, mode, pick: pick?.length ? pick : null, candidates };
 }
+
+// One short sentence: why this course is in the plan
+const reasonFor = ({ code, failedBefore, project, creditHours, usual }) =>
+  failedBefore ? "Failed before, must be passed"
+  : project ? `Project course, ${creditHours} credits`
+  : usual.fallback ? `${creditHours} credits`
+  : `${creditHours} credits, usually ${usual.grade} in ${prefix(code)} courses`;
 
 /*
 | Which next courses to take, by how much they can help the CGPA:
@@ -61,10 +68,7 @@ export function recommendNext(ctx, maxLoad = POLICY.heavyCreditLoad) {
       const failedBefore = ctx.retakes.has(code);
       const project = /project/i.test(meta?.name ?? "");
       const lift = round2(creditHours * (cgpa - SCALE[b.steady].points));
-      const why = failedBefore ? "Failed before: must be passed"
-        : lift > 0.05 ? `${creditHours} credits, and you usually get ${b.usual.grade} in ${prefix(code)} courses`
-        : project ? "Project course"
-        : `${creditHours} credits`;
+      const why = reasonFor({ code, failedBefore, project, creditHours, usual: b.usual });
       return { code, name: meta?.name ?? code, creditHours, failedBefore, project, lift, why, usual: b.usual.grade };
     })
     .filter((r) => r.creditHours > 0)
@@ -170,7 +174,7 @@ export function suggestions(ctx, targetCgpa = null) {
 
   return {
     courses: rows.map((c) => ({
-      code: c.code, name: c.name, creditHours: c.creditHours, retake: c.retake, failedBefore: c.failedBefore, project: c.project, usual: c.usual, difficulty: c.difficulty,
+      code: c.code, name: c.name, creditHours: c.creditHours, why: reasonFor(c), retake: c.retake, failedBefore: c.failedBefore, project: c.project, usual: c.usual, difficulty: c.difficulty,
       steady: SCALE[c.steady].grade, safe: SCALE[c.safe].grade, stretch: SCALE[c.stretch].grade, ceiling: SCALE[c.ceiling].grade,
       options: SCALE.slice(c.ceiling).map((g) => g.grade),
     })),

@@ -205,7 +205,7 @@ describe("Academic improvement requests", { concurrency: false }, () => {
     ] });
     assert.equal(tooGood.status, 400);
     assert.equal(tooGood.body.error.code, "UNREALISTIC_GRADE");
-    // The student's accumulative view suggests next courses (failed ones first) and the planner keeps a private draft
+    // The student's cumulative view suggests next courses (failed ones first) and the planner keeps a private draft
     const mine = await call("GET", "/mine", student);
     assert.ok(mine.body.planningNext.next.length > 0);
     assert.equal(mine.body.planningNext.next[0].failedBefore, true);

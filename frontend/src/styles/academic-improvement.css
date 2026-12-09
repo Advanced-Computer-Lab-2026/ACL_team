@@ -806,3 +806,51 @@
 .mm-ghost path { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 4 8; opacity: 0.4; }
 .mm-ghost rect { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 5 6; opacity: 0.55; }
 .mm-ghost text { text-anchor: middle; fill: var(--muted); font-size: 14px; font-weight: 600; }
+
+/* Advisor: simple plan table */
+.sim-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.sim-facts li { display: grid; gap: 1px; padding: 8px 16px; border-radius: 12px; background: var(--surface-soft); min-width: 130px; }
+.sim-facts small { color: var(--muted); font-size: 0.76rem; font-weight: 700; }
+.sim-facts b { font-size: 1.3rem; }
+.sim-link { justify-self: start; padding: 0; border: 0; background: none; color: var(--blue); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
+.plt { display: grid; gap: 12px; }
+.plt-result { display: grid; grid-template-columns: auto auto auto 1fr; gap: 6px 16px; align-items: center; padding: 14px 18px; border-radius: 14px; background: rgba(201, 138, 26, 0.12); border: 1px solid rgba(201, 138, 26, 0.45); }
+.plt-result.ok { background: rgba(46, 157, 98, 0.12); border-color: rgba(46, 157, 98, 0.5); }
+.plt-result > div { display: grid; }
+.plt-result small { color: var(--muted); font-size: 0.76rem; font-weight: 700; }
+.plt-result b { font-size: 1.7rem; line-height: 1.2; }
+.plt-arrow { font-size: 1.4rem; color: var(--muted); }
+.plt-result p { margin: 0; font-size: 0.9rem; line-height: 1.45; }
+.plt-result p small { display: block; font-weight: 400; }
+@media (max-width: 720px) { .plt-result { grid-template-columns: 1fr auto 1fr; } .plt-result p { grid-column: 1 / -1; } }
+.plt-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.plt-rows li { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 2fr); gap: 12px; align-items: center; padding: 11px 14px; border: 1px solid var(--glass-border); border-radius: 14px; background: var(--surface); }
+.plt-course { display: grid; gap: 2px; min-width: 0; }
+.plt-course strong span { color: var(--muted); font-weight: 400; font-size: 0.85rem; }
+.plt-course small { color: var(--blue); font-size: 0.8rem; font-weight: 600; }
+.plt-grades { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; }
+.plt-grades button { min-width: 40px; padding: 6px 0; border: 1px solid var(--glass-border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.84rem; font-weight: 700; cursor: pointer; }
+.plt-grades button:hover { border-color: var(--blue); }
+.plt-grades button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+.plt-flag { margin: 0; color: #8a5f0c; font-size: 0.85rem; }
+@media (max-width: 720px) { .plt-rows li { grid-template-columns: 1fr; } .plt-grades { justify-content: flex-start; } }
+
+/* Cumulative tab: suggested next courses as cards */
+.sim-cum { display: grid; gap: 12px; }
+.sim-cum .sim-sub { margin: 0; }
+.sim-load { display: grid; gap: 6px; font-size: 0.88rem; }
+.sim-load i { display: block; height: 8px; border-radius: 6px; background: var(--surface-soft); overflow: hidden; }
+.sim-load u { display: block; height: 100%; border-radius: 6px; background: var(--blue); transition: width 0.25s; }
+.sim-load u.over { background: #c98a1a; }
+.sim-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+.sim-card-course { position: relative; display: grid; gap: 3px; text-align: left; padding: 14px 44px 14px 16px; border: 1.5px solid var(--glass-border); border-radius: 16px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.sim-card-course:hover { border-color: var(--blue); }
+.sim-card-course.on { border-color: var(--blue); background: var(--blue-soft); }
+.sim-card-top { display: flex; align-items: baseline; gap: 10px; }
+.sim-card-top b { font-size: 1rem; }
+.sim-card-top em { font-style: normal; font-size: 0.76rem; font-weight: 700; color: var(--blue); padding: 1px 9px; border-radius: 999px; background: var(--blue-soft); }
+.sim-card-course.on .sim-card-top em { background: var(--surface); }
+.sim-card-name { font-size: 0.9rem; }
+.sim-card-course small { color: var(--muted); font-size: 0.8rem; line-height: 1.4; }
+.sim-card-tick { position: absolute; top: 12px; right: 12px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--muted); color: var(--muted); font-weight: 700; }
+.sim-card-course.on .sim-card-tick { background: var(--blue); border-color: var(--blue); color: #fff; }
