@@ -217,6 +217,11 @@ describe("Academic improvement requests", { concurrency: false }, () => {
     assert.equal(planner.status, 200);
     assert.equal(planner.body.entries.length, 1);
     assert.equal((await call("GET", "/my/planner", student)).body.entries[0].goal, "Pass CSEN102");
+    // A cumulative request needs no course choice: the system proposes the next courses (failed ones first)
+    const cumulative = await call("POST", "/", student, { mode: "cumulative", targetCgpa: mine.body.planningNext.bounds.maxTarget, concerns: "I want to raise my cumulative CGPA." });
+    assert.equal(cumulative.status, 200);
+    assert.equal(cumulative.body.request.mode, "cumulative");
+    assert.equal(cumulative.body.request.strugglingCourses[0].code, "CSEN102");
     const unrealisticTarget = await call("POST", "/", student, { targetCgpa: 0.8, strugglingCourses: ["CSEN102"], concerns: "I want a much better CGPA this term." });
     assert.equal(unrealisticTarget.body.error.code, "UNREALISTIC_TARGET_CGPA");
 

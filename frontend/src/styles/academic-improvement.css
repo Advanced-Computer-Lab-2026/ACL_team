@@ -862,3 +862,26 @@
 .ro-steps li.done { background: rgba(46, 157, 98, 0.1); border-color: #2e9d62; }
 .ro-steps li span { color: #2e9d62; font-weight: 700; width: 16px; }
 .ro-steps li em { margin-left: auto; font-style: normal; font-size: 0.76rem; color: var(--blue); font-weight: 700; }
+
+/* CGPA journey chart */
+.cj { margin: 0; display: grid; gap: 10px; }
+.cj svg { width: 100%; height: auto; border-radius: 18px; border: 1px solid var(--glass-border); background: radial-gradient(circle at 80% 20%, color-mix(in srgb, var(--blue) 6%, var(--surface)), var(--surface) 65%); }
+.cj-line { fill: none; stroke: var(--blue); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: cj-draw 1.6s ease forwards; }
+@keyframes cj-draw { to { stroke-dashoffset: 0; } }
+.cj-alt { fill: none; stroke: var(--muted); stroke-width: 3; stroke-dasharray: 7 7; opacity: 0.7; }
+.cj-alt-label { font-size: 12px; fill: var(--muted); font-weight: 700; }
+.cj-target { stroke: #2e9d62; stroke-width: 2.5; stroke-dasharray: 3 7; stroke-linecap: round; }
+.cj-target-label { font-size: 13px; font-weight: 700; fill: #1f7a49; }
+.cj-stop { opacity: 0; animation: cj-pop 0.4s ease forwards; }
+@keyframes cj-pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.cj-stop circle { fill: var(--surface); stroke: var(--blue); stroke-width: 3.5; }
+.cj-stop circle.end { fill: #c98a1a; stroke: #fff; stroke-width: 3; filter: drop-shadow(0 3px 6px rgba(0,0,0,0.25)); }
+.cj-stop circle.end.ok { fill: #2e9d62; }
+.cj-val { font-size: 12.5px; font-weight: 700; fill: var(--text); text-anchor: middle; }
+.cj-code { font-size: 12px; font-weight: 700; fill: var(--text); text-anchor: middle; }
+.cj-grade { font-size: 11px; fill: var(--muted); text-anchor: middle; }
+.cj-axis { font-size: 12px; fill: var(--muted); font-weight: 700; }
+.cj-range line { stroke: var(--text); stroke-width: 2; opacity: 0.55; }
+.cj figcaption { font-size: 0.92rem; line-height: 1.5; }
+.cj figcaption b.ok { color: #1f7a49; }
+@media (prefers-reduced-motion: reduce) { .cj-line { animation: none; stroke-dashoffset: 0; } .cj-stop { animation: none; opacity: 1; } }

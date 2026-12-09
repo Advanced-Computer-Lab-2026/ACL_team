@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
+import CgpaJourney from "../components/CgpaJourney.jsx";
 import PlanMap from "../components/PlanMap.jsx";
 import { useToast } from "../components/feedbackContext.js";
 import { getMyAcademicImprovementPlans, reviewAcademicImprovementPlan, saveMyPlanSteps } from "../services/academicImprovementService.js";
@@ -107,6 +108,8 @@ export default function MyAcademicImprovementPlan() {
                 {c.requestedTargetCgpa != null && Math.abs(c.requestedTargetCgpa - c.targetCgpa) > 1e-9 && <> You asked for {c.requestedTargetCgpa.toFixed(2)}; your advisor suggests <b>{c.targetCgpa.toFixed(2)}</b>.</>}
               </p>
             )}
+
+            <CgpaJourney content={c} />
 
             <PlanMap target={c.targetCgpa} current={c.baselineCgpa} courses={courses} steps={plan.steps} onSteps={(steps) => saveSteps(plan, steps)} busy={busy === plan.id} />
 

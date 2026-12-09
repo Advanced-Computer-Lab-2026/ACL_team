@@ -22,6 +22,8 @@ const scenarioSchema = new mongoose.Schema(
     plannedCreditHours: { type: Number, required: true, min: 0.1 },
     plannedGpa: { type: Number, required: true, min: 0.7, max: 5 },
     projectedCgpa: { type: Number, required: true, min: 0.7, max: 5 },
+    bestCgpa: { type: Number, default: null },
+    worstCgpa: { type: Number, default: null },
     workloadFlags: { type: [String], default: [] },
   },
   { _id: false }

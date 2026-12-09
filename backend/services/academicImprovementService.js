@@ -229,18 +229,27 @@ export async function submitRequest(user, body = {}) {
   if (concerns.length < 10) fail(400, "CONCERNS_TOO_SHORT", "Describe your academic concerns in at least 10 characters.");
   if (concerns.length > 1500) fail(400, "CONCERNS_TOO_LONG", "Keep your concerns under 1500 characters.");
 
-  if (!Array.isArray(body.strugglingCourses) || body.strugglingCourses.length === 0) {
-    fail(400, "COURSES_REQUIRED", "Choose at least one course you are struggling with.");
-  }
-  if (body.strugglingCourses.length > 20) {
-    fail(400, "TOO_MANY_COURSES", "Choose no more than 20 courses.");
+  // Cumulative requests never ask the student to pick courses: the system proposes the next courses and the advisor builds the plan
+  if (mode === "semester") {
+    if (!Array.isArray(body.strugglingCourses) || body.strugglingCourses.length === 0) {
+      fail(400, "COURSES_REQUIRED", "Choose at least one course you are struggling with.");
+    }
+    if (body.strugglingCourses.length > 20) {
+      fail(400, "TOO_MANY_COURSES", "Choose no more than 20 courses.");
+    }
   }
 
   const academicSnapshot = await buildSnapshot(user._id);
   const official = await currentGpaBaseline(user._id).catch(() => null);
+  let courseInputs = body.strugglingCourses;
+  if (mode === "cumulative") {
+    if (!official) fail(409, "NO_OFFICIAL_CGPA", "Your official CGPA and graded credits are needed before a cumulative plan can be built.");
+    const proposal = suggestions(await buildContext(academicSnapshot, official, [], "cumulative"));
+    courseInputs = proposal.courses.map((course) => course.code);
+    if (!courseInputs.length) fail(409, "NO_NEXT_COURSES", "There are no remaining courses to plan.");
+  }
   if (official) {
-    const picks = mode === "cumulative" ? body.strugglingCourses.filter((c) => typeof c === "string") : null;
-    const { bounds } = suggestions(await buildContext(academicSnapshot, official, picks ?? [], mode, picks));
+    const { bounds } = suggestions(await buildContext(academicSnapshot, official, [], mode));
     if (targetCgpa < bounds.minTarget - 1e-9) {
       fail(400, "UNREALISTIC_TARGET_CGPA", `${targetCgpa.toFixed(2)} is not realistic from your record for these courses. The best your record supports is about ${bounds.minTarget.toFixed(2)}.`);
     }
@@ -248,7 +257,7 @@ export async function submitRequest(user, body = {}) {
   const options = new Map(
     academicSnapshot.courseOptions.map((course) => [course.code.toUpperCase(), course])
   );
-  const values = body.strugglingCourses.map((course) => {
+  const values = courseInputs.map((course) => {
     if (typeof course !== "string") {
       fail(400, "INVALID_COURSE", "Enter each course as text.");
     }

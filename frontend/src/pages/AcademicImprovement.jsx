@@ -13,7 +13,7 @@ function errorMessage(error, fallback) {
 
 const TABS = [
   { id: "semester", label: "Improve this semester", hint: "The courses you are taking now, plus failed courses you still need to retake." },
-  { id: "cumulative", label: "Improve my cumulative CGPA", hint: "The next courses to take, picked to help your CGPA most: failed courses first, then heavy credits where you usually do well." },
+  { id: "cumulative", label: "Improve my cumulative CGPA", hint: "See how your next courses could move your CGPA. Your advisor builds the plan and the predictions." },
 ];
 
 /*
@@ -29,13 +29,12 @@ export default function AcademicImprovement() {
   const [concerns, setConcerns] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [showAll, setShowAll] = useState(false);
 
   const planFor = (d, m) => (m === "cumulative" ? d?.planningNext : d?.planning);
   const defaultsFor = (d, m) => {
     const p = planFor(d, m);
     if (!p) return { target: null, chosen: [] };
-    const codes = m === "cumulative" ? (p.next ?? []).filter((c) => c.recommended).map((c) => c.code) : p.courses.filter((c) => c.failedBefore).map((c) => c.code);
+    const codes = m === "cumulative" ? [] : p.courses.filter((c) => c.failedBefore).map((c) => c.code);
     return { target: p.suggestedTarget ?? p.bounds.maxTarget, chosen: codes };
   };
 
@@ -54,13 +53,9 @@ export default function AcademicImprovement() {
   }, []);
 
   const planning = planFor(data, mode);
-  const next = planning?.next ?? [];
-  const shown = showAll ? next : next.filter((c) => c.recommended || chosen.includes(c.code));
-  const load = next.filter((c) => chosen.includes(c.code)).reduce((sum, c) => sum + c.creditHours, 0);
   const toggle = (code) => setChosen((now) => (now.includes(code) ? now.filter((c) => c !== code) : [...now, code]));
   const pickMode = (next) => {
     setMode(next);
-    setShowAll(false);
     const d = defaultsFor(data, next);
     setTarget(d.target);
     setChosen(d.chosen);
@@ -71,7 +66,7 @@ export default function AcademicImprovement() {
     setBusy(true);
     setError("");
     try {
-      const request = await submitAcademicImprovement({ mode, targetCgpa: Number(target), strugglingCourses: chosen, concerns: concerns.trim() });
+      const request = await submitAcademicImprovement({ mode, targetCgpa: Number(target), strugglingCourses: mode === "semester" ? chosen : [], concerns: concerns.trim() });
       setData((now) => ({ ...now, requests: [request, ...now.requests] }));
       setConcerns("");
       toast.success("Your request was sent to your advisor.");
@@ -121,9 +116,9 @@ export default function AcademicImprovement() {
               </div>
             ) : <p className="ai-muted">Targets appear once your official CGPA and graded credits are on record.</p>}
 
-            <div className="sim-field">
-              <span className="sim-label">{mode === "cumulative" ? "Next courses (tick the ones you want to plan)" : "Courses you need help with"}</span>
-              {mode === "semester" ? (
+            {mode === "semester" ? (
+              <div className="sim-field">
+                <span className="sim-label">Courses you need help with</span>
                 <div className="sim-chips">
                   {planning?.courses.map((c) => (
                     <button key={c.code} type="button" className={chosen.includes(c.code) ? "on" : ""} aria-pressed={chosen.includes(c.code)} onClick={() => toggle(c.code)}>
@@ -132,28 +127,10 @@ export default function AcademicImprovement() {
                   ))}
                   {planning && !planning.courses.length && <p className="ai-muted">You have no courses in progress and nothing to retake.</p>}
                 </div>
-              ) : (
-                <div className="sim-cum">
-                  <p className="sim-sub">We suggest these because they can lift your CGPA the most. Untick any you do not plan to take.</p>
-                  <div className="sim-load" aria-label={`Planned load ${load} of 18 credits`}>
-                    <span>Planned load <b>{load}</b> of 18 credits</span>
-                    <i><u style={{ width: `${Math.min(100, (load / 18) * 100)}%` }} className={load > 18 ? "over" : ""} /></i>
-                  </div>
-                  <div className="sim-cards">
-                    {shown.map((c) => (
-                      <button key={c.code} type="button" className={`sim-card-course${chosen.includes(c.code) ? " on" : ""}`} aria-pressed={chosen.includes(c.code)} onClick={() => toggle(c.code)}>
-                        <span className="sim-card-top"><b>{c.code}</b><em>{c.creditHours} credits</em></span>
-                        <span className="sim-card-name">{c.name}</span>
-                        <small>{c.why}</small>
-                        <span className="sim-card-tick" aria-hidden="true">{chosen.includes(c.code) ? "✓" : "+"}</span>
-                      </button>
-                    ))}
-                  </div>
-                  {planning && !planning.next?.length && <p className="ai-muted">No remaining courses to suggest.</p>}
-                  {(planning?.next?.length ?? 0) > shown.length && <button type="button" className="sim-link" onClick={() => setShowAll(true)}>Show {planning.next.length - shown.length} more courses</button>}
-                </div>
-              )}
-            </div>
+              </div>
+            ) : (
+              <p className="sim-note">You do not need to pick courses. Your advisor chooses your next courses and builds the plan, and you will see the predicted CGPA on <b>My plan</b>.</p>
+            )}
 
             <div className="sim-field">
               <label htmlFor="concerns" className="sim-label">What is getting in the way?</label>
@@ -161,7 +138,7 @@ export default function AcademicImprovement() {
             </div>
 
             <div className="sim-actions">
-              <button type="submit" className="button primary" disabled={busy || !data.advisor || !planning || !chosen.length || concerns.trim().length < 10}><Send size={15} aria-hidden="true" /> {busy ? "Sending..." : "Send to my advisor"}</button>
+              <button type="submit" className="button primary" disabled={busy || !data.advisor || !planning || (mode === "semester" && !chosen.length) || concerns.trim().length < 10}><Send size={15} aria-hidden="true" /> {busy ? "Sending..." : "Send to my advisor"}</button>
             </div>
           </form>
 
@@ -170,7 +147,7 @@ export default function AcademicImprovement() {
               <h2>Your requests</h2>
               <ul className="sim-list">
                 {data.requests.map((r) => (
-                  <li key={r.id}><span>{r.mode === "cumulative" ? "Cumulative" : "This semester"} · target {r.targetCgpa.toFixed(2)} · {r.strugglingCourses.map((c) => c.code).join(", ")}</span><span className="ai-status">{r.status}</span></li>
+                  <li key={r.id}><span>{r.mode === "cumulative" ? "Cumulative" : "This semester"} · target {r.targetCgpa.toFixed(2)}{r.mode === "cumulative" ? "" : ` · ${r.strugglingCourses.map((c) => c.code).join(", ")}`}</span><span className="ai-status">{r.status}</span></li>
                 ))}
               </ul>
             </section>
