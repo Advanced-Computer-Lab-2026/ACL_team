@@ -38,6 +38,7 @@ import graduationPlanRoutes from "./routes/graduationPlanRoutes.js";
 import exitExamRoutes from "./routes/exitExamRoutes.js";
 // Sprint 3 - Peer tutoring
 import peerTutoringRoutes from "./routes/peerTutoringRoutes.js";
+import academicImprovementRoutes from "./routes/academicImprovementRoutes.js";
 
 import calendarRoutes from "./routes/calendarRoutes.js";
 // Login
@@ -166,6 +167,7 @@ app.use("/api/calendar", calendarRoutes);
 // Peer tutoring (Sprint 3)
 // =========================
 app.use("/api/tutoring", peerTutoringRoutes);
+app.use("/api/academic-improvement", academicImprovementRoutes);
 // =========================
 // Extra-hours financial records (Req 98 list, Req 99 search)
 // =========================

@@ -87,6 +87,14 @@ Images live in [`docs/screenshots/`](docs/screenshots/).
 - **Calendar, notifications and reminders:** Google Calendar sync, in-app notifications for every role, probation warning e-mail, and advising-deadline reminders.
 - **Coordinator dashboard and history:** the pending-work dashboard and the history of processing and reopening, with filter, search and CSV export.
 
+**Academic performance and future success simulator**
+
+- Students can review their automatically retrieved academic snapshot, set a target CGPA, identify struggling courses and describe their concerns. Their request and snapshot are sent to the assigned advisor.
+- Advisors can review current and submission-time academic records, semester GPA trends, and historical course outcome indicators. Small samples are explicitly flagged rather than presented as reliable difficulty ratings.
+- Advisors can compare at least two what-if scenarios. Projections use the official `User.gpa` baseline and all graded `AcademicRecord` attempt credits; repeated attempts count. The grade scale is the GUC scale in which lower grade-point values are better. Scenarios are estimates, not guarantees.
+- Advisors can save and publish versioned improvement plans with a recommended scenario, support actions, and a review date. Students can review the published plan, acknowledge it or request changes, and see course/CGPA progress after new graded results are recorded.
+- Students can open both the simulator and their published plan directly from the sidebar; advisors have a dedicated request inbox and review page. Coordinators have a read-only overview of all requests and assigned advisors.
+
 **Interface improvements made in this sprint**
 
 - One light person card for every student on every page, instead of dark banners.
