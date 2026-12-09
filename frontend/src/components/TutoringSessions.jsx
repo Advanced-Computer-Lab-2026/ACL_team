@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, CalendarDays, Check, CircleAlert, Clock, Send, UserRound, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { BookOpen, CalendarDays, Check, CircleAlert, Clock, MessageCircle, Send, UserRound, X } from "lucide-react";
 
 import ExplainedButton from "./ExplainedButton.jsx";
+import TutoringChat from "./TutoringChat.jsx";
 import { errorText, formatDate } from "./GraduationPlanParts.jsx";
 import { Stars, TutorStatus, formatDay } from "./PeerTutoringParts.jsx";
 import { useConfirm, useToast } from "./feedbackContext.js";
@@ -156,7 +158,16 @@ function Outcome({ session }) {
   return null;
 }
 
-function SessionCard({ session, busy, onRespond, onCancel, onConfirm, onRate }) {
+function SessionCard({ session, busy, chatOpen, onToggleChat, onRead, onRespond, onCancel, onConfirm, onRate }) {
+  const cardRef = useRef(null);
+  // Opened from a notification link: bring the card into view
+  useEffect(() => {
+    if (chatOpen && cardRef.current?.scrollIntoView) cardRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    // only when it is first opened
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const hasChat = session.can.message || session.messages.total > 0;
+  const showCancel = session.can.cancel && !session.can.respond;
   const awaiting = session.status === "Accepted" && session.ended;
   const tone = awaiting
     ? "pending"
@@ -168,7 +179,7 @@ function SessionCard({ session, busy, onRespond, onCancel, onConfirm, onRate }) 
   const tutoring = session.role === "tutor";
 
   return (
-    <article className={`gp-exit status-${tone}`}>
+    <article ref={cardRef} className={`gp-exit status-${tone} pt-session-card`}>
       <header className="pt-course-head">
         <div>
           <strong>
@@ -229,13 +240,35 @@ function SessionCard({ session, busy, onRespond, onCancel, onConfirm, onRate }) 
       {session.can.confirm && <ConfirmForm session={session} busy={busy} onConfirm={onConfirm} />}
       {session.can.rate && <RatingForm session={session} busy={busy} onRate={onRate} />}
 
-      {session.can.cancel && !session.can.respond && (
+      {(hasChat || showCancel) && (
         <div className="gp-actions">
-          <span />
-          <button type="button" className="button secondary danger" disabled={busy} onClick={() => onCancel(session)}>
-            <X size={15} /> Cancel session
-          </button>
+          {hasChat ? (
+            <button type="button" className="button secondary" aria-expanded={chatOpen} onClick={() => onToggleChat(session.id)}>
+              <MessageCircle size={15} />
+              {chatOpen ? "Hide messages" : session.can.message ? `Message ${session.with?.fullName ?? ""}` : "View messages"}
+              {!chatOpen && session.messages.unread > 0 && (
+                <span className="pt-unread" aria-label={`${session.messages.unread} unread`}>
+                  {session.messages.unread}
+                </span>
+              )}
+            </button>
+          ) : (
+            <span />
+          )}
+          {showCancel && (
+            <button type="button" className="button secondary danger" disabled={busy} onClick={() => onCancel(session)}>
+              <X size={15} /> Cancel session
+            </button>
+          )}
         </div>
+      )}
+
+      {chatOpen && hasChat && <TutoringChat session={session} onRead={onRead} />}
+
+      {session.status === "Requested" && !session.ended && (
+        <p className="gp-muted pt-chat-hint">
+          <MessageCircle size={14} /> You can message each other once {tutoring ? "you accept" : "the tutor accepts"} the session.
+        </p>
       )}
     </article>
   );
@@ -248,6 +281,23 @@ function TutoringSessions({ refreshKey }) {
   const [sessions, setSessions] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // The session whose messages are open; a notification link opens one with ?chat=<id>
+  const [searchParams] = useSearchParams();
+  const [openChat, setOpenChat] = useState(() => searchParams.get("chat"));
+
+  useEffect(() => {
+    const fromLink = searchParams.get("chat");
+    if (fromLink) setOpenChat(fromLink);
+  }, [searchParams]);
+
+  const toggleChat = useCallback((id) => setOpenChat((current) => (current === id ? null : id)), []);
+
+  // Opening a thread marks its messages as read
+  const markRead = useCallback((id) => {
+    setSessions((list) =>
+      list?.map((s) => (s.id === id && s.messages.unread ? { ...s, messages: { ...s.messages, unread: 0 } } : s))
+    );
+  }, []);
 
   const load = useCallback(async () => {
     setError("");
@@ -355,6 +405,9 @@ function TutoringSessions({ refreshKey }) {
             key={session.id}
             session={session}
             busy={busy}
+            chatOpen={openChat === session.id}
+            onToggleChat={toggleChat}
+            onRead={markRead}
             onRespond={respond}
             onCancel={cancel}
             onConfirm={confirmHeld}

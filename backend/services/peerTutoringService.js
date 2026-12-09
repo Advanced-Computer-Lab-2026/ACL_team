@@ -7,7 +7,9 @@ import StudentSchedule from "../models/StudentSchedule.js";
 import TutorProfile from "../models/TutorProfile.js";
 import TutoringAssignment from "../models/TutoringAssignment.js";
 import TutorInvitation from "../models/TutorInvitation.js";
+import TutoringMessage from "../models/TutoringMessage.js";
 import TutoringSession from "../models/TutoringSession.js";
+import Notification from "../models/Notification.js";
 import User from "../models/User.js";
 import "../models/Slot.js";
 import { cairoDateString, parseCairoDate } from "../utils/cairoTime.js";
@@ -580,7 +582,16 @@ export async function getTutorAvailability(viewer, tutorId, courseCode, now = ne
 
 /* ------------------------------------------------------ Step 5: booking */
 
-function serializeSession(session, viewerId, closedAssignments = []) {
+// The tutor and the learner can message each other from acceptance until this many days after the session
+export const MESSAGE_DAYS_AFTER = 3;
+export const MESSAGE_MAX = 1000;
+const MESSAGE_STATUSES = ["Accepted", "Completed", "No-show"];
+
+function canMessage(session, now = Date.now()) {
+  return MESSAGE_STATUSES.includes(session.status) && now <= new Date(session.endsAt).getTime() + MESSAGE_DAYS_AFTER * 24 * HOUR;
+}
+
+function serializeSession(session, viewerId, closedAssignments = [], messageCounts = new Map()) {
   const asTutor = String(session.tutor?._id ?? session.tutor) === String(viewerId);
   const other = asTutor ? session.learner : session.tutor;
   const started = session.startsAt.getTime() <= Date.now();
@@ -616,7 +627,9 @@ function serializeSession(session, viewerId, closedAssignments = []) {
     rating: session.rating ?? null,
     ratingComment: session.ratingComment ?? "",
     ratedAt: session.ratedAt ?? null,
+    messages: messageCounts.get(String(session._id)) ?? { total: 0, unread: 0 },
     can: {
+      message: canMessage(session),
       respond: asTutor && session.status === "Requested" && !started,
       cancel: open && !started,
       confirm: session.status === "Accepted" && ended && !myConfirmation,
@@ -705,7 +718,167 @@ export async function listMySessions(viewer) {
   const closed = await TutoringAssignment.find({ student: viewer._id, closedAt: { $exists: true } })
     .populate("advisor", "fullName")
     .lean();
-  return { sessions: sessions.map((s) => serializeSession(s, viewer._id, closed)) };
+  const counts = await messageCountsFor(sessions.map((s) => s._id), viewer._id);
+  return { sessions: sessions.map((s) => serializeSession(s, viewer._id, closed, counts)) };
+}
+
+// For each session: how many messages it has, and how many the viewer has not read
+async function messageCountsFor(sessionIds, viewerId) {
+  if (!sessionIds.length) return new Map();
+  const rows = await TutoringMessage.aggregate([
+    { $match: { session: { $in: sessionIds } } },
+    {
+      $group: {
+        _id: "$session",
+        total: { $sum: 1 },
+        unread: {
+          $sum: { $cond: [{ $and: [{ $ne: ["$sender", new mongoose.Types.ObjectId(String(viewerId))] }, { $not: ["$readAt"] }] }, 1, 0] },
+        },
+      },
+    },
+  ]);
+  return new Map(rows.map((r) => [String(r._id), { total: r.total, unread: r.unread }]));
+}
+
+/* ------------------------------------- Step 5: messages within a session */
+
+function serializeMessage(message, viewerId) {
+  return {
+    id: String(message._id),
+    mine: String(message.sender) === String(viewerId),
+    body: message.body,
+    sentAt: message.createdAt,
+    readAt: message.readAt ?? null,
+  };
+}
+
+async function loadOwnSession(viewer, sessionId) {
+  ensureStudent(viewer);
+  const session = await loadSession(sessionId);
+  const isTutor = String(session.tutor._id) === String(viewer._id);
+  const isLearner = String(session.learner._id) === String(viewer._id);
+  if (!isTutor && !isLearner) fail(403, "FORBIDDEN", "This is not your session.");
+  return { session, isTutor };
+}
+
+// GET /api/tutoring/sessions/:id/messages   (opening the thread marks the other student's messages as read)
+export async function listSessionMessages(viewer, sessionId, now = new Date()) {
+  const { session } = await loadOwnSession(viewer, sessionId);
+  await TutoringMessage.updateMany({ session: session._id, sender: { $ne: viewer._id }, readAt: { $exists: false } }, { $set: { readAt: now } });
+  // the bell notification for this thread has been seen too
+  await Notification.updateMany(
+    { recipient: viewer._id, type: "tutoringMessage", link: messageLink(session._id), read: false },
+    { $set: { read: true, readAt: now } }
+  );
+  const messages = await TutoringMessage.find({ session: session._id }).sort({ createdAt: 1 }).lean();
+  return {
+    messages: messages.map((m) => serializeMessage(m, viewer._id)),
+    canMessage: canMessage(session, now.getTime()),
+    closesAt: new Date(session.endsAt.getTime() + MESSAGE_DAYS_AFTER * 24 * HOUR),
+  };
+}
+
+const messageLink = (sessionId) => `/tutoring?tab=sessions&chat=${sessionId}`;
+
+// POST /api/tutoring/sessions/:id/messages   { body }
+export async function sendSessionMessage(viewer, sessionId, body = {}, now = new Date()) {
+  const { session, isTutor } = await loadOwnSession(viewer, sessionId);
+  if (!canMessage(session, now.getTime())) {
+    fail(
+      409,
+      "MESSAGING_CLOSED",
+      MESSAGE_STATUSES.includes(session.status)
+        ? `Messages close ${MESSAGE_DAYS_AFTER} days after the session.`
+        : "You can message each other once the tutor accepts the session."
+    );
+  }
+  const text = String(body.body ?? "").trim();
+  if (!text) fail(400, "MESSAGE_REQUIRED", "Write a message first.");
+  if (text.length > MESSAGE_MAX) fail(400, "MESSAGE_TOO_LONG", `A message can be at most ${MESSAGE_MAX} characters.`);
+
+  const message = await TutoringMessage.create({ session: session._id, sender: viewer._id, body: text });
+
+  // One unread notification per thread is enough: it is not repeated for every message
+  const me = isTutor ? session.tutor : session.learner;
+  const other = isTutor ? session.learner : session.tutor;
+  const link = messageLink(session._id);
+  const waiting = await Notification.exists({ recipient: other._id, type: "tutoringMessage", link, read: false });
+  if (!waiting) {
+    await safelyNotify(() =>
+      notifyUser(other._id, {
+        title: `New message from ${me.fullName}`,
+        message: `About your ${session.courseCode} session on ${weekdayOf(session.date)} ${session.date}: "${text.length > 120 ? `${text.slice(0, 117)}...` : text}"`,
+        type: "tutoringMessage",
+        link,
+      })
+    );
+  }
+
+  return serializeMessage(message, viewer._id);
+}
+
+/* ------------- Step 5: the Coordinator reads the messages (read-only) */
+
+// GET /api/tutoring/coordinator/messages?q=   every session with messages, latest first
+export async function listMessageThreads(viewer, { q } = {}) {
+  ensureCoordinator(viewer);
+  const rows = await TutoringMessage.aggregate([
+    { $group: { _id: "$session", total: { $sum: 1 }, lastAt: { $max: "$createdAt" } } },
+    { $sort: { lastAt: -1 } },
+  ]);
+  const sessions = await TutoringSession.find({ _id: { $in: rows.map((r) => r._id) } })
+    .populate("tutor", "fullName studentId")
+    .populate("learner", "fullName studentId")
+    .populate("course", "name")
+    .lean();
+  const byId = new Map(sessions.map((s) => [String(s._id), s]));
+
+  const search = String(q ?? "").trim().toLowerCase();
+  const threads = [];
+  for (const row of rows) {
+    const s = byId.get(String(row._id));
+    if (!s) continue;
+    const haystack = [s.courseCode, s.tutor?.fullName, s.tutor?.studentId, s.learner?.fullName, s.learner?.studentId].join(" ").toLowerCase();
+    if (search && !haystack.includes(search)) continue;
+    threads.push({
+      sessionId: String(s._id),
+      course: { code: s.courseCode, name: s.course?.name ?? "" },
+      tutor: personSummary(s.tutor),
+      learner: personSummary(s.learner),
+      date: s.date,
+      start: PERIODS[s.period - 1].start,
+      end: PERIODS[s.period - 1].end,
+      status: s.status,
+      messages: row.total,
+      lastMessageAt: row.lastAt,
+    });
+  }
+  return { threads };
+}
+
+// GET /api/tutoring/coordinator/messages/:sessionId   one thread; nothing is marked as read
+export async function getMessageThread(viewer, sessionId) {
+  ensureCoordinator(viewer);
+  const session = await loadSession(sessionId);
+  const messages = await TutoringMessage.find({ session: session._id }).sort({ createdAt: 1 }).lean();
+  const tutorId = String(session.tutor._id);
+  return {
+    sessionId: String(session._id),
+    course: { code: session.courseCode, name: session.course?.name ?? "" },
+    tutor: personSummary(session.tutor),
+    learner: personSummary(session.learner),
+    topic: session.topic,
+    date: session.date,
+    start: PERIODS[session.period - 1].start,
+    end: PERIODS[session.period - 1].end,
+    status: session.status,
+    messages: messages.map((m) => ({
+      id: String(m._id),
+      from: String(m.sender) === tutorId ? "tutor" : "learner",
+      body: m.body,
+      sentAt: m.createdAt,
+    })),
+  };
 }
 
 // POST /api/tutoring/sessions/:id/respond   { decision: "accept" | "decline", note }
