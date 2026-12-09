@@ -14,6 +14,7 @@ import {
   Search,
   Repeat,
   SlidersHorizontal,
+  TrendingUp,
   UserCog,
   UserRound,
   Users,
@@ -124,6 +125,30 @@ export const NAV_LINKS = [
     studentTypes: ["advising"],
   },
 
+  {
+    to: "/academic-improvement",
+    label: "Academic improvement",
+    icon: TrendingUp,
+    roles: ["student"],
+  },
+  {
+    to: "/academic-improvement/plan",
+    label: "My Improvement Plan",
+    icon: GraduationCap,
+    roles: ["student"],
+  },
+  {
+    to: "/academic-improvement/inbox",
+    label: "Academic improvement requests",
+    icon: TrendingUp,
+    roles: ["advisor"],
+  },
+  {
+    to: "/academic-improvement/coordinator",
+    label: "Academic improvement overview",
+    icon: TrendingUp,
+    roles: ["coordinator"],
+  },
   {
     to: "/students",
     label: "Student Directory",
@@ -392,7 +417,7 @@ export const NAV_GROUPS = [
     label: "Students",
     icon: Users,
     roles: ["advisor"],
-    paths: ["/advisor/students", "/", "/student-preferences"],
+    paths: ["/advisor/students", "/", "/student-preferences", "/academic-improvement/inbox"],
   },
   {
     // Slot-change requests (Reqs 43-48), mandatory-course removal requests (Reqs 65-69)

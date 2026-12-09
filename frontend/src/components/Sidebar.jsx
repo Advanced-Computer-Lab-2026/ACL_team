@@ -128,7 +128,7 @@ export function SidebarRail({ onOpen }) {
           <NavLink
             key={`${to}-${label}`}
             to={to}
-            end={to === "/"}
+            end={to === "/" || to === "/academic-improvement"}
             title={label}
             aria-label={label}
             className={({ isActive }) => `rail-link ${isActive ? "active" : ""}`}
@@ -202,7 +202,7 @@ function Sidebar({ theme, toggleTheme, onClose }) {
               <NavLink
                 key={`${item.link.to}-${item.link.label}`}
                 to={item.link.to}
-                end={item.link.to === "/"}
+                end={item.link.to === "/" || item.link.to === "/academic-improvement"}
                 className={({ isActive }) =>
                   `sidebar-link ${isActive ? "active" : ""}`
                 }

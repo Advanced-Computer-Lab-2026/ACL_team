@@ -21,7 +21,7 @@ function StudentDetails() {
   const { studentId } = useParams();
   // ?tab=tutoring (from a tutoring notification) opens that tab
   const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState(searchParams.get("tab") === "tutoring" ? "tutoring" : "overview");
+  const [tab, setTab] = useState(["tutoring", "transcript"].includes(searchParams.get("tab")) ? searchParams.get("tab") : "overview");
   const navigate = useNavigate();
 
   const [student, setStudent] = useState(null);

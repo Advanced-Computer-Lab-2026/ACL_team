@@ -99,6 +99,11 @@ import ScheduleAccessCheck from "./pages/ScheduleAccessCheck.jsx";
 import SchedulePlanner from "./pages/SchedulePlanner.jsx";
 import CampusMapPage from "./pages/CampusMapPage.jsx";
 import MandatoryRemovalRequests from "./pages/MandatoryRemovalRequests";
+import AcademicImprovement from "./pages/AcademicImprovement.jsx";
+import AcademicImprovementInbox from "./pages/AcademicImprovementInbox.jsx";
+import AcademicImprovementAdvisorDetail from "./pages/AcademicImprovementAdvisorDetail.jsx";
+import MyAcademicImprovementPlan from "./pages/MyAcademicImprovementPlan.jsx";
+import AcademicImprovementCoordinatorOverview from "./pages/AcademicImprovementCoordinatorOverview.jsx";
 function Placeholder({ title }) {
   return (
     <div>
@@ -330,6 +335,11 @@ function App() {
                       <Route path="/accessibility/schedule" element={<ScheduleAccessCheck />} />
                       <Route path="/accessibility/schedule/:studentId" element={<ScheduleAccessCheck />} />
                       <Route path="/accessibility/planner/:studentId" element={<SchedulePlanner />} />
+                      <Route path="/academic-improvement" element={<AcademicImprovement />} />
+                      <Route path="/academic-improvement/inbox" element={<AcademicImprovementInbox />} />
+                      <Route path="/academic-improvement/inbox/:requestId" element={<AcademicImprovementAdvisorDetail />} />
+                      <Route path="/academic-improvement/plan" element={<MyAcademicImprovementPlan />} />
+                      <Route path="/academic-improvement/coordinator" element={<AcademicImprovementCoordinatorOverview />} />
                       <Route path="/accommodations" element={<Accommodations />} />
                       <Route path="/accommodations/new" element={<AccommodationForm />} />
                       <Route path="/accommodations/review" element={<AccommodationReview />} />
