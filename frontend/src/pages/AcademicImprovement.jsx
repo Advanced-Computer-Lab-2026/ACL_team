@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Send } from "lucide-react";
 
@@ -41,7 +41,6 @@ export default function AcademicImprovement() {
   }, []);
 
   const planning = data?.planning;
-  const others = useMemo(() => (data?.academicSnapshot.courseOptions ?? []).filter((c) => !planning?.courses.some((p) => p.code === c.code) && !chosen.includes(c.code)), [data, planning, chosen]);
 
   const toggle = (code) => setChosen((now) => (now.includes(code) ? now.filter((c) => c !== code) : [...now, code]));
 
@@ -110,16 +109,7 @@ export default function AcademicImprovement() {
                     {c.code}{c.failedBefore ? " · retake" : ""}
                   </button>
                 ))}
-                {chosen.filter((code) => !planning?.courses.some((c) => c.code === code)).map((code) => (
-                  <button key={code} type="button" className="on" aria-pressed="true" onClick={() => toggle(code)}>{code}</button>
-                ))}
               </div>
-              {others.length > 0 && (
-                <select aria-label="Add another course" value="" onChange={(e) => e.target.value && toggle(e.target.value)}>
-                  <option value="">Add another course…</option>
-                  {others.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
-                </select>
-              )}
             </div>
 
             <div className="sim-field">
