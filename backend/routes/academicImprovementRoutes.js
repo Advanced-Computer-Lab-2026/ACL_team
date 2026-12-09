@@ -51,6 +51,9 @@ router.post("/advisor/requests/:requestId/plan/publish", requireRole("advisor"),
 router.get("/my/plans", requireRole("student"), handle(async (req) => ({
   plans: await service.listMyImprovementPlans(req.user),
 })));
+router.put("/my/plans/:planId/steps", requireRole("student"), handle(async (req) => (
+  service.saveMySteps(req.user, req.params.planId, req.body)
+)));
 router.patch("/my/plans/:planId/review", requireRole("student"), handle(async (req) => (
   service.reviewImprovementPlan(req.user, req.params.planId, req.body)
 )));

@@ -104,13 +104,13 @@ describe("Academic improvement requests", { concurrency: false }, () => {
 
   test("submits a validated request with a server-generated snapshot and notifies its advisor", async () => {
     const result = await call("POST", "/", student, {
-      targetCgpa: 2.5,
+      targetCgpa: 3.1,
       strugglingCourses: ["CSEN101", "CSEN102"],
       concerns: "I am struggling with the workload and exam preparation.",
       academicSnapshot: { student: { currentCgpa: 0.7 } },
     });
     assert.equal(result.status, 200);
-    assert.equal(result.body.request.targetCgpa, 2.5);
+    assert.equal(result.body.request.targetCgpa, 3.1);
 
     const saved = await AcademicImprovementRequest.findById(result.body.request.id).lean();
     assert.equal(saved.academicSnapshot.student.currentCgpa, 3.2);
@@ -135,7 +135,7 @@ describe("Academic improvement requests", { concurrency: false }, () => {
     assert.equal(invalidTarget.body.error.code, "INVALID_TARGET_CGPA");
 
     const invalid = await call("POST", "/", student, {
-      targetCgpa: 2,
+      targetCgpa: 3.1,
       strugglingCourses: ["x".repeat(81)],
       concerns: "I need help improving my academic results.",
     });
@@ -175,7 +175,7 @@ describe("Academic improvement requests", { concurrency: false }, () => {
       currentSemester: 3,
     });
     const result = await call("POST", "/", studentWithoutAdvisor, {
-      targetCgpa: 2.5,
+      targetCgpa: 3.1,
       strugglingCourses: ["CSEN102"],
       concerns: "I need help improving my academic results.",
     });
@@ -191,10 +191,27 @@ describe("Academic improvement requests", { concurrency: false }, () => {
     assert.equal(detail.body.gradePoints.B, 2);
     assert.equal(detail.body.workloadIndicators.find((item) => item.code === "CSEN101").sampleSize, 2);
 
+    // Realistic starting points: three scenarios, the biggest levers, and grades limited by this student's own record
+    const planning = detail.body.planning;
+    assert.deepEqual(planning.scenarios.map((x) => x.name), ["Safe", "Steady", "Stretch"]);
+    assert.ok(planning.levers.length > 0);
+    const ahead = planning.courses.find((c) => c.code === "CSEN102");
+    assert.equal(ahead.failedBefore, true, "failed courses are planned first");
+    assert.ok(!ahead.options.includes("A+") && !ahead.options.includes("A"), "a weak record is never offered an A");
+    assert.ok(planning.bounds.minTarget > 0.7 && planning.bounds.minTarget <= planning.bounds.maxTarget);
+    const tooGood = await call("POST", `${detailPath}/simulate`, advisor, { scenarios: [
+      { name: "One", termLabel: "Next term", courses: [{ code: "CSEN102", targetGrade: "A+" }] },
+      { name: "Two", termLabel: "Next term", courses: [{ code: "CSEN102", targetGrade: "C+" }] },
+    ] });
+    assert.equal(tooGood.status, 400);
+    assert.equal(tooGood.body.error.code, "UNREALISTIC_GRADE");
+    const unrealisticTarget = await call("POST", "/", student, { targetCgpa: 0.8, strugglingCourses: ["CSEN102"], concerns: "I want a much better CGPA this term." });
+    assert.equal(unrealisticTarget.body.error.code, "UNREALISTIC_TARGET_CGPA");
+
     const basePlan = {
       scenarios: [
         { name: "Conservative", termLabel: "Next term", courses: [{ code: "CSEN103", targetGrade: "C" }] },
-        { name: "Ambitious", termLabel: "Next term", courses: [{ code: "CSEN102", targetGrade: "B" }] },
+        { name: "Ambitious", termLabel: "Next term", courses: [{ code: "CSEN102", targetGrade: "C+" }] },
       ],
       selectedScenarioName: "Ambitious",
       supportActions: [{ description: "Meet with the advisor to review progress." }],
@@ -209,7 +226,7 @@ describe("Academic improvement requests", { concurrency: false }, () => {
     assert.equal(saved.body.plan.draft.baselineCgpa, 3.2);
     assert.equal(saved.body.plan.draft.baselineGpaCredits, 10);
     assert.equal(saved.body.plan.draft.scenarios.find((item) => item.name === "Conservative").projectedCgpa, 3.15);
-    assert.equal(saved.body.plan.draft.scenarios.find((item) => item.name === "Ambitious").projectedCgpa, 2.86);
+    assert.equal(saved.body.plan.draft.scenarios.find((item) => item.name === "Ambitious").projectedCgpa, 3.06);
 
     const published = await call("POST", `${detailPath}/plan/publish`, advisor);
     assert.equal(published.status, 200);
@@ -258,8 +275,16 @@ describe("Academic improvement requests", { concurrency: false }, () => {
     assert.equal((await call("GET", "/my/plans", otherStudent)).body.plans.length, 0);
     assert.equal((await call("PATCH", `/my/plans/${planId}/review`, otherStudent, { decision: "Acknowledged" })).status, 404);
 
+    // The student's map: the advisor's steps can be ticked but not removed, and the student adds their own
+    const mapped = await call("PUT", `/my/plans/${planId}/steps`, student, { steps: [{ text: "Meet with the advisor to review progress.", own: false, done: true }, { text: "Study group on Sundays", own: true, done: false }] });
+    assert.equal(mapped.status, 200);
+    assert.equal(mapped.body.steps.length, 2);
+    assert.equal(mapped.body.steps[0].done, true);
+    assert.equal((await call("PUT", `/my/plans/${planId}/steps`, student, { steps: [] })).body.steps.length, 1, "the advisor's step stays");
+    assert.equal((await call("PUT", `/my/plans/${planId}/steps`, otherStudent, { steps: [] })).status, 404);
+
     const course = await Course.findOne({ code: "CSEN102" });
-    await User.updateOne({ _id: student._id }, { $set: { gpa: 2.55 } });
+    await User.updateOne({ _id: student._id }, { $set: { gpa: 3.15 } });
     await AcademicRecord.create({
       student: student._id,
       course: course._id,

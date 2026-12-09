@@ -7,6 +7,7 @@ import User from "../models/User.js";
 import { ACADEMIC_SIMULATION_POLICY } from "../config/academicSimulation.js";
 import { getStudentAcademicHistory } from "./advisingService.js";
 import { createNotification } from "./notificationService.js";
+import { planningContext, suggestions, unrealistic } from "./improvementPlanning.js";
 
 export class AcademicImprovementError extends Error {
   constructor(status, code, message) {
@@ -162,9 +163,11 @@ export async function getMine(user) {
     currentGpaBaseline(user._id).then(baselineView, () => null),
   ]);
 
+  const full = baseline ? await currentGpaBaseline(user._id).catch(() => null) : null;
   return {
     academicSnapshot,
     baseline,
+    planning: full ? suggestions(await buildContext(academicSnapshot, full)) : null,
     gradePoints: ACADEMIC_SIMULATION_POLICY.gradePoints,
     advisor: student?.assignedAdvisor
       ? { fullName: student.assignedAdvisor.fullName, email: student.assignedAdvisor.email }
@@ -201,6 +204,13 @@ export async function submitRequest(user, body = {}) {
   }
 
   const academicSnapshot = await buildSnapshot(user._id);
+  const official = await currentGpaBaseline(user._id).catch(() => null);
+  if (official) {
+    const { bounds } = suggestions(await buildContext(academicSnapshot, official));
+    if (targetCgpa < bounds.minTarget - 1e-9) {
+      fail(400, "UNREALISTIC_TARGET_CGPA", `${targetCgpa.toFixed(2)} is not realistic from your record this term. The best your record supports is about ${bounds.minTarget.toFixed(2)}.`);
+    }
+  }
   const options = new Map(
     academicSnapshot.courseOptions.map((course) => [course.code.toUpperCase(), course])
   );
@@ -431,6 +441,13 @@ async function currentGpaBaseline(studentId) {
   };
 }
 
+// What a realistic plan looks like for this student, from the official record and past results of each course
+async function buildContext(snapshot, baseline, extraCodes = []) {
+  const base = planningContext({ snapshot, baseline });
+  const indicators = await getCourseWorkloadIndicators([...base.ahead, ...extraCodes]);
+  return planningContext({ snapshot, baseline, indicators });
+}
+
 function normalizeSupportActions(actions) {
   if (!Array.isArray(actions) || actions.length === 0 || actions.length > 10) {
     fail(400, "INVALID_SUPPORT_ACTIONS", "Add between 1 and 10 support actions.");
@@ -450,7 +467,7 @@ function normalizeSupportActions(actions) {
   });
 }
 
-async function calculateScenarios(courseOptions, body, baseline) {
+async function calculateScenarios(courseOptions, body, baseline, snapshot) {
   if (!Array.isArray(body.scenarios) || body.scenarios.length < 2 || body.scenarios.length > 5) {
     fail(400, "INVALID_SCENARIOS", "Compare at least two and no more than five scenarios.");
   }
@@ -459,6 +476,7 @@ async function calculateScenarios(courseOptions, body, baseline) {
   );
   const names = new Set();
   const requestedCourses = [];
+  const pending = [];
   const cleanScenarios = body.scenarios.map((scenario) => {
     const name = String(scenario?.name ?? "").trim();
     const termLabel = String(scenario?.termLabel ?? "").trim();
@@ -487,10 +505,20 @@ async function calculateScenarios(courseOptions, body, baseline) {
       }
       included.add(key);
       requestedCourses.push(knownCourses.get(key).code);
+      pending.push({ code: knownCourses.get(key).code, targetGrade });
       courses.push({ code: knownCourses.get(key).code, targetGrade });
     }
     return { name, termLabel, courses };
   });
+
+  // A scenario can never be unrealistic: the best grade worth planning depends on this student's own record
+  if (snapshot) {
+    const ctx = await buildContext(snapshot, baseline, requestedCourses);
+    for (const { code, targetGrade } of pending) {
+      const why = unrealistic(code, targetGrade, ctx);
+      if (why) fail(400, "UNREALISTIC_GRADE", why);
+    }
+  }
 
   const catalogue = await Course.find({
     code: { $in: requestedCourses },
@@ -574,7 +602,7 @@ export async function simulateForAdvisor(user, requestId, body = {}) {
   return {
     baseline: baselineView(baseline),
     targetCgpa: request.targetCgpa,
-    scenarios: await calculateScenarios(snapshot.courseOptions, body, baseline),
+    scenarios: await calculateScenarios(snapshot.courseOptions, body, baseline, snapshot),
   };
 }
 
@@ -584,7 +612,7 @@ export async function simulateForStudent(user, body = {}) {
   const [snapshot, baseline] = await Promise.all([buildSnapshot(user._id), currentGpaBaseline(user._id)]);
   return {
     baseline: baselineView(baseline),
-    scenarios: await calculateScenarios(snapshot.courseOptions, body, baseline),
+    scenarios: await calculateScenarios(snapshot.courseOptions, body, baseline, snapshot),
   };
 }
 
@@ -618,6 +646,8 @@ export async function getAdvisorRequestDetail(user, requestId) {
     ...request.strugglingCourses.map((course) => course.code),
     ...plannedCodes,
   ]);
+  const baseline = await currentGpaBaseline(request.student._id).catch(() => null);
+  const planning = baseline ? suggestions(await buildContext(academicSnapshot, baseline), request.targetCgpa) : null;
 
   return {
     request: {
@@ -628,6 +658,7 @@ export async function getAdvisorRequestDetail(user, requestId) {
     academicSnapshot,
     overview: academicOverview(academicSnapshot),
     workloadIndicators,
+    planning,
     plan,
     gradePoints: ACADEMIC_SIMULATION_POLICY.gradePoints,
   };
@@ -646,7 +677,7 @@ export async function savePlanDraft(user, requestId, body = {}) {
   }
 
   const baseline = await currentGpaBaseline(request.student._id);
-  const scenarios = await calculateScenarios(request.academicSnapshot.courseOptions, body, baseline);
+  const scenarios = await calculateScenarios(request.academicSnapshot.courseOptions, body, baseline, await buildSnapshot(request.student._id));
   const selectedScenarioName = String(body.selectedScenarioName ?? "").trim();
   if (!scenarios.some((scenario) => scenario.name === selectedScenarioName)) {
     fail(400, "INVALID_SELECTED_SCENARIO", "Select one of the saved scenarios for your recommendation.");
@@ -762,6 +793,28 @@ function progressForPlan(plan, user, attempts) {
   };
 }
 
+// The map's steps: every advisor action (always present, only the tick is the student's) plus the student's own steps
+function stepsFor(plan) {
+  const saved = plan.steps ?? [];
+  const done = new Map(saved.filter((s) => !s.own).map((s) => [s.text, s.done]));
+  const advisor = (plan.published?.content?.supportActions ?? []).map((a) => ({ text: a.description.slice(0, 120), own: false, done: done.get(a.description.slice(0, 120)) ?? false, category: a.category }));
+  return [...advisor, ...saved.filter((s) => s.own)];
+}
+
+export async function saveMySteps(user, planId, body = {}) {
+  if (!mongoose.isValidObjectId(planId)) fail(404, "PLAN_NOT_FOUND", "That improvement plan was not found.");
+  const plan = await AcademicImprovementPlan.findOne({ _id: planId, student: user._id });
+  if (!plan?.published) fail(404, "PLAN_NOT_FOUND", "That improvement plan was not found.");
+  const sent = Array.isArray(body.steps) ? body.steps : [];
+  const own = sent.filter((s) => s?.own).map((s) => ({ text: String(s.text ?? "").trim().slice(0, 120), own: true, done: Boolean(s.done) })).filter((s) => s.text);
+  if (own.length > 5) fail(400, "TOO_MANY_STEPS", "You can add up to 5 steps of your own.");
+  const ticks = new Map(sent.filter((s) => !s?.own).map((s) => [String(s.text), Boolean(s.done)]));
+  const advisor = stepsFor(plan).filter((s) => !s.own).map((s) => ({ text: s.text, own: false, done: ticks.get(s.text) ?? s.done }));
+  plan.steps = [...advisor, ...own];
+  await plan.save();
+  return { steps: stepsFor(plan.toObject()) };
+}
+
 export async function listMyImprovementPlans(user) {
   const [plans, student, attempts] = await Promise.all([
     AcademicImprovementPlan.find({ student: user._id, "published.content": { $exists: true } })
@@ -775,6 +828,7 @@ export async function listMyImprovementPlans(user) {
   ]);
   return plans.map((plan) => ({
     id: String(plan._id),
+    steps: stepsFor(plan),
     publishedAt: plan.published.publishedAt,
     content: plan.published.content,
     studentReview: plan.studentReview,
