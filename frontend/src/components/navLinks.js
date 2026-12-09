@@ -6,6 +6,7 @@ import {
   ClipboardList,
   FolderKanban,
   GraduationCap,
+  Network,
   HandHelping,
   History,
   LayoutDashboard,
@@ -135,6 +136,12 @@ export const NAV_LINKS = [
     to: "/academic-improvement/plan",
     label: "My Improvement Plan",
     icon: GraduationCap,
+    roles: ["student"],
+  },
+  {
+    to: "/academic-improvement/planner",
+    label: "My Planner",
+    icon: Network,
     roles: ["student"],
   },
   {

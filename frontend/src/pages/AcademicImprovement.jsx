@@ -93,7 +93,10 @@ export default function AcademicImprovement() {
           <h1>Improve my grades</h1>
           <p className="page-description">Choose a goal that fits your record and ask your advisor for a plan.</p>
         </div>
-        <Link className="button secondary" to="/academic-improvement/plan">My plan and planner</Link>
+        <div className="ai-button-row">
+          <Link className="button secondary" to="/academic-improvement/plan">My plan</Link>
+          <Link className="button secondary" to="/academic-improvement/planner">My planner</Link>
+        </div>
       </header>
 
       {error && <p className="error-message" role="alert">{error}</p>}
