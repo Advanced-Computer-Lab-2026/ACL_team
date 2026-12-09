@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Check, Plus, Rocket } from "lucide-react";
 
-import PlanTable from "../components/PlanTable.jsx";
+import PlanBuilder, { buildScenarios } from "../components/PlanBuilder.jsx";
 import { useToast } from "../components/feedbackContext.js";
 import {
   getAdvisorAcademicImprovementRequest,
@@ -20,21 +20,22 @@ const fmt = (n) => Number(n).toFixed(2);
 function initial(data) {
   const saved = data.plan?.draft ?? data.plan?.published?.content;
   if (saved) {
+    const chosen = saved.scenarios.find((x) => x.name === saved.selectedScenarioName) ?? saved.scenarios[0];
     return {
-      scenarios: saved.scenarios.map((s) => ({ name: s.name, termLabel: s.termLabel, courses: s.courses.map((c) => ({ code: c.code, targetGrade: c.targetGrade })) })),
-      selected: saved.selectedScenarioName,
+      plan: chosen.courses.map((c) => ({ code: c.code, targetGrade: c.targetGrade })),
       steps: saved.supportActions.map((a) => ({ description: a.description, category: a.category ?? "Other", dueDate: day(a.dueDate) })),
       reviewDate: day(saved.reviewDate),
       target: saved.targetCgpa,
       note: saved.advisorNote ?? "",
     };
   }
-  return { scenarios: data.planning?.scenarios ?? [], selected: "Target plan", steps: [], reviewDate: inDays(30), target: data.request.targetCgpa, note: "" };
+  // The advisor builds the plan: it starts empty
+  return { plan: [], steps: [], reviewDate: inDays(30), target: data.request.targetCgpa, note: "" };
 }
 
 /*
-| Advisor: one short page. 1) who and what they want, 2) the recommended plan (a grade per course, each with a short reason),
-| 3) support steps and publish. The plan starts from the student's own target and realistic grades.
+| Advisor: one short page in three steps. 1) the request, 2) build the plan yourself: pick courses (each shows its weight) and
+| a grade for each, with a live prediction against the student's target, 3) support steps and publish.
 */
 export default function AcademicImprovementAdvisorDetail() {
   const { requestId } = useParams();
@@ -87,13 +88,14 @@ export default function AcademicImprovementAdvisorDetail() {
   async function publish() {
     if (hasPlan && reason.trim().length < 5) { setError("Say why the plan changes (at least 5 characters)."); return; }
     if (changed && edit.note.trim().length < 5) { setError("Add a short note explaining why you suggest a different target."); return; }
+    if (!edit.plan.length) { setError("Add at least one course to the plan."); return; }
     if (!edit.steps.length) { setError("Add at least one step for the student."); return; }
     setBusy(true);
     setError("");
     try {
       await saveAcademicImprovementPlan(requestId, {
-        scenarios: edit.scenarios,
-        selectedScenarioName: edit.selected,
+        scenarios: buildScenarios(edit.plan, planning, cumulative ? "Next courses" : "This term"),
+        selectedScenarioName: "Plan A",
         attentionCourses: planning.courses.filter((c) => c.failedBefore).map((c) => c.code),
         supportActions: edit.steps.map((s) => ({ description: s.description, category: s.category, dueDate: s.dueDate || null })),
         reviewDate: edit.reviewDate,
@@ -129,7 +131,7 @@ export default function AcademicImprovementAdvisorDetail() {
       {error && <p className="error-message" role="alert">{error}</p>}
 
       <section className="ai-panel sim-card">
-        <h2>1. The request</h2>
+        <h2><span className="sim-num">1</span>The request</h2>
         <ul className="sim-facts">
           <li><small>CGPA now</small><b>{snap.student.currentCgpa ?? "—"}</b></li>
           <li><small>Student's target</small><b>{fmt(request.targetCgpa)}</b></li>
@@ -147,14 +149,13 @@ export default function AcademicImprovementAdvisorDetail() {
         <>
           <section className="ai-panel sim-card">
             <div className="sim-head">
-              <h2>2. Recommended plan</h2>
+              <h2><span className="sim-num">2</span>Build the plan</h2>
               <p>
-                {cumulative ? "The next courses the student chose, with the grade to aim for in each." : "This term's courses and retakes, with the grade to aim for in each."}
-                {" "}Each grade counts by its credits, so a 6-credit course moves the CGPA more than a 2-credit one. Grades start from what the student usually gets and are raised, failed and heavy courses first, until the target is met.
+                {cumulative ? "Choose the next courses for the student." : "Choose this term's courses and retakes."} Each course shows its weight: credit hours, project, and how far it can move the CGPA. Add courses, then pick the grade the student should aim for in each.
               </p>
             </div>
             {tooHigh && <p className="ai-warning">The target of {fmt(request.targetCgpa)} is more than this record supports. The best realistic is about {fmt(planning.bounds.minTarget)}.</p>}
-            <PlanTable planning={planning} baseline={data.baseline} target={edit.target} scenarios={edit.scenarios} selectedName={edit.selected} onChange={(scenarios) => setEdit((e) => ({ ...e, scenarios }))} simulate={(body) => simulateAdvisorScenarios(requestId, body)} />
+            <PlanBuilder planning={planning} baseline={data.baseline} target={edit.target} plan={edit.plan} onPlan={(next) => setEdit((e) => ({ ...e, plan: next }))} simulate={(body) => simulateAdvisorScenarios(requestId, body)} termLabel={cumulative ? "Next courses" : "This term"} />
             {!otherTarget && !tooHigh && !changed ? (
               <button type="button" className="sim-link" onClick={() => setOtherTarget(true)}>Suggest a different target</button>
             ) : (
@@ -168,7 +169,7 @@ export default function AcademicImprovementAdvisorDetail() {
           </section>
 
           <section className="ai-panel sim-card">
-            <h2>3. Support and publish</h2>
+            <h2><span className="sim-num">3</span>Support and publish</h2>
             <div className="sim-chips">
               {tutorText && <button type="button" className={has(tutorText) ? "on" : ""} aria-pressed={has(tutorText)} onClick={() => toggle(tutorText, "Tutoring")}>{has(tutorText) ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />} Peer tutoring for {hardest.code}</button>}
               <button type="button" className={has(checkText) ? "on" : ""} aria-pressed={has(checkText)} onClick={() => toggle(checkText, "Advising meeting")}>{has(checkText) ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />} Monthly check-in</button>

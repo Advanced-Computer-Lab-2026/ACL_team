@@ -156,13 +156,15 @@ export function suggestions(ctx, targetCgpa = null) {
 
   // How much each course can lift the CGPA when it goes from Steady to its best realistic grade
   const steadyCgpa = rows.length ? projected(baseline, all("steady")) : baseline.cgpa;
-  const levers = rows
+  const leverAll = rows
     .map((c) => {
       const lines = rows.map((r) => line(r, r.code === c.code ? "ceiling" : "steady"));
       const gain = round2(steadyCgpa - projected(baseline, lines));
       const why = c.failedBefore ? "Failed before: must be passed" : c.project ? "Project course" : c.creditHours >= 6 ? "Heaviest credit weight" : "Credit weight";
       return { code: c.code, name: c.name, creditHours: c.creditHours, gain, why, best: SCALE[c.ceiling].grade, failedBefore: c.failedBefore };
     })
+    ;
+  const levers = leverAll
     .filter((l) => l.gain > 0)
     .sort((a, b) => Number(b.failedBefore) - Number(a.failedBefore) || b.gain - a.gain)
     .slice(0, 3);
@@ -174,7 +176,7 @@ export function suggestions(ctx, targetCgpa = null) {
 
   return {
     courses: rows.map((c) => ({
-      code: c.code, name: c.name, creditHours: c.creditHours, why: reasonFor(c), retake: c.retake, failedBefore: c.failedBefore, project: c.project, usual: c.usual, difficulty: c.difficulty,
+      code: c.code, name: c.name, creditHours: c.creditHours, why: reasonFor(c), lift: leverAll.find((l) => l.code === c.code)?.gain ?? 0, retake: c.retake, failedBefore: c.failedBefore, project: c.project, usual: c.usual, difficulty: c.difficulty,
       steady: SCALE[c.steady].grade, safe: SCALE[c.safe].grade, stretch: SCALE[c.stretch].grade, ceiling: SCALE[c.ceiling].grade,
       options: SCALE.slice(c.ceiling).map((g) => g.grade),
     })),
