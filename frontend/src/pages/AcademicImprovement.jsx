@@ -2,10 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Send } from "lucide-react";
 
-import ScenarioLab from "../components/ScenarioLab.jsx";
 import AcademicImprovementSnapshot from "../components/AcademicImprovementSnapshot.jsx";
 import { useToast } from "../components/feedbackContext.js";
-import { getMyAcademicImprovement, simulateMyScenarios, submitAcademicImprovement } from "../services/academicImprovementService.js";
+import { getMyAcademicImprovement, submitAcademicImprovement } from "../services/academicImprovementService.js";
 import "../styles/academic-improvement.css";
 
 function errorMessage(error, fallback) {
@@ -22,7 +21,6 @@ export default function AcademicImprovement() {
   const [target, setTarget] = useState(null);
   const [chosen, setChosen] = useState([]);
   const [concerns, setConcerns] = useState("");
-  const [lab, setLab] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -36,7 +34,6 @@ export default function AcademicImprovement() {
         if (p) {
           setTarget(p.suggestedTarget ?? p.bounds.maxTarget);
           setChosen(p.courses.filter((c) => c.failedBefore).map((c) => c.code));
-          setLab(p.scenarios);
         }
       })
       .catch((err) => active && setError(errorMessage(err, "Your academic information could not be loaded.")));
@@ -86,6 +83,14 @@ export default function AcademicImprovement() {
             <li><small>Advisor</small><b className="sim-name">{data.advisor?.fullName ?? "None yet"}</b><span>{data.advisor ? "will read your request" : "needed to send a request"}</span></li>
           </ul>
 
+          <AcademicImprovementSnapshot snapshot={data.academicSnapshot} transcriptPath="/my/transcript" />
+
+          <ol className="sim-steps">
+            <li><b>1</b> Pick a goal and the courses you need help with</li>
+            <li><b>2</b> Your advisor sends you a plan</li>
+            <li><b>3</b> Follow it on the "My plan" page</li>
+          </ol>
+
           <form className="ai-panel sim-card" onSubmit={submit}>
             <h2>Ask your advisor</h2>
 
@@ -126,18 +131,6 @@ export default function AcademicImprovement() {
               <button type="submit" className="button primary" disabled={busy || !data.advisor || !planning || !chosen.length || concerns.trim().length < 10}><Send size={15} aria-hidden="true" /> {busy ? "Sending..." : "Send to my advisor"}</button>
             </div>
           </form>
-
-          {planning && lab.length > 0 && (
-            <details className="ai-panel sim-fold">
-              <summary>Try grades yourself <small>private, never changes your record</small></summary>
-              <ScenarioLab planning={planning} baseline={data.baseline} target={target} scenarios={lab} onChange={setLab} simulate={simulateMyScenarios} gradePoints={data.gradePoints} />
-            </details>
-          )}
-
-          <details className="ai-panel sim-fold">
-            <summary>My academic record</summary>
-            <AcademicImprovementSnapshot snapshot={data.academicSnapshot} transcriptPath="/my/transcript" />
-          </details>
 
           {data.requests.length > 0 && (
             <section className="ai-panel sim-card">

@@ -64,7 +64,7 @@ export default function MyAcademicImprovementPlan() {
         <div>
           <p className="eyebrow">STUDENT · ACADEMIC IMPROVEMENT</p>
           <h1>My plan</h1>
-          <p className="page-description">Your advisor's plan on one map. Tick steps off as you do them.</p>
+          <p className="page-description">Your advisor made this plan for you. Tick each step when you do it.</p>
         </div>
         <Link className="button secondary" to="/academic-improvement">Improve my grades</Link>
       </header>
