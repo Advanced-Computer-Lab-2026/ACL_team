@@ -49,3 +49,12 @@ export async function saveMyPlanSteps(planId, steps) {
   const response = await api.put(`/academic-improvement/my/plans/${planId}/steps`, { steps });
   return response.data.steps;
 }
+
+// The student's own planner (a private draft of goals and targets)
+export async function getMyPlanner() {
+  return (await api.get("/academic-improvement/my/planner")).data.entries;
+}
+
+export async function saveMyPlanner(entries) {
+  return (await api.put("/academic-improvement/my/planner", { entries })).data.entries;
+}

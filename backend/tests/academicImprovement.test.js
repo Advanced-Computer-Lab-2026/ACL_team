@@ -193,7 +193,7 @@ describe("Academic improvement requests", { concurrency: false }, () => {
 
     // Realistic starting points: three scenarios, the biggest levers, and grades limited by this student's own record
     const planning = detail.body.planning;
-    assert.deepEqual(planning.scenarios.map((x) => x.name), ["Safe", "Steady", "Stretch"]);
+    assert.deepEqual(planning.scenarios.map((x) => x.name), ["Target plan", "Easier plan"]);
     assert.ok(planning.levers.length > 0);
     const ahead = planning.courses.find((c) => c.code === "CSEN102");
     assert.equal(ahead.failedBefore, true, "failed courses are planned first");
@@ -205,6 +205,14 @@ describe("Academic improvement requests", { concurrency: false }, () => {
     ] });
     assert.equal(tooGood.status, 400);
     assert.equal(tooGood.body.error.code, "UNREALISTIC_GRADE");
+    // The student's accumulative view suggests next courses (failed ones first) and the planner keeps a private draft
+    const mine = await call("GET", "/mine", student);
+    assert.ok(mine.body.planningNext.next.length > 0);
+    assert.equal(mine.body.planningNext.next[0].failedBefore, true);
+    const planner = await call("PUT", "/my/planner", student, { entries: [{ goal: "Pass CSEN102", target: "C+" }, { goal: "" }] });
+    assert.equal(planner.status, 200);
+    assert.equal(planner.body.entries.length, 1);
+    assert.equal((await call("GET", "/my/planner", student)).body.entries[0].goal, "Pass CSEN102");
     const unrealisticTarget = await call("POST", "/", student, { targetCgpa: 0.8, strugglingCourses: ["CSEN102"], concerns: "I want a much better CGPA this term." });
     assert.equal(unrealisticTarget.body.error.code, "UNREALISTIC_TARGET_CGPA");
 

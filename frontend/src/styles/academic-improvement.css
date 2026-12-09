@@ -747,3 +747,62 @@
 .pm-steps li.done .pm-box { background: #2e9d62; border-color: #2e9d62; }
 .pm-add input { flex: 1; min-width: 0; }
 .pm-add { width: 100%; }
+
+/* Request page tabs and next-course list */
+.sim-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; border: 1px solid var(--glass-border); border-radius: 16px; background: var(--surface-soft); }
+.sim-tabs button { padding: 12px 14px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; }
+.sim-tabs button.on { background: var(--blue); color: #fff; box-shadow: 0 4px 12px rgba(122, 46, 58, 0.25); }
+@media (max-width: 640px) { .sim-tabs { grid-template-columns: 1fr; } }
+.sim-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sim-next li { border: 1px solid var(--glass-border); border-radius: 12px; background: var(--surface); }
+.sim-next li.on { border-color: var(--blue); background: var(--blue-soft); }
+.sim-next label { display: flex; align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer; }
+.sim-next input { accent-color: var(--blue); width: 17px; height: 17px; }
+.sim-next span { flex: 1; display: grid; font-size: 0.92rem; }
+.sim-next small { color: var(--muted); font-size: 0.78rem; }
+.sim-next em { font-style: normal; font-size: 0.8rem; font-weight: 700; color: var(--blue); white-space: nowrap; }
+
+/* Planner mind map */
+.mm { display: grid; gap: 12px; }
+.mm-svg { width: 100%; height: auto; border-radius: 18px; background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--blue) 7%, var(--surface)) 0%, var(--surface) 70%); border: 1px solid var(--glass-border); }
+.mm-branch { fill: none; stroke-width: 3.5; stroke-linecap: round; opacity: 0.55; stroke-dasharray: 2 9; animation: mm-flow 1.6s linear infinite; }
+.mm-branch.done { opacity: 1; stroke-dasharray: none; animation: none; }
+@keyframes mm-flow { to { stroke-dashoffset: -22; } }
+.mm-core { fill: var(--blue); }
+.mm-pulse { fill: var(--blue); opacity: 0.12; transform-origin: 500px 260px; animation: mm-pulse 2.8s ease-in-out infinite; }
+@keyframes mm-pulse { 0%, 100% { transform: scale(1); opacity: 0.14; } 50% { transform: scale(1.12); opacity: 0.05; } }
+.mm-ring-bg { fill: none; stroke: rgba(255, 255, 255, 0.35); stroke-width: 6; }
+.mm-ring { fill: none; stroke: #f5c451; stroke-width: 6; stroke-linecap: round; transition: stroke-dasharray 0.5s ease; }
+.mm-center text { text-anchor: middle; fill: #fff; }
+.mm-cap { font-size: 12px; opacity: 0.9; font-weight: 600; }
+.mm-big { font-size: 30px; font-weight: 700; }
+.mm-node { transition: transform 0.15s; }
+.mm-node rect { fill: var(--surface); stroke: var(--c); stroke-width: 2.5; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.10)); }
+.mm-hit { cursor: pointer; outline: none; }
+.mm-hit:hover rect, .mm-hit:focus-visible rect { fill: color-mix(in srgb, var(--c) 10%, var(--surface)); stroke-width: 3.5; }
+.mm-dot { fill: var(--surface); stroke: var(--c); stroke-width: 2.5; }
+.mm-t { font-size: 14px; font-weight: 700; fill: var(--text); }
+.mm-s { font-size: 11.5px; fill: var(--muted); }
+.mm-node.done rect { fill: color-mix(in srgb, #2e9d62 14%, var(--surface)); stroke: #2e9d62; }
+.mm-node.done .mm-dot { fill: #2e9d62; stroke: #2e9d62; }
+.mm-node.done .mm-t { text-decoration: line-through; fill: var(--muted); }
+.mm-check { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.mm-x { cursor: pointer; opacity: 0; outline: none; }
+.mm-node:hover .mm-x, .mm-x:focus-visible { opacity: 1; }
+.mm-x circle { fill: #b3302c; }
+.mm-x path { stroke: #fff; stroke-width: 2; stroke-linecap: round; }
+.mm-empty { margin: 0; text-align: center; color: var(--muted); }
+.mm-ideas { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mm-ideas small { color: var(--muted); font-weight: 700; }
+.mm-ideas button { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border: 1px dashed var(--blue); border-radius: 999px; background: transparent; color: var(--blue); font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+.mm-ideas button:hover { background: var(--blue-soft); }
+.mm-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.mm-add input { flex: 1 1 260px; min-width: 0; }
+.mm-add .mm-target { flex: 0 1 180px; }
+.mm-add .button { display: inline-flex; align-items: center; gap: 6px; }
+.sim-note { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--blue-soft); color: var(--text); font-size: 0.92rem; line-height: 1.5; }
+.sim-note b { color: var(--blue); }
+@media (prefers-reduced-motion: reduce) { .mm-branch, .mm-pulse { animation: none; } }
+.mm-ghost path { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 4 8; opacity: 0.4; }
+.mm-ghost rect { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 5 6; opacity: 0.55; }
+.mm-ghost text { text-anchor: middle; fill: var(--muted); font-size: 14px; font-weight: 600; }

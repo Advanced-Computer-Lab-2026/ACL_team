@@ -11,18 +11,32 @@ function errorMessage(error, fallback) {
   return error?.response?.data?.error?.message || error?.response?.data?.message || error?.message || fallback;
 }
 
+const TABS = [
+  { id: "semester", label: "Improve this semester", hint: "The courses you are taking now, plus failed courses you still need to retake." },
+  { id: "cumulative", label: "Improve my accumulative CGPA", hint: "The next courses to take, picked to help your CGPA most: failed courses first, then heavy credits where you usually do well." },
+];
+
 /*
-| Student: ask your advisor for help. One short form, with an optional private "try grades yourself" area.
+| Student: ask your advisor for help. Two goals to choose from (this semester, or the accumulative CGPA through next courses).
 | The target can only be set to something realistic for the student's own record.
 */
 export default function AcademicImprovement() {
   const toast = useToast();
   const [data, setData] = useState(null);
+  const [mode, setMode] = useState("semester");
   const [target, setTarget] = useState(null);
   const [chosen, setChosen] = useState([]);
   const [concerns, setConcerns] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  const planFor = (d, m) => (m === "cumulative" ? d?.planningNext : d?.planning);
+  const defaultsFor = (d, m) => {
+    const p = planFor(d, m);
+    if (!p) return { target: null, chosen: [] };
+    const codes = m === "cumulative" ? (p.next ?? []).filter((c) => c.recommended).map((c) => c.code) : p.courses.filter((c) => c.failedBefore).map((c) => c.code);
+    return { target: p.suggestedTarget ?? p.bounds.maxTarget, chosen: codes };
+  };
 
   useEffect(() => {
     let active = true;
@@ -30,26 +44,29 @@ export default function AcademicImprovement() {
       .then((result) => {
         if (!active) return;
         setData(result);
-        const p = result.planning;
-        if (p) {
-          setTarget(p.suggestedTarget ?? p.bounds.maxTarget);
-          setChosen(p.courses.filter((c) => c.failedBefore).map((c) => c.code));
-        }
+        const d = defaultsFor(result, "semester");
+        setTarget(d.target);
+        setChosen(d.chosen);
       })
       .catch((err) => active && setError(errorMessage(err, "Your academic information could not be loaded.")));
     return () => { active = false; };
   }, []);
 
-  const planning = data?.planning;
-
+  const planning = planFor(data, mode);
   const toggle = (code) => setChosen((now) => (now.includes(code) ? now.filter((c) => c !== code) : [...now, code]));
+  const pickMode = (next) => {
+    setMode(next);
+    const d = defaultsFor(data, next);
+    setTarget(d.target);
+    setChosen(d.chosen);
+  };
 
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
-      const request = await submitAcademicImprovement({ targetCgpa: Number(target), strugglingCourses: chosen, concerns: concerns.trim() });
+      const request = await submitAcademicImprovement({ mode, targetCgpa: Number(target), strugglingCourses: chosen, concerns: concerns.trim() });
       setData((now) => ({ ...now, requests: [request, ...now.requests] }));
       setConcerns("");
       toast.success("Your request was sent to your advisor.");
@@ -61,6 +78,7 @@ export default function AcademicImprovement() {
   }
 
   if (!data && !error) return <div className="ai-page"><p className="ai-muted">Loading...</p></div>;
+  const tab = TABS.find((t) => t.id === mode);
 
   return (
     <div className="ai-page sim-page">
@@ -70,46 +88,56 @@ export default function AcademicImprovement() {
           <h1>Improve my grades</h1>
           <p className="page-description">Choose a goal that fits your record and ask your advisor for a plan.</p>
         </div>
-        <Link className="button secondary" to="/academic-improvement/plan">My plan</Link>
+        <Link className="button secondary" to="/academic-improvement/plan">My plan and planner</Link>
       </header>
 
       {error && <p className="error-message" role="alert">{error}</p>}
       {data && (
         <>
-          <ul className="sim-stats">
-            <li><small>CGPA now</small><b>{data.baseline ? data.baseline.cgpa.toFixed(2) : "—"}</b><span>lower is better</span></li>
-            <li><small>Best realistic this term</small><b>{planning ? planning.bounds.minTarget.toFixed(2) : "—"}</b><span>from your own record</span></li>
-            <li><small>Advisor</small><b className="sim-name">{data.advisor?.fullName ?? "None yet"}</b><span>{data.advisor ? "will read your request" : "needed to send a request"}</span></li>
-          </ul>
-
           <AcademicImprovementSnapshot snapshot={data.academicSnapshot} transcriptPath="/my/transcript" />
 
-          <ol className="sim-steps">
-            <li><b>1</b> Pick a goal and the courses you need help with</li>
-            <li><b>2</b> Your advisor sends you a plan</li>
-            <li><b>3</b> Follow it on the "My plan" page</li>
-          </ol>
+          <div className="sim-tabs" role="tablist" aria-label="What do you want to improve">
+            {TABS.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={mode === t.id} className={mode === t.id ? "on" : ""} onClick={() => pickMode(t.id)}>{t.label}</button>
+            ))}
+          </div>
 
           <form className="ai-panel sim-card" onSubmit={submit}>
-            <h2>Ask your advisor</h2>
+            <p className="sim-sub">{tab.hint} Advisor: <b>{data.advisor?.fullName ?? "none yet"}</b></p>
 
             {planning ? (
               <div className="sim-field">
                 <label htmlFor="target">Target CGPA <b>{Number(target).toFixed(2)}</b></label>
                 <input id="target" type="range" min={planning.bounds.minTarget} max={planning.bounds.maxTarget} step="0.05" value={target ?? planning.bounds.maxTarget} onChange={(e) => setTarget(Number(e.target.value))} />
-                <small>You can aim between {planning.bounds.minTarget.toFixed(2)} (the best your record supports this term) and {planning.bounds.maxTarget.toFixed(2)} (where you are).</small>
+                <small>You can aim between {planning.bounds.minTarget.toFixed(2)} (the best your record supports) and {planning.bounds.maxTarget.toFixed(2)} (where you are now). Lower is better.</small>
               </div>
             ) : <p className="ai-muted">Targets appear once your official CGPA and graded credits are on record.</p>}
 
             <div className="sim-field">
-              <span className="sim-label">Courses you need help with</span>
-              <div className="sim-chips">
-                {planning?.courses.map((c) => (
-                  <button key={c.code} type="button" className={chosen.includes(c.code) ? "on" : ""} aria-pressed={chosen.includes(c.code)} onClick={() => toggle(c.code)}>
-                    {c.code}{c.failedBefore ? " · retake" : ""}
-                  </button>
-                ))}
-              </div>
+              <span className="sim-label">{mode === "cumulative" ? "Next courses (tick the ones you want to plan)" : "Courses you need help with"}</span>
+              {mode === "semester" ? (
+                <div className="sim-chips">
+                  {planning?.courses.map((c) => (
+                    <button key={c.code} type="button" className={chosen.includes(c.code) ? "on" : ""} aria-pressed={chosen.includes(c.code)} onClick={() => toggle(c.code)}>
+                      {c.code}{c.failedBefore ? " · retake" : ""}
+                    </button>
+                  ))}
+                  {planning && !planning.courses.length && <p className="ai-muted">You have no courses in progress and nothing to retake.</p>}
+                </div>
+              ) : (
+                <ul className="sim-next">
+                  {(planning?.next ?? []).slice(0, 12).map((c) => (
+                    <li key={c.code} className={chosen.includes(c.code) ? "on" : ""}>
+                      <label>
+                        <input type="checkbox" checked={chosen.includes(c.code)} onChange={() => toggle(c.code)} />
+                        <span><b>{c.code}</b> {c.name}<small>{c.why}</small></span>
+                        <em>{c.creditHours} cr{c.recommended ? " · suggested" : ""}</em>
+                      </label>
+                    </li>
+                  ))}
+                  {planning && !planning.next?.length && <li className="ai-muted">No remaining courses to suggest.</li>}
+                </ul>
+              )}
             </div>
 
             <div className="sim-field">
@@ -127,7 +155,7 @@ export default function AcademicImprovement() {
               <h2>Your requests</h2>
               <ul className="sim-list">
                 {data.requests.map((r) => (
-                  <li key={r.id}><span>Target {r.targetCgpa.toFixed(2)} · {r.strugglingCourses.map((c) => c.code).join(", ")}</span><span className="ai-status">{r.status}</span></li>
+                  <li key={r.id}><span>{r.mode === "cumulative" ? "Accumulative" : "This semester"} · target {r.targetCgpa.toFixed(2)} · {r.strugglingCourses.map((c) => c.code).join(", ")}</span><span className="ai-status">{r.status}</span></li>
                 ))}
               </ul>
             </section>

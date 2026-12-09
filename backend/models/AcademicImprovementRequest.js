@@ -83,6 +83,7 @@ const academicImprovementRequestSchema = new mongoose.Schema(
     },
     concerns: { type: String, required: true, trim: true, maxlength: 1500 },
     academicSnapshot: { type: snapshotSchema, required: true },
+    mode: { type: String, enum: ["semester", "cumulative"], default: "semester" },
     status: { type: String, enum: ["Pending"], default: "Pending" },
     submittedAt: { type: Date, default: Date.now },
   },

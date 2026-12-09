@@ -31,6 +31,9 @@ const planContentSchema = new mongoose.Schema(
   {
     version: { type: Number, required: true, min: 1 },
     targetCgpa: { type: Number, required: true, min: 0.7, max: 5 },
+    requestedTargetCgpa: { type: Number, default: null },
+    mode: { type: String, enum: ["semester", "cumulative"], default: "semester" },
+    advisorNote: { type: String, default: "", trim: true, maxlength: 1000 },
     baselineCgpa: { type: Number, required: true, min: 0.7, max: 5 },
     baselineGpaCredits: { type: Number, required: true, min: 0.1 },
     policyId: { type: String, required: true, default: ACADEMIC_SIMULATION_POLICY.id },

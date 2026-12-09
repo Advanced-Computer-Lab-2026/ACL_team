@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import PlanMap from "../components/PlanMap.jsx";
+import PlannerMindMap from "../components/PlannerMindMap.jsx";
 import { useToast } from "../components/feedbackContext.js";
-import { getMyAcademicImprovementPlans, reviewAcademicImprovementPlan, saveMyPlanSteps } from "../services/academicImprovementService.js";
+import { getMyAcademicImprovementPlans, getMyPlanner, reviewAcademicImprovementPlan, saveMyPlanSteps, saveMyPlanner } from "../services/academicImprovementService.js";
 import "../styles/academic-improvement.css";
 
 const message = (error, fallback = "Something went wrong.") => error?.response?.data?.error?.message || error?.message || fallback;
@@ -20,12 +21,34 @@ export default function MyAcademicImprovementPlan() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [entries, setEntries] = useState([]);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let active = true;
     getMyAcademicImprovementPlans().then((r) => active && setPlans(r)).catch((err) => active && setError(message(err, "Your plan could not be loaded.")));
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    getMyPlanner().then((r) => active && setEntries(r)).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  async function savePlanner(next) {
+    const before = entries;
+    setEntries(next);
+    setSaving(true);
+    try {
+      setEntries(await saveMyPlanner(next));
+    } catch (err) {
+      setEntries(before);
+      setError(message(err, "Your planner could not be saved."));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function saveSteps(plan, steps) {
     const before = plan.steps;
@@ -63,16 +86,38 @@ export default function MyAcademicImprovementPlan() {
       <header className="page-heading">
         <div>
           <p className="eyebrow">STUDENT · ACADEMIC IMPROVEMENT</p>
-          <h1>My plan</h1>
-          <p className="page-description">Your advisor made this plan for you. Tick each step when you do it.</p>
+          <h1>My plan and planner</h1>
+          <p className="page-description">Grow your own map of goals, and follow the plan your advisor made for you.</p>
         </div>
         <Link className="button secondary" to="/academic-improvement">Improve my grades</Link>
       </header>
       {error && <p className="error-message" role="alert">{error}</p>}
       {!plans && !error && <p className="ai-muted">Loading...</p>}
+
+      <section className="ai-panel sim-card">
+        <div className="sim-head">
+          <div>
+            <h2>My planner</h2>
+            <p>A private mind map of your goals and targets. Add a branch for anything you want to reach, and tap it when you do. Your advisor does not see it.</p>
+          </div>
+        </div>
+        <PlannerMindMap
+          title={plans?.[0] ? "My CGPA goal" : "My goals"}
+          value={plans?.[0] ? plans[0].content.targetCgpa.toFixed(2) : "★"}
+          entries={entries}
+          onChange={savePlanner}
+          busy={saving}
+          ideas={[
+            ...(plans?.[0]?.content.scenarios.find((s) => s.name === plans[0].content.selectedScenarioName)?.courses ?? []).slice(0, 2).map((l) => ({ goal: `Reach ${l.targetGrade} in ${l.code}`, target: l.targetGrade })),
+            { goal: "Study a little every day", target: "1 hour" },
+            { goal: "Meet my advisor", target: "monthly" },
+            { goal: "Ask for tutoring when stuck", target: "" },
+          ]}
+        />
+      </section>
       {plans?.length === 0 && (
         <section className="ai-panel sim-card sim-empty">
-          <h2>No plan yet</h2>
+          <h2>No plan from your advisor yet</h2>
           <p>Ask your advisor for one and it will appear here.</p>
           <Link className="button primary" to="/academic-improvement">Ask my advisor</Link>
         </section>
@@ -96,6 +141,13 @@ export default function MyAcademicImprovementPlan() {
               </div>
               <span className="ai-status">{status === "Pending" ? "Waiting for you" : status}</span>
             </header>
+
+            {c.advisorNote && (
+              <p className="sim-note">
+                <b>Note from your advisor:</b> {c.advisorNote}
+                {c.requestedTargetCgpa != null && Math.abs(c.requestedTargetCgpa - c.targetCgpa) > 1e-9 && <> You asked for {c.requestedTargetCgpa.toFixed(2)}; your advisor suggests <b>{c.targetCgpa.toFixed(2)}</b>.</>}
+              </p>
+            )}
 
             <PlanMap target={c.targetCgpa} current={c.baselineCgpa} courses={courses} steps={plan.steps} onSteps={(steps) => saveSteps(plan, steps)} busy={busy === plan.id} />
 

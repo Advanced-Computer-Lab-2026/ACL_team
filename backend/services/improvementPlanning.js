@@ -31,7 +31,7 @@ function latestGraded(attempts) {
   return latest;
 }
 
-export function planningContext({ snapshot, baseline, indicators = [] }) {
+export function planningContext({ snapshot, baseline, indicators = [], mode = "semester", pick = null }) {
   const latest = latestGraded(snapshot.attempts);
   const passed = new Set(snapshot.attempts.filter((a) => a.status === "passed").map((a) => a.code));
   const names = new Map(snapshot.courseOptions.map((c) => [c.code, c]));
@@ -39,7 +39,42 @@ export function planningContext({ snapshot, baseline, indicators = [] }) {
   const retakes = snapshot.failedCourses.filter((c) => !passed.has(c.code));
   const ahead = [...snapshot.currentCourses.map((c) => c.code), ...retakes.map((c) => c.code)].filter((code, i, all) => all.indexOf(code) === i);
   const difficulty = new Map(indicators.map((i) => [i.code, i]));
-  return { baseline, latest, names, current, retakes: new Set(retakes.map((c) => c.code)), ahead, difficulty };
+  // Accumulative mode: the next courses to choose from are the retakes plus what is still required
+  const remaining = (snapshot.remainingCourses ?? []).filter((c) => c.creditHours > 0 && !passed.has(c.code) && !current.has(c.code));
+  const candidates = [...retakes.map((c) => c.code), ...remaining.map((c) => c.code)].filter((code, i, all) => all.indexOf(code) === i);
+  return { baseline, latest, names, current, retakes: new Set(retakes.map((c) => c.code)), ahead, difficulty, mode, pick: pick?.length ? pick : null, candidates };
+}
+
+/*
+| Which next courses to take, by how much they can help the CGPA:
+|   - failed courses first (they must be passed)
+|   - then the courses with the most credit weight in which this student usually does better than their CGPA
+|   - filled up to a normal credit load, never more
+*/
+export function recommendNext(ctx, maxLoad = POLICY.heavyCreditLoad) {
+  const cgpa = ctx.baseline.cgpa;
+  const rows = ctx.candidates
+    .map((code) => {
+      const meta = ctx.names.get(code);
+      const b = boundsFor(code, ctx);
+      const creditHours = meta?.creditHours ?? 0;
+      const failedBefore = ctx.retakes.has(code);
+      const project = /project/i.test(meta?.name ?? "");
+      const lift = round2(creditHours * (cgpa - SCALE[b.steady].points));
+      const why = failedBefore ? "Failed before: must be passed"
+        : lift > 0.05 ? `${creditHours} credits, and you usually get ${b.usual.grade} in ${prefix(code)} courses`
+        : project ? "Project course"
+        : `${creditHours} credits`;
+      return { code, name: meta?.name ?? code, creditHours, failedBefore, project, lift, why, usual: b.usual.grade };
+    })
+    .filter((r) => r.creditHours > 0)
+    .sort((a, b) => Number(b.failedBefore) - Number(a.failedBefore) || b.lift - a.lift || b.creditHours - a.creditHours);
+  let load = 0;
+  return rows.map((r) => {
+    const fits = (r.failedBefore || r.lift >= 0) && load + r.creditHours <= maxLoad;
+    if (fits) load += r.creditHours;
+    return { ...r, recommended: fits };
+  });
 }
 
 function difficultyOf(ctx, code) {
@@ -83,7 +118,8 @@ const projected = (baseline, lines) => {
 
 export function suggestions(ctx, targetCgpa = null) {
   const { baseline } = ctx;
-  const rows = ctx.ahead
+  const codes = ctx.mode === "cumulative" ? (ctx.pick ?? recommendNext(ctx).filter((r) => r.recommended).map((r) => r.code)) : ctx.ahead;
+  const rows = codes
     .map((code) => {
       const meta = ctx.names.get(code);
       const b = boundsFor(code, ctx);
@@ -94,7 +130,25 @@ export function suggestions(ctx, targetCgpa = null) {
 
   const line = (c, key) => ({ points: SCALE[c[key]].points, credits: c.creditHours });
   const all = (key) => rows.map((c) => line(c, key));
-  const scenario = (name, key) => ({ name, termLabel: "Next term", courses: rows.map((c) => ({ code: c.code, targetGrade: SCALE[c[key]].grade })) });
+  const termLabel = ctx.mode === "cumulative" ? "Next courses" : "This term";
+  const scenario = (name, key) => ({ name, termLabel, courses: rows.map((c) => ({ code: c.code, targetGrade: SCALE[c[key]].grade })) });
+
+  // The plan built for the student's target: start from the usual grades, then lift the courses that move the CGPA most
+  // (failed courses and heavy credits first) until the target is met or every course is at its best realistic grade
+  const picked = rows.map((c) => c.steady);
+  const at = () => projected(baseline, rows.map((c, i) => ({ points: SCALE[picked[i]].points, credits: c.creditHours })));
+  while (targetCgpa !== null && rows.length && at() > targetCgpa + 1e-9) {
+    let best = -1;
+    let bestGain = 0;
+    rows.forEach((c, i) => {
+      if (picked[i] <= c.ceiling) return;
+      const gain = c.creditHours * (SCALE[picked[i]].points - SCALE[picked[i] - 1].points) * (c.failedBefore ? 1.5 : 1);
+      if (gain > bestGain) { bestGain = gain; best = i; }
+    });
+    if (best < 0) break;
+    picked[best] -= 1;
+  }
+  const targetPlan = { name: "Target plan", termLabel, courses: rows.map((c, i) => ({ code: c.code, targetGrade: SCALE[picked[i]].grade })) };
 
   // How much each course can lift the CGPA when it goes from Steady to its best realistic grade
   const steadyCgpa = rows.length ? projected(baseline, all("steady")) : baseline.cgpa;
@@ -120,7 +174,8 @@ export function suggestions(ctx, targetCgpa = null) {
       steady: SCALE[c.steady].grade, safe: SCALE[c.safe].grade, stretch: SCALE[c.stretch].grade, ceiling: SCALE[c.ceiling].grade,
       options: SCALE.slice(c.ceiling).map((g) => g.grade),
     })),
-    scenarios: rows.length ? [scenario("Safe", "safe"), scenario("Steady", "steady"), scenario("Stretch", "stretch")] : [],
+    scenarios: rows.length ? [targetPlan, scenario("Easier plan", "safe")] : [],
+    next: ctx.mode === "cumulative" ? recommendNext(ctx) : null,
     levers,
     bounds,
     suggestedTarget,

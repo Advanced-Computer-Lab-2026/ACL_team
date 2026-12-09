@@ -25,9 +25,11 @@ function initial(data) {
       selected: saved.selectedScenarioName,
       steps: saved.supportActions.map((a) => ({ description: a.description, category: a.category ?? "Other", dueDate: day(a.dueDate) })),
       reviewDate: day(saved.reviewDate),
+      target: saved.targetCgpa,
+      note: saved.advisorNote ?? "",
     };
   }
-  return { scenarios: data.planning?.scenarios ?? [], selected: "Steady", steps: [], reviewDate: inDays(30) };
+  return { scenarios: data.planning?.scenarios ?? [], selected: "Target plan", steps: [], reviewDate: inDays(30), target: data.request.targetCgpa, note: "" };
 }
 
 /*
@@ -78,6 +80,7 @@ export default function AcademicImprovementAdvisorDetail() {
 
   async function publish() {
     if (hasPlan && reason.trim().length < 5) { setError("Say why the plan changes (at least 5 characters), so the earlier version still makes sense."); return; }
+    if (Math.abs(edit.target - request.targetCgpa) > 1e-9 && edit.note.trim().length < 5) { setError("Add a short note explaining why you suggest a different target."); return; }
     if (!edit.steps.length) { setError("Add at least one step for the student."); return; }
     setBusy(true);
     setError("");
@@ -88,6 +91,8 @@ export default function AcademicImprovementAdvisorDetail() {
         attentionCourses: planning.courses.filter((c) => c.failedBefore).map((c) => c.code),
         supportActions: edit.steps.map((s) => ({ description: s.description, category: s.category, dueDate: s.dueDate || null })),
         reviewDate: edit.reviewDate,
+        targetCgpa: edit.target,
+        advisorNote: edit.note,
         changeReason: reason,
       });
       setData(await publishAcademicImprovementPlan(requestId));
@@ -107,7 +112,7 @@ export default function AcademicImprovementAdvisorDetail() {
         <div>
           <p className="eyebrow">ADVISOR · ACADEMIC IMPROVEMENT</p>
           <h1>{request.student.fullName}</h1>
-          <p className="page-description">{request.student.studentId || request.student.email} · <span className="ai-status">{state}</span></p>
+          <p className="page-description">{request.student.studentId || request.student.email} · <span className="ai-status">{request.mode === "cumulative" ? "Accumulative CGPA: next courses" : "This semester"}</span> <span className="ai-status">{state}</span></p>
         </div>
         <div className="ai-button-row">
           <Link className="button secondary" to={`/students/${encodeURIComponent(request.student.studentId)}?tab=transcript`}>Transcript</Link>
@@ -137,8 +142,8 @@ export default function AcademicImprovementAdvisorDetail() {
         <section className="ai-panel sim-card">
           <div className="sim-head">
             <div>
-              <h2>What could change</h2>
-              <p>Starting points use the student's grades in related courses and credit weight. Failed courses come first. Only realistic grades are offered.</p>
+              <h2>Plan for the student's target</h2>
+              <p>{request.mode === "cumulative" ? "These are the next courses the student chose." : "These are this term's courses and retakes."} The "Target plan" starts from the grades the student usually gets and lifts the heaviest, failed courses first, until the target is met. Only realistic grades are offered.</p>
             </div>
           </div>
 
@@ -153,7 +158,7 @@ export default function AcademicImprovementAdvisorDetail() {
           <ScenarioLab
             planning={planning}
             baseline={data.baseline}
-            target={request.targetCgpa}
+            target={edit.target}
             scenarios={edit.scenarios}
             onChange={(scenarios) => setEdit((e) => ({ ...e, scenarios }))}
             selectedName={edit.selected}
@@ -161,6 +166,22 @@ export default function AcademicImprovementAdvisorDetail() {
             simulate={(body) => simulateAdvisorScenarios(requestId, body)}
             gradePoints={data.gradePoints}
           />
+        </section>
+      )}
+
+      {planning?.courses.length > 0 && (
+        <section className="ai-panel sim-card">
+          <h2>Target and note</h2>
+          {planning.bounds.minTarget > request.targetCgpa + 1e-9
+            ? <p className="ai-warning">The student's target of {fmt(request.targetCgpa)} is more than this record supports for these courses. The best realistic is about {fmt(planning.bounds.minTarget)}.</p>
+            : <p className="sim-sub">The plan works toward the student's target. Suggest a different one only if you think it is better, and say why.</p>}
+          <div className="sim-two">
+            <label className="sim-field"><span className="sim-label">Plan target CGPA</span><input type="number" step="0.05" min="0.7" max="5" value={edit.target} onChange={(e) => setEdit((x) => ({ ...x, target: Number(e.target.value) }))} /></label>
+            {planning.bounds.minTarget > request.targetCgpa + 1e-9 && edit.target !== planning.bounds.minTarget && (
+              <div className="sim-field"><span className="sim-label">Counter-offer</span><button type="button" className="button secondary" onClick={() => setEdit((x) => ({ ...x, target: planning.bounds.minTarget }))}>Suggest {fmt(planning.bounds.minTarget)} instead</button></div>
+            )}
+          </div>
+          <label className="sim-field"><span className="sim-label">Note to the student {Math.abs(edit.target - request.targetCgpa) > 1e-9 ? "(required: why a different target)" : "(optional)"}</span><textarea rows={2} maxLength={1000} value={edit.note} onChange={(e) => setEdit((x) => ({ ...x, note: e.target.value }))} placeholder="For example: 3.40 is not realistic this term, so let us aim for 3.55 and review again." /></label>
         </section>
       )}
 
