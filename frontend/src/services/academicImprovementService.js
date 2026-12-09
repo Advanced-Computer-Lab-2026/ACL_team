@@ -12,6 +12,10 @@ export async function getAcademicImprovementInbox() {
   return (await api.get("/academic-improvement/inbox")).data.requests;
 }
 
+export async function getCoordinatorAcademicImprovementRequest(requestId) {
+  return (await api.get(`/academic-improvement/coordinator/requests/${requestId}`)).data;
+}
+
 export async function getCoordinatorAcademicImprovementRequests() {
   return (await api.get("/academic-improvement/coordinator/requests")).data.requests;
 }

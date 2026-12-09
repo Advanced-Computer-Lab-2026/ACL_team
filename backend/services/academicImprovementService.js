@@ -145,6 +145,35 @@ async function buildSnapshot(studentId) {
   };
 }
 
+// Read-only view for coordinators: the request, the published plan (never drafts) and how the student responded
+export async function getCoordinatorRequestDetail(requestId) {
+  if (!mongoose.isValidObjectId(requestId)) fail(404, "REQUEST_NOT_FOUND", "That academic improvement request was not found.");
+  const request = await AcademicImprovementRequest.findById(requestId)
+    .populate("student", "fullName studentId email")
+    .populate("advisor", "fullName email")
+    .lean();
+  if (!request) fail(404, "REQUEST_NOT_FOUND", "That academic improvement request was not found.");
+  const plan = await AcademicImprovementPlan.findOne({ request: request._id }).lean();
+  return {
+    request: {
+      ...requestView(request),
+      student: request.student ? { fullName: request.student.fullName, studentId: request.student.studentId ?? null, email: request.student.email } : null,
+      advisor: request.advisor ? { fullName: request.advisor.fullName, email: request.advisor.email } : null,
+      currentCgpa: request.academicSnapshot?.student?.currentCgpa ?? null,
+    },
+    overview: academicOverview(request.academicSnapshot),
+    plan: plan?.published
+      ? {
+          content: plan.published.content,
+          publishedAt: plan.published.publishedAt,
+          studentReview: plan.studentReview,
+          steps: stepsFor(plan),
+          versions: (plan.versions ?? []).map((v) => ({ version: v.version, changeReason: v.changeReason, savedAt: v.savedAt })),
+        }
+      : null,
+  };
+}
+
 function requestView(request) {
   return {
     id: String(request._id),
@@ -269,6 +298,19 @@ export async function submitRequest(user, body = {}) {
   return requestView(request);
 }
 
+// Where each request stands: awaiting a plan, published, acknowledged or changes requested
+async function planStatusOf(requests) {
+  const plans = await AcademicImprovementPlan.find({ request: { $in: requests.map((r) => r._id) } }).select("request published studentReview").lean();
+  const byRequest = new Map(plans.map((p) => [String(p.request), p]));
+  return (request) => {
+    const plan = byRequest.get(String(request._id));
+    return !plan?.published ? "Awaiting plan"
+      : plan.studentReview?.status === "Change requested" ? "Changes requested"
+      : plan.studentReview?.status === "Acknowledged" ? "Acknowledged"
+      : `Published v${plan.published.content.version}`;
+  };
+}
+
 export async function listForAdvisor(user) {
   const requests = await AcademicImprovementRequest.find({ advisor: user._id })
     .sort({ submittedAt: -1 })
@@ -276,8 +318,11 @@ export async function listForAdvisor(user) {
     .populate("student", "fullName studentId email")
     .lean();
 
+  const planStatus = await planStatusOf(requests);
+
   return requests.map((request) => ({
     ...requestView(request),
+    planStatus: planStatus(request),
     student: request.student
       ? {
           id: String(request.student._id),
@@ -297,8 +342,10 @@ export async function listForCoordinator() {
     .populate("advisor", "fullName email")
     .lean();
 
+  const planStatus = await planStatusOf(requests);
   return requests.map((request) => ({
     ...requestView(request),
+    planStatus: planStatus(request),
     student: request.student
       ? {
           id: String(request.student._id),

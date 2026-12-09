@@ -417,7 +417,7 @@ export const NAV_GROUPS = [
     label: "Students",
     icon: Users,
     roles: ["advisor"],
-    paths: ["/advisor/students", "/", "/student-preferences", "/academic-improvement/inbox"],
+    paths: ["/advisor/students", "/", "/student-preferences"],
   },
   {
     // Slot-change requests (Reqs 43-48), mandatory-course removal requests (Reqs 65-69)
@@ -490,6 +490,15 @@ export const NAV_GROUPS = [
     roles: ["student"],
     paths: ["/wallet", "/my/financial-history", "/my/extra-hours"],
     labels: { "/my/financial-history": "Financial history" },
+  },
+  {
+    // The whole improvement feature in one place: request help, follow the advisor's plan, and the private planner
+    id: "academic-improvement",
+    label: "Academic improvement",
+    icon: TrendingUp,
+    roles: ["student"],
+    paths: ["/academic-improvement", "/academic-improvement/plan", "/academic-improvement/planner"],
+    labels: { "/academic-improvement": "Improve my grades", "/academic-improvement/plan": "My plan", "/academic-improvement/planner": "My planner" },
   },
   {
     id: "academic-record",

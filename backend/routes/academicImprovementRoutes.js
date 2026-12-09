@@ -33,6 +33,9 @@ router.get("/inbox", requireRole("advisor"), handle(async (req) => ({
 router.get("/coordinator/requests", requireRole("coordinator"), handle(async () => ({
   requests: await service.listForCoordinator(),
 })));
+router.get("/coordinator/requests/:requestId", requireRole("coordinator"), handle(async (req) => (
+  service.getCoordinatorRequestDetail(req.params.requestId)
+)));
 router.get("/advisor/requests/:requestId", requireRole("advisor"), handle(async (req) => (
   service.getAdvisorRequestDetail(req.user, req.params.requestId)
 )));

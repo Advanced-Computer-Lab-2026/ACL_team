@@ -159,6 +159,10 @@ describe("Academic improvement requests", { concurrency: false }, () => {
     assert.equal((await call("GET", "/coordinator/requests", advisor)).status, 403);
     assert.equal((await call("GET", "/coordinator/requests", student)).status, 403);
     const requestId = requests.body.requests[0].id;
+    const readOnly = await call("GET", `/coordinator/requests/${requestId}`, coordinator);
+    assert.equal(readOnly.status, 200);
+    assert.ok(readOnly.body.request.student.fullName && readOnly.body.overview);
+    assert.equal((await call("GET", `/coordinator/requests/${requestId}`, advisor)).status, 403);
     assert.equal((await call("GET", `/advisor/requests/${requestId}`, coordinator)).status, 403);
     assert.equal((await call("POST", `/advisor/requests/${requestId}/plan/publish`, coordinator)).status, 403);
   });
