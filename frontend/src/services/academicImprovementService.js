@@ -43,3 +43,9 @@ export async function simulateAdvisorScenarios(requestId, body) {
 export async function simulateMyScenarios(body) {
   return (await api.post("/academic-improvement/my/simulate", body)).data;
 }
+
+// The student's map: tick the advisor's steps and add up to five of their own
+export async function saveMyPlanSteps(planId, steps) {
+  const response = await api.put(`/academic-improvement/my/plans/${planId}/steps`, { steps });
+  return response.data.steps;
+}

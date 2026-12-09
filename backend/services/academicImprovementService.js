@@ -557,6 +557,15 @@ async function calculateScenarios(courseOptions, body, baseline, snapshot) {
     const projectedCgpa = Number(
       ((baseline.points + futurePoints) / (baseline.credits + plannedCreditHours)).toFixed(2)
     );
+    // Likely range: every course one grade step better or worse (an estimate, never a promise)
+    const order = Object.keys(ACADEMIC_SIMULATION_POLICY.gradePoints).filter((grade) => grade !== "F");
+    const shifted = (step) => {
+      const points = courses.reduce((sum, course) => {
+        const at = Math.max(0, Math.min(order.length - 1, order.indexOf(course.targetGrade) + step));
+        return sum + ACADEMIC_SIMULATION_POLICY.gradePoints[order[at]] * course.creditHours;
+      }, 0);
+      return Number(((baseline.points + points) / (baseline.credits + plannedCreditHours)).toFixed(2));
+    };
     return {
       name: scenario.name,
       termLabel: scenario.termLabel,
@@ -564,6 +573,8 @@ async function calculateScenarios(courseOptions, body, baseline, snapshot) {
       plannedCreditHours,
       plannedGpa: Number((futurePoints / plannedCreditHours).toFixed(2)),
       projectedCgpa,
+      bestCgpa: Math.min(projectedCgpa, shifted(-1)),
+      worstCgpa: Math.max(projectedCgpa, shifted(1)),
       workloadFlags,
     };
   });
@@ -658,6 +669,7 @@ export async function getAdvisorRequestDetail(user, requestId) {
     academicSnapshot,
     overview: academicOverview(academicSnapshot),
     workloadIndicators,
+    baseline: baseline ? baselineView(baseline) : null,
     planning,
     plan,
     gradePoints: ACADEMIC_SIMULATION_POLICY.gradePoints,
