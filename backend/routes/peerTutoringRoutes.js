@@ -13,6 +13,10 @@ import {
   rateMySession,
   showMyAssignments,
   showMySessions,
+  showSessionMessages,
+  postSessionMessage,
+  showMessageThread,
+  showMessageThreads,
   showStudentTutoring,
   showMySuggestions,
   showMyTutorContext,
@@ -72,6 +76,11 @@ router.get("/me/sessions", studentOnly, showMySessions);
 router.post("/sessions", studentOnly, createSession);
 router.post("/sessions/:id/respond", studentOnly, answerSession);
 router.post("/sessions/:id/cancel", studentOnly, cancelMySession);
+router.get("/sessions/:id/messages", studentOnly, showSessionMessages);
+router.post("/sessions/:id/messages", studentOnly, postSessionMessage);
+// The Coordinator can read every session's messages but not write
+router.get("/coordinator/messages", coordinatorOnly, showMessageThreads);
+router.get("/coordinator/messages/:sessionId", coordinatorOnly, showMessageThread);
 
 // Steps 6-7: did the session happen, the rating, and what needs the Coordinator's attention
 router.post("/sessions/:id/confirm", studentOnly, confirmMySession);

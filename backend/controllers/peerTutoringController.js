@@ -17,6 +17,10 @@ import {
   getTutorAvailability,
   listMyAssignments,
   listMySessions,
+  listSessionMessages,
+  listMessageThreads,
+  getMessageThread,
+  sendSessionMessage,
   listTutorApplications,
   listTutoringAttention,
   listTutors,
@@ -130,6 +134,22 @@ export const rateMySession = handle("rateMySession", async (req) => ({
   message: "Thanks for rating the session.",
   session: await rateSession(req.user, req.params.id, req.body),
 }));
+
+// GET /api/tutoring/sessions/:id/messages
+export const showSessionMessages = handle("showSessionMessages", (req) => listSessionMessages(req.user, req.params.id));
+
+// GET /api/tutoring/coordinator/messages?q=   (read-only)
+export const showMessageThreads = handle("showMessageThreads", (req) => listMessageThreads(req.user, req.query));
+
+// GET /api/tutoring/coordinator/messages/:sessionId   (read-only)
+export const showMessageThread = handle("showMessageThread", (req) => getMessageThread(req.user, req.params.sessionId));
+
+// POST /api/tutoring/sessions/:id/messages   { body }
+export const postSessionMessage = handle(
+  "postSessionMessage",
+  async (req) => ({ message: await sendSessionMessage(req.user, req.params.id, req.body) }),
+  201
+);
 
 // GET /api/tutoring/coordinator/attention
 export const showTutoringAttention = handle("showTutoringAttention", (req) => listTutoringAttention(req.user));

@@ -80,6 +80,28 @@ export async function cancelSession(sessionId, note) {
   return response.data;
 }
 
+// Messages between the tutor and the learner of one session
+export async function getSessionMessages(sessionId) {
+  const response = await api.get(`/tutoring/sessions/${sessionId}/messages`);
+  return response.data;
+}
+
+export async function sendSessionMessage(sessionId, body) {
+  const response = await api.post(`/tutoring/sessions/${sessionId}/messages`, { body });
+  return response.data.message;
+}
+
+// The Coordinator reads the messages (read-only)
+export async function getMessageThreads(q) {
+  const response = await api.get("/tutoring/coordinator/messages", { params: q ? { q } : {} });
+  return response.data.threads;
+}
+
+export async function getMessageThread(sessionId) {
+  const response = await api.get(`/tutoring/coordinator/messages/${sessionId}`);
+  return response.data;
+}
+
 /* Steps 6-7: did the session happen, the rating, and the Coordinator's follow-up */
 
 // held = true (it took place) | false (the other student did not come)

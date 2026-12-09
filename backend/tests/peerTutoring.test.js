@@ -36,6 +36,10 @@ import {
   getMySuggestions,
   getTutorAvailability,
   listMySessions,
+  listSessionMessages,
+  sendSessionMessage,
+  listMessageThreads,
+  getMessageThread,
   listTutors,
   respondToSession,
   sendTutoringReminders,
@@ -428,6 +432,53 @@ describe("Peer tutoring - steps 6 and 7", () => {
     assert.equal(attention.noShows.length, 1);
     assert.equal(attention.noShows[0].student.fullName, "Youssef Weak");
     assert.equal(attention.noShows[0].count, 2);
+  });
+
+  test("the tutor and the learner can message each other once the session is accepted", async () => {
+    const requested = await pastSession(-5, { status: "Requested" });
+    await expectError(sendSessionMessage(fx.weak, requested._id, { body: "Hi" }), "MESSAGING_CLOSED");
+
+    const session = await pastSession(-5);
+    await expectError(sendSessionMessage(fx.probation, session._id, { body: "Hi" }), "FORBIDDEN");
+    await expectError(sendSessionMessage(fx.weak, session._id, { body: "   " }), "MESSAGE_REQUIRED");
+    await expectError(sendSessionMessage(fx.weak, session._id, { body: "x".repeat(1001) }), "MESSAGE_TOO_LONG");
+
+    const first = await sendSessionMessage(fx.weak, session._id, { body: "Can we meet in C7.201?" });
+    assert.equal(first.mine, true);
+    await sendSessionMessage(fx.weak, session._id, { body: "I will bring the sheet" });
+    // one unread notification per thread, not one per message
+    assert.equal(await Notification.countDocuments({ recipient: fx.strong._id, type: "tutoringMessage" }), 1);
+
+    const tutorView = (await listMySessions(fx.strong)).sessions.find((s) => s.id === String(session._id));
+    assert.deepEqual(tutorView.messages, { total: 2, unread: 2 });
+    assert.equal(tutorView.can.message, true);
+
+    const thread = await listSessionMessages(fx.strong, session._id);
+    assert.deepEqual(thread.messages.map((m) => m.mine), [false, false]);
+    assert.equal(thread.canMessage, true);
+    const after = (await listMySessions(fx.strong)).sessions.find((s) => s.id === String(session._id));
+    assert.equal(after.messages.unread, 0);
+    assert.equal(await Notification.countDocuments({ recipient: fx.strong._id, type: "tutoringMessage", read: false }), 0);
+
+    await sendSessionMessage(fx.strong, session._id, { body: "Sure, see you there" });
+    assert.equal((await listSessionMessages(fx.weak, session._id)).messages[0].readAt !== null, true);
+
+    // The coordinator reads the thread without marking anything as read, and students cannot
+    await expectError(listMessageThreads(fx.weak), "FORBIDDEN");
+    await sendSessionMessage(fx.weak, session._id, { body: "Thanks!" });
+    const { threads } = await listMessageThreads(fx.coordinator, { q: "csen 301" });
+    assert.equal(threads.length, 1);
+    assert.equal(threads[0].messages, 4);
+    assert.equal((await listMessageThreads(fx.coordinator, { q: "nobody" })).threads.length, 0);
+    const review = await getMessageThread(fx.coordinator, session._id);
+    assert.deepEqual(review.messages.map((m) => m.from), ["learner", "learner", "tutor", "learner"]);
+    const stillUnread = (await listMySessions(fx.strong)).sessions.find((s) => s.id === String(session._id));
+    assert.equal(stillUnread.messages.unread, 1);
+
+    // Read-only some days after the session
+    const old = await pastSession(24 * 5);
+    await expectError(sendSessionMessage(fx.weak, old._id, { body: "Thanks" }), "MESSAGING_CLOSED");
+    assert.equal((await listSessionMessages(fx.weak, old._id)).canMessage, false);
   });
 
   test("the job closes unanswered requests and asks both sides to confirm", async () => {

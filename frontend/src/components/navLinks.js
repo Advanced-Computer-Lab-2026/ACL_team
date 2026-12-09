@@ -341,6 +341,13 @@ export const NAV_LINKS = [
   },
 
   {
+    to: "/tutoring/messages",
+    label: "Session messages",
+    icon: HandHelping,
+    roles: ["coordinator"],
+  },
+
+  {
     to: "/notifications",
     label: "Notifications",
     icon: Bell,
@@ -418,8 +425,8 @@ export const NAV_GROUPS = [
     label: "Peer tutoring",
     icon: HandHelping,
     roles: ["coordinator"],
-    paths: ["/tutoring/overview", "/tutoring/applications"],
-    labels: { "/tutoring/overview": "Overview", "/tutoring/applications": "Tutor applications" },
+    paths: ["/tutoring/overview", "/tutoring/applications", "/tutoring/messages"],
+    labels: { "/tutoring/overview": "Overview", "/tutoring/applications": "Tutor applications", "/tutoring/messages": "Session messages" },
   },
 
   /* ------------------------------------------------------------- students */
