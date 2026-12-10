@@ -1,43 +1,57 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import ScenarioComparison from "../components/ScenarioComparison.jsx";
+import CgpaJourney from "../components/CgpaJourney.jsx";
+import PlanMap from "../components/PlanMap.jsx";
 import { useToast } from "../components/feedbackContext.js";
-import {
-  getMyAcademicImprovementPlans,
-  reviewAcademicImprovementPlan,
-} from "../services/academicImprovementService.js";
+import { getMyAcademicImprovementPlans, reviewAcademicImprovementPlan, saveMyPlanSteps } from "../services/academicImprovementService.js";
 import "../styles/academic-improvement.css";
 
-function message(error) {
-  return error?.response?.data?.error?.message || error?.message || "Your plans could not be loaded.";
-}
+const message = (error, fallback = "Something went wrong.") => error?.response?.data?.error?.message || error?.message || fallback;
+const STATE = { "Target met": "met", "Below target": "below" };
 
+/*
+| Student: the plan the advisor published, as a map. The target sits in the middle, the courses with their target grades
+| on one side and the steps on the other. Steps tick off with a tap and the student can add their own.
+*/
 export default function MyAcademicImprovementPlan() {
   const toast = useToast();
   const [plans, setPlans] = useState(null);
-  const [notes, setNotes] = useState({});
+  const [asking, setAsking] = useState("");
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
-    getMyAcademicImprovementPlans()
-      .then((result) => active && setPlans(result))
-      .catch((err) => active && setError(message(err)));
+    getMyAcademicImprovementPlans().then((r) => active && setPlans(r)).catch((err) => active && setError(message(err, "Your plan could not be loaded.")));
     return () => { active = false; };
   }, []);
 
-  async function review(planId, decision) {
-    setBusy(planId);
+  async function saveSteps(plan, steps) {
+    const before = plan.steps;
+    setPlans((now) => now.map((p) => (p.id === plan.id ? { ...p, steps } : p)));
+    setBusy(plan.id);
+    try {
+      const saved = await saveMyPlanSteps(plan.id, steps);
+      setPlans((now) => now.map((p) => (p.id === plan.id ? { ...p, steps: saved } : p)));
+    } catch (err) {
+      setPlans((now) => now.map((p) => (p.id === plan.id ? { ...p, steps: before } : p)));
+      setError(message(err));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function review(plan, decision) {
+    setBusy(plan.id);
     setError("");
     try {
-      const result = await reviewAcademicImprovementPlan(planId, decision, decision === "Change requested" ? notes[planId] ?? "" : "");
-      setPlans((current) => current.map((plan) => plan.id === planId
-        ? { ...plan, studentReview: result }
-        : plan));
-      setNotes((current) => ({ ...current, [planId]: "" }));
-      toast.success(decision === "Acknowledged" ? "Plan acknowledged." : "Change request sent to your advisor.");
+      const result = await reviewAcademicImprovementPlan(plan.id, decision, decision === "Change requested" ? note : "");
+      setPlans((now) => now.map((p) => (p.id === plan.id ? { ...p, studentReview: result } : p)));
+      setAsking("");
+      setNote("");
+      toast.success(decision === "Acknowledged" ? "Got it. Your advisor can see you reviewed the plan." : "Your request for changes was sent.");
     } catch (err) {
       setError(message(err));
     } finally {
@@ -46,106 +60,89 @@ export default function MyAcademicImprovementPlan() {
   }
 
   return (
-    <div className="ai-page">
+    <div className="ai-page sim-page">
       <header className="page-heading">
         <div>
           <p className="eyebrow">STUDENT · ACADEMIC IMPROVEMENT</p>
-          <h1>My Improvement Plan</h1>
-          <p className="page-description">Review your advisor’s recommendations, acknowledge the plan or request changes, and track results when new grades are recorded.</p>
+          <h1>My plan</h1>
+          <p className="page-description">The plan your advisor made for you. Tick each step when you do it.</p>
         </div>
-        <Link className="button secondary" to="/academic-improvement">Academic simulator</Link>
+        <div className="ai-button-row">
+          <Link className="button secondary" to="/academic-improvement/planner">My planner</Link>
+          <Link className="button secondary" to="/academic-improvement">Improve my grades</Link>
+        </div>
       </header>
       {error && <p className="error-message" role="alert">{error}</p>}
-      {!plans && !error && <p className="ai-muted">Loading your plans...</p>}
+      {!plans && !error && <p className="ai-muted">Loading...</p>}
+
       {plans?.length === 0 && (
-        <section className="ai-panel ai-muted">
-          <p>Your advisor has not published an improvement plan yet.</p>
-          <Link to="/academic-improvement">Request academic support</Link>
+        <section className="ai-panel sim-card sim-empty">
+          <h2>No plan from your advisor yet</h2>
+          <p>Ask your advisor for one and it will appear here.</p>
+          <Link className="button primary" to="/academic-improvement">Ask my advisor</Link>
         </section>
       )}
-      <div className="ai-inbox">
-        {plans?.map((plan) => {
-          const content = plan.content;
-          const selected = content.scenarios.find((scenario) => scenario.name === content.selectedScenarioName);
-          const note = notes[plan.id] ?? "";
-          return (
-            <article className="ai-panel ai-inbox-card" key={plan.id}>
-              <header className="ai-inbox-heading">
-                <div>
-                  <p className="eyebrow">PUBLISHED {new Date(plan.publishedAt).toLocaleDateString()}</p>
-                  <h2>Version {content.version} · Target CGPA {content.targetCgpa.toFixed(2)}</h2>
-                  <p>Review by {new Date(content.reviewDate).toLocaleDateString()}</p>
-                </div>
-                <span className="ai-status">{plan.studentReview.status}</span>
-              </header>
-              <p className="ai-assumption-note">
-                Projection is an estimate based on your official current CGPA and the confirmed rule that all graded attempts count, including repeats. It is not a guarantee.
+
+      {plans?.map((plan) => {
+        const c = plan.content;
+        const picked = c.scenarios.find((s) => s.name === c.selectedScenarioName);
+        const progress = new Map(plan.progress.courses.map((p) => [p.code, p]));
+        const courses = (picked?.courses ?? []).map((line) => {
+          const p = progress.get(line.code);
+          return { code: line.code, name: line.name, grade: line.targetGrade, state: STATE[p?.status] ?? "waiting", note: p?.actualGrade ? `Got ${p.actualGrade}` : null };
+        });
+        const status = plan.studentReview.status;
+        return (
+          <article key={plan.id} className="ai-panel sim-card">
+            <header className="sim-plan-head">
+              <div>
+                <h2>Version {c.version} · {c.selectedScenarioName}</h2>
+                <p>Published {new Date(plan.publishedAt).toLocaleDateString()} · review by {new Date(c.reviewDate).toLocaleDateString()}</p>
+              </div>
+              <span className="ai-status">{status === "Pending" ? "Waiting for you" : status}</span>
+            </header>
+
+            {c.advisorNote && (
+              <p className="sim-note">
+                <b>Note from your advisor:</b> {c.advisorNote}
+                {c.requestedTargetCgpa != null && Math.abs(c.requestedTargetCgpa - c.targetCgpa) > 1e-9 && <> You asked for {c.requestedTargetCgpa.toFixed(2)}; your advisor suggests <b>{c.targetCgpa.toFixed(2)}</b>.</>}
               </p>
-              {selected && (
-                <section className="ai-scenario-results">
-                  <h3>Recommended scenario: {selected.name}</h3>
-                  <p>{selected.termLabel} · {selected.plannedCreditHours} planned credits · scenario GPA {selected.plannedGpa.toFixed(2)} · projected CGPA {selected.projectedCgpa.toFixed(2)}</p>
-                  <div className="ai-table-wrap">
-                    <table className="ai-table">
-                      <thead><tr><th>Course</th><th>Credits</th><th>Target grade</th></tr></thead>
-                      <tbody>
-                        {selected.courses.map((course) => <tr key={course.code}><td><strong>{course.code}</strong><span>{course.name}</span></td><td>{course.creditHours}</td><td>{course.targetGrade}</td></tr>)}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              )}
-              <ScenarioComparison
-                baseline={{ cgpa: content.baselineCgpa }}
-                target={content.targetCgpa}
-                scenarios={content.scenarios}
-                selectedName={content.selectedScenarioName}
-              />
-              {content.attentionCourses?.length > 0 && (
-                <section className="ai-support-actions">
-                  <h3>Courses needing attention</h3>
-                  <div className="ai-chip-row">{content.attentionCourses.map((code) => <span className="ai-chip" key={code}>{code}</span>)}</div>
-                </section>
-              )}
-              {plan.progress.resultsAvailable ? (
-                <section className="ai-progress">
-                  <h3>Progress from newly recorded results</h3>
-                  <p>Current CGPA: {plan.progress.cgpa.actualCgpa?.toFixed(2) ?? "Not available"} · {plan.progress.cgpa.status}</p>
-                  <div className="ai-table-wrap">
-                    <table className="ai-table">
-                      <thead><tr><th>Course</th><th>Target grade</th><th>Actual grade</th><th>Progress</th></tr></thead>
-                      <tbody>
-                        {plan.progress.courses.map((course) => <tr key={course.code}><td><strong>{course.code}</strong><span>{course.name}</span></td><td>{course.targetGrade}</td><td>{course.actualGrade ?? "—"}</td><td>{course.status}</td></tr>)}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              ) : <p className="ai-muted">Progress will appear after new graded results are added to your official academic record.</p>}
+            )}
 
-              <section className="ai-support-actions">
-                <h3>Recommended support actions</h3>
-                <ul className="ai-repeated-list">
-                  {content.supportActions.map((action, index) => <li key={`${action.description}-${index}`}>{action.category && <span className="ai-chip">{action.category}</span>} {action.description}{action.dueDate ? ` · Due ${new Date(action.dueDate).toLocaleDateString()}` : ""}</li>)}
-                </ul>
-              </section>
+            <CgpaJourney content={c} />
 
-              {plan.studentReview.note && <p className="ai-request-concern">Your response: {plan.studentReview.note}</p>}
-              <label className="ai-field">
-                <span>Request changes (explain what you would like changed)</span>
-                <textarea value={note} onChange={(event) => setNotes((current) => ({ ...current, [plan.id]: event.target.value }))} rows={3} minLength={10} maxLength={1000} />
-                <small>{note.trim().length}/1000 characters · at least 10 to request changes</small>
-              </label>
-              <footer className="ai-form-footer">
-                <span>Acknowledgement confirms you reviewed the plan; it is not a promise of results.</span>
+            <PlanMap target={c.targetCgpa} current={c.baselineCgpa} courses={courses} steps={plan.steps} onSteps={(steps) => saveSteps(plan, steps)} busy={busy === plan.id} />
+
+            {plan.progress.resultsAvailable && (
+              <p className="sim-progress">Results are in: your CGPA is <b>{plan.progress.cgpa.actualCgpa?.toFixed(2) ?? "not available"}</b> · {plan.progress.cgpa.status}.</p>
+            )}
+
+            <details className="sim-more">
+              <summary>How this was worked out</summary>
+              <ul className="sim-list">
+                {c.scenarios.map((s) => <li key={s.name}><span>{s.name}{s.name === c.selectedScenarioName ? " (chosen)" : ""}</span><span>projected CGPA {s.projectedCgpa.toFixed(2)}</span></li>)}
+              </ul>
+              <p className="ai-assumption-note">These are estimates from your official record, where every graded attempt counts. They are not promises.</p>
+            </details>
+
+            {plan.studentReview.note && <p className="ai-request-concern">You asked: {plan.studentReview.note}</p>}
+            {asking === plan.id ? (
+              <div className="sim-ask">
+                <textarea rows={3} value={note} minLength={10} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder="What would you like changed? (at least 10 characters)" aria-label="What would you like changed" />
                 <div className="ai-button-row">
-                  <button type="button" className="button secondary" disabled={busy === plan.id} onClick={() => review(plan.id, "Acknowledged")}>Acknowledge plan</button>
-                  <button type="button" className="button primary" disabled={busy === plan.id || note.trim().length < 10} onClick={() => review(plan.id, "Change requested")}>{busy === plan.id ? "Sending..." : "Request changes"}</button>
+                  <button type="button" className="button secondary" onClick={() => setAsking("")}>Cancel</button>
+                  <button type="button" className="button primary" disabled={busy === plan.id || note.trim().length < 10} onClick={() => review(plan, "Change requested")}>Send</button>
                 </div>
+              </div>
+            ) : (
+              <footer className="sim-actions">
+                <button type="button" className="button secondary" onClick={() => setAsking(plan.id)}>Ask for changes</button>
+                <button type="button" className="button primary" disabled={busy === plan.id || status === "Acknowledged"} onClick={() => review(plan, "Acknowledged")}>Got it</button>
               </footer>
-            </article>
-          );
-        })}
-      </div>
+            )}
+          </article>
+        );
+      })}
     </div>
   );
 }

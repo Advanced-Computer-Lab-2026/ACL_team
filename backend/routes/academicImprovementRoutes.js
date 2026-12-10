@@ -33,6 +33,9 @@ router.get("/inbox", requireRole("advisor"), handle(async (req) => ({
 router.get("/coordinator/requests", requireRole("coordinator"), handle(async () => ({
   requests: await service.listForCoordinator(),
 })));
+router.get("/coordinator/requests/:requestId", requireRole("coordinator"), handle(async (req) => (
+  service.getCoordinatorRequestDetail(req.params.requestId)
+)));
 router.get("/advisor/requests/:requestId", requireRole("advisor"), handle(async (req) => (
   service.getAdvisorRequestDetail(req.user, req.params.requestId)
 )));
@@ -51,6 +54,11 @@ router.post("/advisor/requests/:requestId/plan/publish", requireRole("advisor"),
 router.get("/my/plans", requireRole("student"), handle(async (req) => ({
   plans: await service.listMyImprovementPlans(req.user),
 })));
+router.get("/my/planner", requireRole("student"), handle(async (req) => service.getMyPlanner(req.user)));
+router.put("/my/planner", requireRole("student"), handle(async (req) => service.saveMyPlanner(req.user, req.body)));
+router.put("/my/plans/:planId/steps", requireRole("student"), handle(async (req) => (
+  service.saveMySteps(req.user, req.params.planId, req.body)
+)));
 router.patch("/my/plans/:planId/review", requireRole("student"), handle(async (req) => (
   service.reviewImprovementPlan(req.user, req.params.planId, req.body)
 )));

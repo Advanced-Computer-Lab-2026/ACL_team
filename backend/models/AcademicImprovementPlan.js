@@ -22,6 +22,8 @@ const scenarioSchema = new mongoose.Schema(
     plannedCreditHours: { type: Number, required: true, min: 0.1 },
     plannedGpa: { type: Number, required: true, min: 0.7, max: 5 },
     projectedCgpa: { type: Number, required: true, min: 0.7, max: 5 },
+    bestCgpa: { type: Number, default: null },
+    worstCgpa: { type: Number, default: null },
     workloadFlags: { type: [String], default: [] },
   },
   { _id: false }
@@ -31,6 +33,9 @@ const planContentSchema = new mongoose.Schema(
   {
     version: { type: Number, required: true, min: 1 },
     targetCgpa: { type: Number, required: true, min: 0.7, max: 5 },
+    requestedTargetCgpa: { type: Number, default: null },
+    mode: { type: String, enum: ["semester", "cumulative"], default: "semester" },
+    advisorNote: { type: String, default: "", trim: true, maxlength: 1000 },
     baselineCgpa: { type: Number, required: true, min: 0.7, max: 5 },
     baselineGpaCredits: { type: Number, required: true, min: 0.1 },
     policyId: { type: String, required: true, default: ACADEMIC_SIMULATION_POLICY.id },
@@ -88,6 +93,11 @@ const academicImprovementPlanSchema = new mongoose.Schema(
       default: null,
     },
     versions: { type: [planVersionSchema], default: [] },
+    // The student's own map: the advisor's actions plus steps the student adds, each can be ticked off
+    steps: {
+      type: [new mongoose.Schema({ text: { type: String, required: true, trim: true, maxlength: 120 }, own: { type: Boolean, default: false }, done: { type: Boolean, default: false } }, { _id: false })],
+      default: [],
+    },
     studentReview: {
       status: { type: String, enum: ["Pending", "Acknowledged", "Change requested"], default: "Pending" },
       note: { type: String, trim: true, maxlength: 1000, default: "" },

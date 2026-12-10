@@ -4,9 +4,11 @@ import AcademicImprovementRequest from "../models/AcademicImprovementRequest.js"
 import AcademicImprovementPlan from "../models/AcademicImprovementPlan.js";
 import Course from "../models/Course.js";
 import User from "../models/User.js";
+import StudentPlanner from "../models/StudentPlanner.js";
 import { ACADEMIC_SIMULATION_POLICY } from "../config/academicSimulation.js";
 import { getStudentAcademicHistory } from "./advisingService.js";
 import { createNotification } from "./notificationService.js";
+import { planningContext, suggestions, unrealistic } from "./improvementPlanning.js";
 
 export class AcademicImprovementError extends Error {
   constructor(status, code, message) {
@@ -143,10 +145,40 @@ async function buildSnapshot(studentId) {
   };
 }
 
+// Read-only view for coordinators: the request, the published plan (never drafts) and how the student responded
+export async function getCoordinatorRequestDetail(requestId) {
+  if (!mongoose.isValidObjectId(requestId)) fail(404, "REQUEST_NOT_FOUND", "That academic improvement request was not found.");
+  const request = await AcademicImprovementRequest.findById(requestId)
+    .populate("student", "fullName studentId email")
+    .populate("advisor", "fullName email")
+    .lean();
+  if (!request) fail(404, "REQUEST_NOT_FOUND", "That academic improvement request was not found.");
+  const plan = await AcademicImprovementPlan.findOne({ request: request._id }).lean();
+  return {
+    request: {
+      ...requestView(request),
+      student: request.student ? { fullName: request.student.fullName, studentId: request.student.studentId ?? null, email: request.student.email } : null,
+      advisor: request.advisor ? { fullName: request.advisor.fullName, email: request.advisor.email } : null,
+      currentCgpa: request.academicSnapshot?.student?.currentCgpa ?? null,
+    },
+    overview: academicOverview(request.academicSnapshot),
+    plan: plan?.published
+      ? {
+          content: plan.published.content,
+          publishedAt: plan.published.publishedAt,
+          studentReview: plan.studentReview,
+          steps: stepsFor(plan),
+          versions: (plan.versions ?? []).map((v) => ({ version: v.version, changeReason: v.changeReason, savedAt: v.savedAt })),
+        }
+      : null,
+  };
+}
+
 function requestView(request) {
   return {
     id: String(request._id),
     targetCgpa: request.targetCgpa,
+    mode: request.mode ?? "semester",
     strugglingCourses: request.strugglingCourses,
     concerns: request.concerns,
     status: request.status,
@@ -162,9 +194,12 @@ export async function getMine(user) {
     currentGpaBaseline(user._id).then(baselineView, () => null),
   ]);
 
+  const full = baseline ? await currentGpaBaseline(user._id).catch(() => null) : null;
   return {
     academicSnapshot,
     baseline,
+    planning: full ? suggestions(await buildContext(academicSnapshot, full)) : null,
+    planningNext: full ? suggestions(await buildContext(academicSnapshot, full, [], "cumulative")) : null,
     gradePoints: ACADEMIC_SIMULATION_POLICY.gradePoints,
     advisor: student?.assignedAdvisor
       ? { fullName: student.assignedAdvisor.fullName, email: student.assignedAdvisor.email }
@@ -177,6 +212,7 @@ export async function submitRequest(user, body = {}) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     fail(400, "INVALID_REQUEST", "Enter your academic improvement request.");
   }
+  const mode = body.mode === "cumulative" ? "cumulative" : "semester";
   const targetCgpa = typeof body.targetCgpa === "number"
     ? body.targetCgpa
     : typeof body.targetCgpa === "string" && body.targetCgpa.trim()
@@ -193,18 +229,35 @@ export async function submitRequest(user, body = {}) {
   if (concerns.length < 10) fail(400, "CONCERNS_TOO_SHORT", "Describe your academic concerns in at least 10 characters.");
   if (concerns.length > 1500) fail(400, "CONCERNS_TOO_LONG", "Keep your concerns under 1500 characters.");
 
-  if (!Array.isArray(body.strugglingCourses) || body.strugglingCourses.length === 0) {
-    fail(400, "COURSES_REQUIRED", "Choose at least one course you are struggling with.");
-  }
-  if (body.strugglingCourses.length > 20) {
-    fail(400, "TOO_MANY_COURSES", "Choose no more than 20 courses.");
+  // Cumulative requests never ask the student to pick courses: the system proposes the next courses and the advisor builds the plan
+  if (mode === "semester") {
+    if (!Array.isArray(body.strugglingCourses) || body.strugglingCourses.length === 0) {
+      fail(400, "COURSES_REQUIRED", "Choose at least one course you are struggling with.");
+    }
+    if (body.strugglingCourses.length > 20) {
+      fail(400, "TOO_MANY_COURSES", "Choose no more than 20 courses.");
+    }
   }
 
   const academicSnapshot = await buildSnapshot(user._id);
+  const official = await currentGpaBaseline(user._id).catch(() => null);
+  let courseInputs = body.strugglingCourses;
+  if (mode === "cumulative") {
+    if (!official) fail(409, "NO_OFFICIAL_CGPA", "Your official CGPA and graded credits are needed before a cumulative plan can be built.");
+    const proposal = suggestions(await buildContext(academicSnapshot, official, [], "cumulative"));
+    courseInputs = proposal.courses.map((course) => course.code);
+    if (!courseInputs.length) fail(409, "NO_NEXT_COURSES", "There are no remaining courses to plan.");
+  }
+  if (official) {
+    const { bounds } = suggestions(await buildContext(academicSnapshot, official, [], mode));
+    if (targetCgpa < bounds.minTarget - 1e-9) {
+      fail(400, "UNREALISTIC_TARGET_CGPA", `${targetCgpa.toFixed(2)} is not realistic from your record for these courses. The best your record supports is about ${bounds.minTarget.toFixed(2)}.`);
+    }
+  }
   const options = new Map(
     academicSnapshot.courseOptions.map((course) => [course.code.toUpperCase(), course])
   );
-  const values = body.strugglingCourses.map((course) => {
+  const values = courseInputs.map((course) => {
     if (typeof course !== "string") {
       fail(400, "INVALID_COURSE", "Enter each course as text.");
     }
@@ -237,6 +290,7 @@ export async function submitRequest(user, body = {}) {
     student: user._id,
     advisor: advisor._id,
     targetCgpa,
+    mode,
     strugglingCourses,
     concerns,
     academicSnapshot,
@@ -253,6 +307,19 @@ export async function submitRequest(user, body = {}) {
   return requestView(request);
 }
 
+// Where each request stands: awaiting a plan, published, acknowledged or changes requested
+async function planStatusOf(requests) {
+  const plans = await AcademicImprovementPlan.find({ request: { $in: requests.map((r) => r._id) } }).select("request published studentReview").lean();
+  const byRequest = new Map(plans.map((p) => [String(p.request), p]));
+  return (request) => {
+    const plan = byRequest.get(String(request._id));
+    return !plan?.published ? "Awaiting plan"
+      : plan.studentReview?.status === "Change requested" ? "Changes requested"
+      : plan.studentReview?.status === "Acknowledged" ? "Acknowledged"
+      : `Published v${plan.published.content.version}`;
+  };
+}
+
 export async function listForAdvisor(user) {
   const requests = await AcademicImprovementRequest.find({ advisor: user._id })
     .sort({ submittedAt: -1 })
@@ -260,8 +327,11 @@ export async function listForAdvisor(user) {
     .populate("student", "fullName studentId email")
     .lean();
 
+  const planStatus = await planStatusOf(requests);
+
   return requests.map((request) => ({
     ...requestView(request),
+    planStatus: planStatus(request),
     student: request.student
       ? {
           id: String(request.student._id),
@@ -281,8 +351,10 @@ export async function listForCoordinator() {
     .populate("advisor", "fullName email")
     .lean();
 
+  const planStatus = await planStatusOf(requests);
   return requests.map((request) => ({
     ...requestView(request),
+    planStatus: planStatus(request),
     student: request.student
       ? {
           id: String(request.student._id),
@@ -431,6 +503,13 @@ async function currentGpaBaseline(studentId) {
   };
 }
 
+// What a realistic plan looks like for this student, from the official record and past results of each course
+async function buildContext(snapshot, baseline, extraCodes = [], mode = "semester", pick = null) {
+  const base = planningContext({ snapshot, baseline, mode, pick });
+  const indicators = await getCourseWorkloadIndicators([...base.ahead, ...(mode === "cumulative" ? base.candidates : []), ...extraCodes]);
+  return planningContext({ snapshot, baseline, indicators, mode, pick });
+}
+
 function normalizeSupportActions(actions) {
   if (!Array.isArray(actions) || actions.length === 0 || actions.length > 10) {
     fail(400, "INVALID_SUPPORT_ACTIONS", "Add between 1 and 10 support actions.");
@@ -450,7 +529,7 @@ function normalizeSupportActions(actions) {
   });
 }
 
-async function calculateScenarios(courseOptions, body, baseline) {
+async function calculateScenarios(courseOptions, body, baseline, snapshot) {
   if (!Array.isArray(body.scenarios) || body.scenarios.length < 2 || body.scenarios.length > 5) {
     fail(400, "INVALID_SCENARIOS", "Compare at least two and no more than five scenarios.");
   }
@@ -459,6 +538,7 @@ async function calculateScenarios(courseOptions, body, baseline) {
   );
   const names = new Set();
   const requestedCourses = [];
+  const pending = [];
   const cleanScenarios = body.scenarios.map((scenario) => {
     const name = String(scenario?.name ?? "").trim();
     const termLabel = String(scenario?.termLabel ?? "").trim();
@@ -487,10 +567,20 @@ async function calculateScenarios(courseOptions, body, baseline) {
       }
       included.add(key);
       requestedCourses.push(knownCourses.get(key).code);
+      pending.push({ code: knownCourses.get(key).code, targetGrade });
       courses.push({ code: knownCourses.get(key).code, targetGrade });
     }
     return { name, termLabel, courses };
   });
+
+  // A scenario can never be unrealistic: the best grade worth planning depends on this student's own record
+  if (snapshot) {
+    const ctx = await buildContext(snapshot, baseline, requestedCourses);
+    for (const { code, targetGrade } of pending) {
+      const why = unrealistic(code, targetGrade, ctx);
+      if (why) fail(400, "UNREALISTIC_GRADE", why);
+    }
+  }
 
   const catalogue = await Course.find({
     code: { $in: requestedCourses },
@@ -529,6 +619,15 @@ async function calculateScenarios(courseOptions, body, baseline) {
     const projectedCgpa = Number(
       ((baseline.points + futurePoints) / (baseline.credits + plannedCreditHours)).toFixed(2)
     );
+    // Likely range: every course one grade step better or worse (an estimate, never a promise)
+    const order = Object.keys(ACADEMIC_SIMULATION_POLICY.gradePoints).filter((grade) => grade !== "F");
+    const shifted = (step) => {
+      const points = courses.reduce((sum, course) => {
+        const at = Math.max(0, Math.min(order.length - 1, order.indexOf(course.targetGrade) + step));
+        return sum + ACADEMIC_SIMULATION_POLICY.gradePoints[order[at]] * course.creditHours;
+      }, 0);
+      return Number(((baseline.points + points) / (baseline.credits + plannedCreditHours)).toFixed(2));
+    };
     return {
       name: scenario.name,
       termLabel: scenario.termLabel,
@@ -536,6 +635,8 @@ async function calculateScenarios(courseOptions, body, baseline) {
       plannedCreditHours,
       plannedGpa: Number((futurePoints / plannedCreditHours).toFixed(2)),
       projectedCgpa,
+      bestCgpa: Math.min(projectedCgpa, shifted(-1)),
+      worstCgpa: Math.max(projectedCgpa, shifted(1)),
       workloadFlags,
     };
   });
@@ -574,7 +675,7 @@ export async function simulateForAdvisor(user, requestId, body = {}) {
   return {
     baseline: baselineView(baseline),
     targetCgpa: request.targetCgpa,
-    scenarios: await calculateScenarios(snapshot.courseOptions, body, baseline),
+    scenarios: await calculateScenarios(snapshot.courseOptions, body, baseline, snapshot),
   };
 }
 
@@ -584,7 +685,7 @@ export async function simulateForStudent(user, body = {}) {
   const [snapshot, baseline] = await Promise.all([buildSnapshot(user._id), currentGpaBaseline(user._id)]);
   return {
     baseline: baselineView(baseline),
-    scenarios: await calculateScenarios(snapshot.courseOptions, body, baseline),
+    scenarios: await calculateScenarios(snapshot.courseOptions, body, baseline, snapshot),
   };
 }
 
@@ -618,6 +719,12 @@ export async function getAdvisorRequestDetail(user, requestId) {
     ...request.strugglingCourses.map((course) => course.code),
     ...plannedCodes,
   ]);
+  const baseline = await currentGpaBaseline(request.student._id).catch(() => null);
+  const mode = request.mode ?? "semester";
+  const chosen = request.strugglingCourses.map((course) => course.code);
+  const planning = baseline
+    ? suggestions(await buildContext(academicSnapshot, baseline, [], mode, mode === "cumulative" ? chosen : null), request.targetCgpa)
+    : null;
 
   return {
     request: {
@@ -628,6 +735,8 @@ export async function getAdvisorRequestDetail(user, requestId) {
     academicSnapshot,
     overview: academicOverview(academicSnapshot),
     workloadIndicators,
+    baseline: baseline ? baselineView(baseline) : null,
+    planning,
     plan,
     gradePoints: ACADEMIC_SIMULATION_POLICY.gradePoints,
   };
@@ -646,7 +755,7 @@ export async function savePlanDraft(user, requestId, body = {}) {
   }
 
   const baseline = await currentGpaBaseline(request.student._id);
-  const scenarios = await calculateScenarios(request.academicSnapshot.courseOptions, body, baseline);
+  const scenarios = await calculateScenarios(request.academicSnapshot.courseOptions, body, baseline, await buildSnapshot(request.student._id));
   const selectedScenarioName = String(body.selectedScenarioName ?? "").trim();
   if (!scenarios.some((scenario) => scenario.name === selectedScenarioName)) {
     fail(400, "INVALID_SELECTED_SCENARIO", "Select one of the saved scenarios for your recommendation.");
@@ -661,10 +770,23 @@ export async function savePlanDraft(user, requestId, body = {}) {
     fail(400, "INVALID_REVIEW_DATE", "Choose a review date for this plan.");
   }
 
+  // The advisor works on the student's target, or proposes another one with a note when it is unrealistic
+  const advisorNote = String(body.advisorNote ?? "").trim().slice(0, 1000);
+  let planTarget = request.targetCgpa;
+  if (body.targetCgpa !== undefined && body.targetCgpa !== null && body.targetCgpa !== "") {
+    planTarget = Number(body.targetCgpa);
+    if (!Number.isFinite(planTarget) || planTarget < 0.7 || planTarget > 5) fail(400, "INVALID_TARGET_CGPA", "Enter a target CGPA from 0.70 to 5.00.");
+    if (Math.abs(planTarget - request.targetCgpa) > 1e-9 && advisorNote.length < 5) {
+      fail(400, "NOTE_REQUIRED", "Add a short note explaining why you suggest a different target.");
+    }
+  }
   const nextVersion = (plan ? contentVersion(plan) : 0) + 1;
   const content = {
     version: nextVersion,
-    targetCgpa: request.targetCgpa,
+    targetCgpa: planTarget,
+    requestedTargetCgpa: request.targetCgpa,
+    mode: request.mode ?? "semester",
+    advisorNote,
     baselineCgpa: baseline.cgpa,
     baselineGpaCredits: baseline.credits,
     policyId: ACADEMIC_SIMULATION_POLICY.id,
@@ -762,6 +884,43 @@ function progressForPlan(plan, user, attempts) {
   };
 }
 
+// The map's steps: every advisor action (always present, only the tick is the student's) plus the student's own steps
+function stepsFor(plan) {
+  const saved = plan.steps ?? [];
+  const done = new Map(saved.filter((s) => !s.own).map((s) => [s.text, s.done]));
+  const advisor = (plan.published?.content?.supportActions ?? []).map((a) => ({ text: a.description.slice(0, 120), own: false, done: done.get(a.description.slice(0, 120)) ?? false, category: a.category }));
+  return [...advisor, ...saved.filter((s) => s.own)];
+}
+
+export async function getMyPlanner(user) {
+  const planner = await StudentPlanner.findOne({ student: user._id }).lean();
+  return { entries: planner?.entries ?? [] };
+}
+
+export async function saveMyPlanner(user, body = {}) {
+  const sent = Array.isArray(body.entries) ? body.entries : [];
+  if (sent.length > 10) fail(400, "TOO_MANY_ENTRIES", "Your planner can hold up to 10 goals.");
+  const entries = sent
+    .map((e) => ({ goal: String(e?.goal ?? "").trim().slice(0, 200), target: String(e?.target ?? "").trim().slice(0, 60), done: Boolean(e?.done) }))
+    .filter((e) => e.goal);
+  const planner = await StudentPlanner.findOneAndUpdate({ student: user._id }, { entries }, { upsert: true, new: true, setDefaultsOnInsert: true }).lean();
+  return { entries: planner.entries };
+}
+
+export async function saveMySteps(user, planId, body = {}) {
+  if (!mongoose.isValidObjectId(planId)) fail(404, "PLAN_NOT_FOUND", "That improvement plan was not found.");
+  const plan = await AcademicImprovementPlan.findOne({ _id: planId, student: user._id });
+  if (!plan?.published) fail(404, "PLAN_NOT_FOUND", "That improvement plan was not found.");
+  const sent = Array.isArray(body.steps) ? body.steps : [];
+  const own = sent.filter((s) => s?.own).map((s) => ({ text: String(s.text ?? "").trim().slice(0, 120), own: true, done: Boolean(s.done) })).filter((s) => s.text);
+  if (own.length > 5) fail(400, "TOO_MANY_STEPS", "You can add up to 5 steps of your own.");
+  const ticks = new Map(sent.filter((s) => !s?.own).map((s) => [String(s.text), Boolean(s.done)]));
+  const advisor = stepsFor(plan).filter((s) => !s.own).map((s) => ({ text: s.text, own: false, done: ticks.get(s.text) ?? s.done }));
+  plan.steps = [...advisor, ...own];
+  await plan.save();
+  return { steps: stepsFor(plan.toObject()) };
+}
+
 export async function listMyImprovementPlans(user) {
   const [plans, student, attempts] = await Promise.all([
     AcademicImprovementPlan.find({ student: user._id, "published.content": { $exists: true } })
@@ -775,6 +934,7 @@ export async function listMyImprovementPlans(user) {
   ]);
   return plans.map((plan) => ({
     id: String(plan._id),
+    steps: stepsFor(plan),
     publishedAt: plan.published.publishedAt,
     content: plan.published.content,
     studentReview: plan.studentReview,

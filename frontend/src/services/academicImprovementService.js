@@ -12,6 +12,10 @@ export async function getAcademicImprovementInbox() {
   return (await api.get("/academic-improvement/inbox")).data.requests;
 }
 
+export async function getCoordinatorAcademicImprovementRequest(requestId) {
+  return (await api.get(`/academic-improvement/coordinator/requests/${requestId}`)).data;
+}
+
 export async function getCoordinatorAcademicImprovementRequests() {
   return (await api.get("/academic-improvement/coordinator/requests")).data.requests;
 }
@@ -42,4 +46,19 @@ export async function simulateAdvisorScenarios(requestId, body) {
 
 export async function simulateMyScenarios(body) {
   return (await api.post("/academic-improvement/my/simulate", body)).data;
+}
+
+// The student's map: tick the advisor's steps and add up to five of their own
+export async function saveMyPlanSteps(planId, steps) {
+  const response = await api.put(`/academic-improvement/my/plans/${planId}/steps`, { steps });
+  return response.data.steps;
+}
+
+// The student's own planner (a private draft of goals and targets)
+export async function getMyPlanner() {
+  return (await api.get("/academic-improvement/my/planner")).data.entries;
+}
+
+export async function saveMyPlanner(entries) {
+  return (await api.put("/academic-improvement/my/planner", { entries })).data.entries;
 }

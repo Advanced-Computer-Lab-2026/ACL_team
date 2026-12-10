@@ -10,7 +10,7 @@ export default function ImprovementRequestCard({ request, to, onOpen, advisorNam
           <strong>{request.student?.fullName || "Student account"}</strong>
           <small>{request.student?.studentId || "Student"}</small>
         </div>
-        <span className="ai-status">{request.status}</span>
+        <span className="ai-status">{request.planStatus ?? request.status}</span>
       </header>
       <dl className="ai-mini-facts">
         <div><dt>Target CGPA</dt><dd>{request.targetCgpa.toFixed(2)}</dd></div>

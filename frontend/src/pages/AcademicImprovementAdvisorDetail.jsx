@@ -1,97 +1,50 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { Check, Plus, Rocket } from "lucide-react";
 
-import ScenarioEditor from "../components/ScenarioEditor.jsx";
-import ScenarioComparison from "../components/ScenarioComparison.jsx";
-import useScenarioPreview from "../hooks/useScenarioPreview.js";
+import PlanBuilder, { buildScenarios } from "../components/PlanBuilder.jsx";
+import { useToast } from "../components/feedbackContext.js";
 import {
   getAdvisorAcademicImprovementRequest,
   publishAcademicImprovementPlan,
-  simulateAdvisorScenarios,
   saveAcademicImprovementPlan,
+  simulateAdvisorScenarios,
 } from "../services/academicImprovementService.js";
-import { useToast } from "../components/feedbackContext.js";
 import "../styles/academic-improvement.css";
 
-const CATEGORIES = ["Tutoring", "Advising meeting", "Course load", "Study skills", "Other"];
-const formatDate = (value) => value ? new Date(value).toISOString().slice(0, 10) : "";
-const defaultReviewDate = () => {
-  const date = new Date();
-  date.setDate(date.getDate() + 30);
-  return formatDate(date);
-};
+const day = (value) => (value ? new Date(value).toISOString().slice(0, 10) : "");
+const inDays = (n) => day(new Date(Date.now() + n * 86400000));
+const message = (error, fallback) => error?.response?.data?.error?.message || error?.response?.data?.message || fallback;
+const fmt = (n) => Number(n).toFixed(2);
 
-function message(error, fallback) {
-  return error?.response?.data?.error?.message || error?.response?.data?.message || fallback;
-}
-
-function emptyScenarios(data) {
-  const available = new Map(data.academicSnapshot.courseOptions.map((course) => [course.code, course]));
-  const studentCourses = data.request.strugglingCourses.filter((course) => available.has(course.code));
-  const courses = studentCourses.slice(0, 3).map((course) => ({ code: course.code, targetGrade: "C" }));
-  return [
-    { name: "Conservative", termLabel: "Next term", courses: courses.map((course) => ({ ...course, targetGrade: "C" })) },
-    { name: "Ambitious", termLabel: "Next term", courses: courses.map((course) => ({ ...course, targetGrade: "B" })) },
-  ];
-}
-
-function initialEditor(data) {
+function initial(data) {
   const saved = data.plan?.draft ?? data.plan?.published?.content;
-  return saved
-    ? {
-        scenarios: saved.scenarios.map((scenario) => ({
-          name: scenario.name,
-          termLabel: scenario.termLabel,
-          courses: scenario.courses.map((course) => ({ code: course.code, targetGrade: course.targetGrade })),
-        })),
-        selectedScenarioName: saved.selectedScenarioName,
-        attentionCourses: saved.attentionCourses ?? [],
-        supportActions: saved.supportActions.map((action) => ({
-          description: action.description,
-          category: action.category ?? "Other",
-          dueDate: formatDate(action.dueDate),
-        })),
-        reviewDate: formatDate(saved.reviewDate),
-      }
-    : {
-        scenarios: emptyScenarios(data),
-        selectedScenarioName: "Ambitious",
-        attentionCourses: data.request.strugglingCourses.map((c) => c.code).filter((code) => data.academicSnapshot.courseOptions.some((o) => o.code === code)),
-        supportActions: [{ description: "Meet with your advisor to review progress.", category: "Advising meeting", dueDate: defaultReviewDate() }],
-        reviewDate: defaultReviewDate(),
-      };
+  if (saved) {
+    const chosen = saved.scenarios.find((x) => x.name === saved.selectedScenarioName) ?? saved.scenarios[0];
+    return {
+      plan: chosen.courses.map((c) => ({ code: c.code, targetGrade: c.targetGrade })),
+      steps: saved.supportActions.map((a) => ({ description: a.description, category: a.category ?? "Other", dueDate: day(a.dueDate) })),
+      reviewDate: day(saved.reviewDate),
+      target: saved.targetCgpa,
+      note: saved.advisorNote ?? "",
+    };
+  }
+  // The advisor builds the plan: it starts empty
+  return { plan: [], steps: [], reviewDate: inDays(30), target: data.request.targetCgpa, note: "" };
 }
 
-const TABS = [
-  ["overview", "1 · Overview"],
-  ["scenarios", "2 · Scenarios"],
-  ["plan", "3 · Plan & publish"],
-];
-
-const pct = (part, total) => (total ? Math.round((part / total) * 100) : 0);
-
-function Bar({ value, tone = "blue" }) {
-  return <span className="ai-bar"><i className={`ai-bar-fill ${tone}`} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></span>;
-}
-
-function Kpi({ label, value, hint, children }) {
-  return (
-    <div className="ai-kpi">
-      <span>{label}</span>
-      <strong>{value}</strong>
-      {children}
-      {hint && <small>{hint}</small>}
-    </div>
-  );
-}
-
+/*
+| Advisor: one short page in three steps. 1) the request, 2) build the plan yourself: pick courses (each shows its weight) and
+| a grade for each, with a live prediction against the student's target, 3) support steps and publish.
+*/
 export default function AcademicImprovementAdvisorDetail() {
   const { requestId } = useParams();
   const toast = useToast();
   const [data, setData] = useState(null);
-  const [editor, setEditor] = useState(null);
-  const [changeReason, setChangeReason] = useState("");
-  const [tab, setTab] = useState("overview");
+  const [edit, setEdit] = useState(null);
+  const [reason, setReason] = useState("");
+  const [custom, setCustom] = useState("");
+  const [otherTarget, setOtherTarget] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -99,85 +52,61 @@ export default function AcademicImprovementAdvisorDetail() {
     try {
       const result = await getAdvisorAcademicImprovementRequest(requestId);
       setData(result);
-      setEditor(initialEditor(result));
+      setEdit(initial(result));
+      setOtherTarget(false);
       setError("");
     } catch (err) {
       setError(message(err, "The request could not be loaded."));
     }
   }, [requestId]);
-
   useEffect(() => { load(); }, [load]);
 
-  const courseOptions = data?.academicSnapshot.courseOptions ?? [];
-  const hasDraft = Boolean(data?.plan?.draft);
-  const hasPlan = Boolean(data?.plan);
-  const preview = useScenarioPreview(
-    useCallback((body) => simulateAdvisorScenarios(requestId, body), [requestId]),
-    editor?.scenarios ?? [],
-    Boolean(editor)
-  );
-  const canPublish = hasDraft && data.plan?.published?.content.version !== data.plan.draft.version;
+  if (!data && !error) return <div className="ai-page"><p className="ai-muted">Loading...</p></div>;
+  if (!data) return <div className="ai-page"><p className="error-message" role="alert">{error}</p></div>;
 
-  const stats = useMemo(() => {
-    if (!data) return null;
-    const snap = data.academicSnapshot;
-    const remaining = snap.remainingCreditHours.minimum ?? snap.remainingCreditHours.requiredCourses;
-    const total = snap.completedHours + remaining;
-    const graded = snap.attempts.filter((a) => a.grade);
-    const families = ["A", "B", "C", "D", "F"].map((letter) => ({
-      letter,
-      count: graded.filter((a) => a.grade.startsWith(letter)).length,
-    }));
-    return {
-      remaining,
-      progress: pct(snap.completedHours, total),
-      total,
-      families,
-      graded: graded.length,
-      breakdown: [
-        ["Completed", snap.completedCourses.length, "green"],
-        ["In progress", snap.currentCourses.length, "blue"],
-        ["Remaining", snap.remainingCourses.length, "muted"],
-        ["Failed", snap.failedCourses.length, "red"],
-      ],
-    };
-  }, [data]);
-
-  async function saveDraft() {
-    if (hasPlan && changeReason.trim().length < 5) {
-      setTab("plan");
-      setError("Explain the plan update (at least 5 characters) before saving a revision.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const result = await saveAcademicImprovementPlan(requestId, {
-        ...editor,
-        changeReason,
-        supportActions: editor.supportActions.map((action) => ({
-          description: action.description,
-          category: action.category,
-          dueDate: action.dueDate || null,
-        })),
-      });
-      setData(result);
-      setEditor(initialEditor(result));
-      setChangeReason("");
-      toast.success("Draft saved.");
-    } catch (err) {
-      setError(message(err, "The plan draft could not be saved."));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { request, planning, plan } = data;
+  const snap = data.academicSnapshot;
+  const overview = data.overview;
+  const cumulative = request.mode === "cumulative";
+  const hasPlan = Boolean(plan);
+  const state = plan?.published ? (plan.studentReview?.status === "Change requested" ? "Changes requested" : `Published v${plan.published.content.version}`) : plan?.draft ? "Draft" : "New request";
+  const hasCourses = planning?.courses.length > 0;
+  const tooHigh = planning && planning.bounds.minTarget > request.targetCgpa + 1e-9;
+  const changed = edit && Math.abs(edit.target - request.targetCgpa) > 1e-9;
+  const hardest = planning?.levers[0];
+  const tutorText = hardest ? `Book a peer tutor for ${hardest.code}` : null;
+  const checkText = "Meet the advisor once a month to review progress";
+  const has = (text) => edit.steps.some((s) => s.description === text);
+  const toggle = (description, category) => setEdit((e) => ({ ...e, steps: has(description) ? e.steps.filter((s) => s.description !== description) : [...e.steps, { description, category, dueDate: e.reviewDate }] }));
+  const addCustom = () => {
+    const text = custom.trim();
+    if (!text || has(text)) return;
+    setEdit((e) => ({ ...e, steps: [...e.steps, { description: text, category: "Other", dueDate: e.reviewDate }] }));
+    setCustom("");
+  };
 
   async function publish() {
+    if (hasPlan && reason.trim().length < 5) { setError("Say why the plan changes (at least 5 characters)."); return; }
+    if (changed && edit.note.trim().length < 5) { setError("Add a short note explaining why you suggest a different target."); return; }
+    if (!edit.plan.length) { setError("Add at least one course to the plan."); return; }
+    if (!edit.steps.length) { setError("Add at least one step for the student."); return; }
     setBusy(true);
     setError("");
     try {
-      setData(await publishAcademicImprovementPlan(requestId));
-      toast.success("Improvement plan published to the student.");
+      await saveAcademicImprovementPlan(requestId, {
+        scenarios: buildScenarios(edit.plan, planning, cumulative ? "Next courses" : "This term"),
+        selectedScenarioName: "Plan A",
+        attentionCourses: planning.courses.filter((c) => c.failedBefore).map((c) => c.code),
+        supportActions: edit.steps.map((s) => ({ description: s.description, category: s.category, dueDate: s.dueDate || null })),
+        reviewDate: edit.reviewDate,
+        targetCgpa: edit.target,
+        advisorNote: edit.note,
+        changeReason: reason,
+      });
+      await publishAcademicImprovementPlan(requestId);
+      setReason("");
+      toast.success("Plan published. The student can see it now.");
+      await load();
     } catch (err) {
       setError(message(err, "The plan could not be published."));
     } finally {
@@ -185,196 +114,108 @@ export default function AcademicImprovementAdvisorDetail() {
     }
   }
 
-  if (!data && !error) return <div className="ai-page"><p className="ai-muted">Loading request...</p></div>;
-  if (!data) return <div className="ai-page"><p className="error-message" role="alert">{error}</p></div>;
-
-  const request = data.request;
-  const snap = data.academicSnapshot;
-  const versions = data.plan?.versions ?? [];
-  const setAction = (index, patch) => setEditor((c) => ({ ...c, supportActions: c.supportActions.map((a, i) => (i === index ? { ...a, ...patch } : a)) }));
-  const planState = data.plan?.published
-    ? data.plan.studentReview?.status === "Change requested" ? "Changes requested" : `Published v${data.plan.published.content.version}`
-    : hasDraft ? "Draft saved" : request.status;
-
   return (
-    <div className="ai-page">
+    <div className="ai-page sim-page">
       <header className="page-heading">
         <div>
           <p className="eyebrow">ADVISOR · ACADEMIC IMPROVEMENT</p>
           <h1>{request.student.fullName}</h1>
-          <p className="page-description">{request.student.studentId || request.student.email} · <span className="ai-status">{planState}</span></p>
+          <p className="page-description">{request.student.studentId || request.student.email} · <span className="ai-status">{cumulative ? "Cumulative CGPA" : "This semester"}</span> <span className="ai-status">{state}</span></p>
         </div>
         <div className="ai-button-row">
-          <Link className="button secondary" to={`/students/${encodeURIComponent(request.student.studentId)}?tab=transcript`}>View transcript</Link>
-          <Link className="button secondary" to="/academic-improvement/inbox">← Requests</Link>
+          <Link className="button secondary" to={`/students/${encodeURIComponent(request.student.studentId)}?tab=transcript`}>Transcript</Link>
+          <Link className="button secondary" to="/academic-improvement/inbox">Requests</Link>
         </div>
       </header>
 
-      <section className="ai-kpis" aria-label="Academic summary">
-        <Kpi label="Current CGPA" value={snap.student.currentCgpa ?? "—"} hint="Lower is better" />
-        <Kpi label="Target CGPA" value={request.targetCgpa.toFixed(2)} hint={snap.student.currentCgpa != null ? `${(snap.student.currentCgpa - request.targetCgpa).toFixed(2)} to improve` : null} />
-        <Kpi label="Credit progress" value={`${snap.completedHours} / ${stats.total}`} hint={`${stats.progress}% complete`}><Bar value={stats.progress} tone="green" /></Kpi>
-        <Kpi label="Attempts" value={snap.attempts.length} hint={`${snap.failedCourses.length} failed · ${snap.repeatedCourses.length} repeated`} />
-        <Kpi label="CGPA trend" value={data.overview.gpaTrend.replaceAll("_", " ")} hint="From semester GPAs" />
-      </section>
-
       {error && <p className="error-message" role="alert">{error}</p>}
 
-      <nav className="sd-tabs" role="tablist" aria-label="Request steps">
-        {TABS.map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} className={`sd-tab${tab === id ? " on" : ""}`} onClick={() => setTab(id)}>{label}</button>
-        ))}
-      </nav>
+      <section className="ai-panel sim-card">
+        <h2><span className="sim-num">1</span>The request</h2>
+        <ul className="sim-facts">
+          <li><small>CGPA now</small><b>{snap.student.currentCgpa ?? "—"}</b></li>
+          <li><small>Student's target</small><b>{fmt(request.targetCgpa)}</b></li>
+          <li><small>Best realistic</small><b>{planning ? fmt(planning.bounds.minTarget) : "—"}</b></li>
+        </ul>
+        <p className="ai-request-concern">“{request.concerns}”</p>
+        {plan?.studentReview?.status === "Change requested" && <p className="ai-warning">The student asked for changes: {plan.studentReview.note}</p>}
+      </section>
 
-      {tab === "overview" && (
+      {!planning ? (
+        <p className="ai-warning">This student needs an official CGPA and graded credits on record before a plan can be built.</p>
+      ) : !hasCourses ? (
+        <p className="ai-warning">No courses to plan yet: nothing in progress and no failed course to retake.</p>
+      ) : (
         <>
-          <section className="ai-panel">
-            <div className="ai-panel-heading"><div><h2>Student request</h2><p>Submitted {new Date(request.submittedAt).toLocaleDateString()}</p></div></div>
-            <p className="ai-request-concern">{request.concerns}</p>
-            <div className="ai-chip-row">{request.strugglingCourses.map((c) => <span className="ai-chip" key={c.code}>{c.name}</span>)}</div>
-            {data.plan?.studentReview?.status === "Change requested" && (
-              <p className="ai-warning">The student requested changes: {data.plan.studentReview.note}</p>
+          <section className="ai-panel sim-card">
+            <div className="sim-head">
+              <h2><span className="sim-num">2</span>Build the plan</h2>
+              <p>
+                {cumulative ? "Choose the next courses for the student." : "Choose this term's courses and retakes."} Each course shows its weight: credit hours, project, and how far it can move the CGPA. Add courses, then pick the grade the student should aim for in each.
+              </p>
+            </div>
+            {tooHigh && <p className="ai-warning">The target of {fmt(request.targetCgpa)} is more than this record supports. The best realistic is about {fmt(planning.bounds.minTarget)}.</p>}
+            <PlanBuilder planning={planning} baseline={data.baseline} target={edit.target} plan={edit.plan} onPlan={(next) => setEdit((e) => ({ ...e, plan: next }))} simulate={(body) => simulateAdvisorScenarios(requestId, body)} termLabel={cumulative ? "Next courses" : "This term"} />
+            {!otherTarget && !tooHigh && !changed ? (
+              <button type="button" className="sim-link" onClick={() => setOtherTarget(true)}>Suggest a different target</button>
+            ) : (
+              <div className="sim-two">
+                <label className="sim-field"><span className="sim-label">Plan target CGPA</span><input type="number" step="0.05" min="0.7" max="5" value={edit.target} onChange={(e) => setEdit((x) => ({ ...x, target: Number(e.target.value) }))} /></label>
+                {tooHigh && edit.target !== planning.bounds.minTarget && (
+                  <div className="sim-field"><span className="sim-label">Counter-offer</span><button type="button" className="button secondary" onClick={() => setEdit((x) => ({ ...x, target: planning.bounds.minTarget }))}>Suggest {fmt(planning.bounds.minTarget)} instead</button></div>
+                )}
+              </div>
             )}
           </section>
 
-          <div className="ai-dash-grid">
-            <section className="ai-panel">
-              <h2>Course status</h2>
-              <ul className="ai-bars">
-                {stats.breakdown.map(([label, count, tone]) => (
-                  <li key={label}><span>{label}</span><Bar value={pct(count, stats.breakdown.reduce((n, b) => n + b[1], 0))} tone={tone} /><b>{count}</b></li>
-                ))}
-              </ul>
-            </section>
-            <section className="ai-panel">
-              <h2>Grade distribution</h2>
-              <ul className="ai-bars">
-                {stats.families.map(({ letter, count }) => (
-                  <li key={letter}><span>{letter} grades</span><Bar value={pct(count, stats.graded)} tone={letter === "F" ? "red" : letter === "A" ? "green" : "blue"} /><b>{pct(count, stats.graded)}%</b></li>
-                ))}
-              </ul>
-            </section>
-          </div>
-
-          <div className="ai-dash-grid">
-            <section className="ai-panel">
-              <h2>Semester GPA</h2>
-              <p className="ai-muted">{data.overview.interpretation}</p>
-              <ul className="ai-bars">
-                {data.overview.semesterGpas.map((term) => (
-                  <li key={`${term.academicYear}-${term.season}`}><span>{term.season} {term.academicYear}</span><Bar value={((5 - term.gpa) / 4.3) * 100} tone={term.gpa <= (snap.student.currentCgpa ?? 5) ? "green" : "red"} /><b>{term.gpa.toFixed(2)}</b></li>
-                ))}
-                {!data.overview.semesterGpas.length && <li className="ai-muted">No graded semester history.</li>}
-              </ul>
-              <small className="ai-muted">Longer bar = better (lower) GPA.</small>
-            </section>
-            <section className="ai-panel">
-              <h2>Course history indicators</h2>
-              <p className="ai-muted">Past outcomes for the requested courses. Context for your review, not a difficulty label.</p>
-              <div className="ai-table-wrap">
-                <table className="ai-table">
-                  <thead><tr><th>Course</th><th>Sample</th><th>Fail</th><th>Repeat</th></tr></thead>
-                  <tbody>
-                    {data.workloadIndicators.slice(0, 8).map((i) => (
-                      <tr key={i.code} title={i.sampleNote}>
-                        <td><strong>{i.code}</strong><span>{i.period ? `${i.period.from}–${i.period.to}` : "No data"}</span></td>
-                        <td>{i.sampleSize}</td>
-                        <td>{i.sufficientSample && i.failureRate !== null ? `${Math.round(i.failureRate * 100)}%` : "—"}</td>
-                        <td>{i.sufficientSample && i.repeatRate !== null ? `${Math.round(i.repeatRate * 100)}%` : "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </div>
-          <div className="ai-nav-row"><button type="button" className="button primary" onClick={() => setTab("scenarios")}>Build scenarios →</button></div>
+          <section className="ai-panel sim-card">
+            <h2><span className="sim-num">3</span>Support and publish</h2>
+            <div className="sim-chips">
+              {tutorText && <button type="button" className={has(tutorText) ? "on" : ""} aria-pressed={has(tutorText)} onClick={() => toggle(tutorText, "Tutoring")}>{has(tutorText) ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />} Peer tutoring for {hardest.code}</button>}
+              <button type="button" className={has(checkText) ? "on" : ""} aria-pressed={has(checkText)} onClick={() => toggle(checkText, "Advising meeting")}>{has(checkText) ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />} Monthly check-in</button>
+              {edit.steps.filter((s) => s.description !== tutorText && s.description !== checkText).map((s) => (
+                <button key={s.description} type="button" className="on" aria-pressed="true" onClick={() => toggle(s.description, s.category)}><Check size={14} aria-hidden="true" /> {s.description}</button>
+              ))}
+            </div>
+            <div className="sim-inline">
+              <input value={custom} maxLength={120} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} placeholder="Add your own step" aria-label="Add your own step" />
+              <button type="button" className="button secondary" disabled={!custom.trim()} onClick={addCustom}>Add</button>
+            </div>
+            <label className="sim-field"><span className="sim-label">Note to the student {changed ? "(required: why a different target)" : "(optional)"}</span><input value={edit.note} maxLength={1000} onChange={(e) => setEdit((x) => ({ ...x, note: e.target.value }))} placeholder="For example: 3.40 is too high this term, so let us aim for 3.55." /></label>
+            <div className="sim-two">
+              <label className="sim-field"><span className="sim-label">Review date</span><input type="date" value={edit.reviewDate} min={inDays(1)} onChange={(e) => setEdit((x) => ({ ...x, reviewDate: e.target.value }))} /></label>
+              {hasPlan && <label className="sim-field"><span className="sim-label">Why does the plan change?</span><input value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} placeholder="Required for an update" /></label>}
+            </div>
+            <div className="sim-actions">
+              <button type="button" className="button primary" disabled={busy} onClick={publish}><Rocket size={15} aria-hidden="true" /> {busy ? "Publishing..." : plan?.published ? "Publish update" : "Publish plan"}</button>
+            </div>
+          </section>
         </>
       )}
 
-      {tab === "scenarios" && (
-        <section className="ai-panel ai-form">
-          <div className="ai-panel-heading">
-            <div><h2>What-if scenarios</h2><p>Set target grades per course. Projections update as you edit; tick “Recommended” on the one to put in the plan.</p></div>
-          </div>
-          <ScenarioEditor
-            scenarios={editor.scenarios}
-            courseOptions={courseOptions}
-            gradePoints={data.gradePoints}
-            selectedName={editor.selectedScenarioName}
-            onSelect={(name) => setEditor((c) => ({ ...c, selectedScenarioName: name }))}
-            onChange={(scenarios, renamed) => setEditor((c) => ({
-              ...c,
-              scenarios,
-              selectedScenarioName: renamed ?? (scenarios.some((x) => x.name === c.selectedScenarioName) ? c.selectedScenarioName : scenarios[0]?.name),
-            }))}
-          />
-          <ScenarioComparison
-            baseline={preview.result?.baseline ?? (hasDraft ? { cgpa: data.plan.draft.baselineCgpa } : null)}
-            target={request.targetCgpa}
-            scenarios={preview.result?.scenarios ?? data.plan?.draft?.scenarios ?? []}
-            selectedName={editor.selectedScenarioName}
-            loading={preview.loading}
-            error={preview.error}
-          />
-          <div className="ai-nav-row">
-            <button type="button" className="button secondary" onClick={() => setTab("overview")}>← Overview</button>
-            <button type="button" className="button primary" onClick={() => setTab("plan")}>Plan & publish →</button>
-          </div>
-        </section>
-      )}
-
-      {tab === "plan" && (
-        <section className="ai-panel ai-form">
-          <div className="ai-panel-heading">
-            <div><h2>Improvement plan</h2><p>Recommended scenario: <strong>{editor.selectedScenarioName}</strong>. Save a draft, then publish it to the student.</p></div>
-          </div>
-          <fieldset className="ai-fieldset">
-            <legend>Courses needing attention</legend>
-            <div className="ai-course-options">
-              {courseOptions.map((course) => (
-                <label className="ai-course-option" key={course.code}>
-                  <input type="checkbox" checked={editor.attentionCourses.includes(course.code)} onChange={() => setEditor((c) => ({ ...c, attentionCourses: c.attentionCourses.includes(course.code) ? c.attentionCourses.filter((x) => x !== course.code) : [...c.attentionCourses, course.code] }))} />
-                  <span><strong>{course.code}</strong>{course.name}</span>
-                </label>
+      <details className="ai-panel sim-fold">
+        <summary>Student history <small>semester GPAs and past results</small></summary>
+        <div className="ai-dash-grid">
+          <div>
+            <h3>Semester GPA</h3>
+            <ul className="ai-bars">
+              {overview.semesterGpas.map((t) => (
+                <li key={`${t.academicYear}-${t.season}`}><span>{t.season} {t.academicYear}</span><span className="ai-bar"><i className="ai-bar-fill blue" style={{ width: `${Math.min(100, Math.max(0, ((5 - t.gpa) / 4.3) * 100))}%` }} /></span><b>{t.gpa.toFixed(2)}</b></li>
               ))}
-            </div>
-          </fieldset>
-          <fieldset className="ai-fieldset">
-            <legend>Support actions</legend>
-            {editor.supportActions.map((action, index) => (
-              <div className="ai-action-row" key={index}>
-                <label className="ai-field"><span>Action</span><input value={action.description} maxLength={300} onChange={(e) => setAction(index, { description: e.target.value })} /></label>
-                <label className="ai-field"><span>Category</span><select value={action.category} onChange={(e) => setAction(index, { category: e.target.value })}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
-                <label className="ai-field"><span>Due</span><input type="date" value={action.dueDate} onChange={(e) => setAction(index, { dueDate: e.target.value })} /></label>
-                {editor.supportActions.length > 1 && <button type="button" className="button quiet" aria-label="Remove action" onClick={() => setEditor((c) => ({ ...c, supportActions: c.supportActions.filter((_, i) => i !== index) }))}>✕</button>}
-              </div>
-            ))}
-            <button type="button" className="button secondary" disabled={editor.supportActions.length >= 10} onClick={() => setEditor((c) => ({ ...c, supportActions: [...c.supportActions, { description: "", category: "Tutoring", dueDate: "" }] }))}>+ Add action</button>
-          </fieldset>
-          <div className="ai-dash-grid">
-            <label className="ai-field"><span>Plan review date</span><input type="date" value={editor.reviewDate} onChange={(e) => setEditor((c) => ({ ...c, reviewDate: e.target.value }))} required /></label>
-            <label className="ai-field"><span>Reason for change {hasPlan ? "(required)" : "(optional)"}</span><input value={changeReason} maxLength={1000} onChange={(e) => setChangeReason(e.target.value)} placeholder={hasPlan ? "Why are you revising the plan?" : "Initial draft"} /></label>
+              {!overview.semesterGpas.length && <li className="ai-muted">No graded semester history.</li>}
+            </ul>
+            <small className="ai-muted">A longer bar is a better (lower) GPA. {overview.interpretation}</small>
           </div>
-          {versions.length > 0 && (
-            <details className="ai-attempt-details">
-              <summary>Version history ({versions.length})</summary>
-              <ul className="ai-repeated-list">
-                {versions.map((v) => <li key={v.version}>v{v.version} · {v.changeReason} · {new Date(v.savedAt).toLocaleString()}</li>)}
-              </ul>
-            </details>
-          )}
-        </section>
-      )}
+        </div>
+      </details>
 
-      {tab !== "overview" && (
-        <footer className="ai-actionbar">
-          <span>{hasDraft ? `Draft v${data.plan.draft.version}${data.plan.published ? ` · published v${data.plan.published.content.version}` : " · not published"}` : "No draft saved yet"}</span>
-          <div className="ai-button-row">
-            <button type="button" className="button secondary" disabled={busy} onClick={saveDraft}>{busy ? "Saving..." : "Save draft"}</button>
-            <button type="button" className="button primary" disabled={busy || !canPublish} onClick={publish}>{data.plan?.published ? "Publish update" : "Publish to student"}</button>
-          </div>
-        </footer>
+      {(plan?.versions?.length ?? 0) > 0 && (
+        <details className="ai-panel sim-fold">
+          <summary>Version history ({plan.versions.length})</summary>
+          <ul className="sim-list">
+            {plan.versions.map((v) => <li key={v.version}><span>v{v.version} · {v.changeReason}</span><span>{new Date(v.savedAt).toLocaleDateString()}</span></li>)}
+          </ul>
+        </details>
       )}
     </div>
   );

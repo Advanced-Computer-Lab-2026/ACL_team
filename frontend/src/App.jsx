@@ -103,7 +103,9 @@ import AcademicImprovement from "./pages/AcademicImprovement.jsx";
 import AcademicImprovementInbox from "./pages/AcademicImprovementInbox.jsx";
 import AcademicImprovementAdvisorDetail from "./pages/AcademicImprovementAdvisorDetail.jsx";
 import MyAcademicImprovementPlan from "./pages/MyAcademicImprovementPlan.jsx";
+import MyPlanner from "./pages/MyPlanner.jsx";
 import AcademicImprovementCoordinatorOverview from "./pages/AcademicImprovementCoordinatorOverview.jsx";
+import AcademicImprovementCoordinatorDetail from "./pages/AcademicImprovementCoordinatorDetail.jsx";
 function Placeholder({ title }) {
   return (
     <div>
@@ -339,7 +341,9 @@ function App() {
                       <Route path="/academic-improvement/inbox" element={<AcademicImprovementInbox />} />
                       <Route path="/academic-improvement/inbox/:requestId" element={<AcademicImprovementAdvisorDetail />} />
                       <Route path="/academic-improvement/plan" element={<MyAcademicImprovementPlan />} />
+                      <Route path="/academic-improvement/planner" element={<MyPlanner />} />
                       <Route path="/academic-improvement/coordinator" element={<AcademicImprovementCoordinatorOverview />} />
+                      <Route path="/academic-improvement/coordinator/:requestId" element={<AcademicImprovementCoordinatorDetail />} />
                       <Route path="/accommodations" element={<Accommodations />} />
                       <Route path="/accommodations/new" element={<AccommodationForm />} />
                       <Route path="/accommodations/review" element={<AccommodationReview />} />
