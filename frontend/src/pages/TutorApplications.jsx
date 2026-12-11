@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, CircleAlert, RefreshCw, Search, X } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, RefreshCw, Search, X } from "lucide-react";
 
 import Pager, { usePaged } from "../components/Pager.jsx";
 import { errorText } from "../components/GraduationPlanParts.jsx";
-import { TutorCourseList } from "../components/PeerTutoringParts.jsx";
+import { TutorCourseList, TutorStatus } from "../components/PeerTutoringParts.jsx";
 import TutoringAttention from "../components/TutoringAttention.jsx";
 import { useConfirm, useToast } from "../components/feedbackContext.js";
 import { decideTutorCourse, getTutorApplications, setTutorHours } from "../services/peerTutoringService.js";
@@ -57,18 +57,35 @@ function CourseDecision({ application, course, busy, onDecide }) {
   );
 }
 
-function ApplicationCard({ application, busy, onDecide, onHours }) {
+// The status shown on the closed row: what still needs a decision comes first
+function summaryStatus(courses) {
+  const pending = courses.filter((c) => c.status === "Pending").length;
+  if (pending) return { status: "Pending", label: `${pending} pending` };
+  if (courses.some((c) => c.status === "Approved")) return { status: "Approved", label: "Approved" };
+  return { status: "Rejected", label: "Rejected" };
+}
+
+// One application: a row with the student's name and ID that opens to the details and the decisions
+function ApplicationCard({ application, open, onToggle, busy, onDecide, onHours }) {
   const { student } = application;
+  const summary = summaryStatus(application.courses);
+  const bodyId = `tutor-app-${application.id}`;
 
   return (
-    <article className="gp-card">
+    <article className={`gp-card pt-app${open ? " open" : ""}`}>
+      <button type="button" className="pt-app-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => onToggle(application.id)}>
+        <span className="pt-app-name">
+          <strong>{student.fullName}</strong>
+          <span className="gp-muted">{student.studentId}</span>
+        </span>
+        <TutorStatus status={summary.status} label={summary.label} />
+        <ChevronDown size={18} className="pt-app-chevron" aria-hidden="true" />
+      </button>
+
+      {open && (
+      <div className="pt-app-body" id={bodyId}>
       <div className="pt-person-head">
-        <div>
-          <h2>{student.fullName}</h2>
-          <span className="gp-muted">
-            {student.studentId} · {student.email}
-          </span>
-        </div>
+        <span className="gp-muted">{student.email}</span>
         {application.maxHours && (
           <label className="gp-note pt-hours">
             Weekly limit
@@ -115,6 +132,8 @@ function ApplicationCard({ application, busy, onDecide, onHours }) {
           course.status === "Pending" && <CourseDecision application={application} course={course} busy={busy} onDecide={onDecide} />
         }
       />
+      </div>
+      )}
     </article>
   );
 }
@@ -131,6 +150,16 @@ function TutorApplications() {
   const [busy, setBusy] = useState(false);
 
   const [refreshKey, setRefreshKey] = useState(0);
+  // Which applications are opened; kept across reloads so a decision does not close the row
+  const [openIds, setOpenIds] = useState(() => new Set());
+  const toggle = useCallback((id) => {
+    setOpenIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -272,9 +301,19 @@ function TutorApplications() {
         </div>
       </section>
 
-      {paged.rows.map((application) => (
-        <ApplicationCard key={application.id} application={application} busy={busy} onDecide={decide} onHours={changeHours} />
-      ))}
+      <div className="pt-app-list">
+        {paged.rows.map((application) => (
+          <ApplicationCard
+            key={application.id}
+            application={application}
+            open={openIds.has(application.id)}
+            onToggle={toggle}
+            busy={busy}
+            onDecide={decide}
+            onHours={changeHours}
+          />
+        ))}
+      </div>
 
       <Pager paged={paged} noun="applications" />
 

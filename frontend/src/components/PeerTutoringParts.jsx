@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Star } from "lucide-react";
 
 import { formatDate } from "./GraduationPlanParts.jsx";
@@ -16,12 +17,31 @@ export function TutorStatus({ status, label }) {
 
 // A 1-5 rating as stars; with onChange the stars are buttons
 export function Stars({ value = 0, onChange, size = 18 }) {
+  // While choosing, hovering a star previews that rating
+  const [hover, setHover] = useState(0);
+  const shown = onChange && hover ? hover : value;
+
   return (
-    <span className={`pt-stars${onChange ? " editable" : ""}`} role={onChange ? "radiogroup" : "img"} aria-label={`${value} out of 5`}>
+    <span
+      className={`pt-stars${onChange ? " editable" : ""}`}
+      role={onChange ? "radiogroup" : "img"}
+      aria-label={`${value} out of 5`}
+      onMouseLeave={onChange ? () => setHover(0) : undefined}
+    >
       {[1, 2, 3, 4, 5].map((n) =>
         onChange ? (
-          <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={`${n} out of 5`} onClick={() => onChange(n)}>
-            <Star size={size} className={n <= value ? "filled" : ""} />
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={value === n}
+            aria-label={`${n} out of 5`}
+            onClick={() => onChange(n)}
+            onMouseEnter={() => setHover(n)}
+            onFocus={() => setHover(n)}
+            onBlur={() => setHover(0)}
+          >
+            <Star size={size} className={n <= shown ? "filled" : ""} />
           </button>
         ) : (
           <Star key={n} size={size} className={n <= value ? "filled" : ""} />

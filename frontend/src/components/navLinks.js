@@ -175,7 +175,7 @@ export const NAV_LINKS = [
     to: "/project-allocation",
     label: "Bachelor Projects",
     icon: FolderKanban,
-    roles: ["coordinator", "administrator"],
+    roles: ["administrator"],
   },
 
   // Milestone 3, feature 3: team projects and group formation
@@ -356,6 +356,14 @@ export const NAV_LINKS = [
     label: "Peer tutoring",
     icon: HandHelping,
     roles: ["student"],
+  },
+
+  {
+    // Flow step 4: the Advisor chooses a student, then assigns tutoring
+    to: "/tutoring/assign",
+    label: "Assign tutors",
+    icon: HandHelping,
+    roles: ["advisor"],
   },
 
   {

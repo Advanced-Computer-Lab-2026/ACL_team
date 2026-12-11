@@ -187,7 +187,7 @@ describe("Academic improvement requests", { concurrency: false }, () => {
     assert.equal(result.body.error.code, "NO_ADVISOR");
   });
 
-  test("validates scenarios, publishes versioned plans, accepts student review, and tracks results", async () => {
+  test("validates scenarios, publishes versioned plans, and accepts student review", async () => {
     const request = await AcademicImprovementRequest.findOne({ student: student._id });
     const detailPath = `/advisor/requests/${request._id}`;
     const detail = await call("GET", detailPath, advisor);
@@ -224,6 +224,14 @@ describe("Academic improvement requests", { concurrency: false }, () => {
     assert.equal(cumulative.body.request.strugglingCourses[0].code, "CSEN102");
     const unrealisticTarget = await call("POST", "/", student, { targetCgpa: 0.8, strugglingCourses: ["CSEN102"], concerns: "I want a much better CGPA this term." });
     assert.equal(unrealisticTarget.body.error.code, "UNREALISTIC_TARGET_CGPA");
+    // GUC scale, lower is better: the suggestion never sits above the CGPA now, and a worse target is refused
+    for (const p of [mine.body.planning, mine.body.planningNext]) {
+      assert.equal(p.bounds.maxTarget, mine.body.baseline.cgpa);
+      assert.ok(p.suggestedTarget <= p.bounds.maxTarget && p.suggestedTarget >= p.bounds.minTarget);
+    }
+    const worseTarget = await call("POST", "/", student, { targetCgpa: Math.min(5, mine.body.baseline.cgpa + 0.08), strugglingCourses: ["CSEN102"], concerns: "I want to improve this term please." });
+    assert.equal(worseTarget.status, 400);
+    assert.equal(worseTarget.body.error.code, "TARGET_WORSE_THAN_CURRENT");
 
     const basePlan = {
       scenarios: [
@@ -300,24 +308,9 @@ describe("Academic improvement requests", { concurrency: false }, () => {
     assert.equal((await call("PUT", `/my/plans/${planId}/steps`, student, { steps: [] })).body.steps.length, 1, "the advisor's step stays");
     assert.equal((await call("PUT", `/my/plans/${planId}/steps`, otherStudent, { steps: [] })).status, 404);
 
-    const course = await Course.findOne({ code: "CSEN102" });
-    await User.updateOne({ _id: student._id }, { $set: { gpa: 3.15 } });
-    await AcademicRecord.create({
-      student: student._id,
-      course: course._id,
-      courseCode: "CSEN102",
-      academicYear: "2025/2026",
-      season: "Summer",
-      semester: 3,
-      status: "passed",
-      grade: "C",
-      gradePoints: 3,
-      creditHours: 4,
-    });
-    const withProgress = await call("GET", "/my/plans", student);
-    assert.equal(withProgress.body.plans[0].progress.resultsAvailable, true);
-    assert.equal(withProgress.body.plans[0].progress.cgpa.status, "Close to target");
-    assert.equal(withProgress.body.plans[0].progress.courses[0].status, "Below target");
+    // Results tracking was removed from the feature: the student's plan carries no progress block
+    const myPlans = await call("GET", "/my/plans", student);
+    assert.equal(myPlans.body.plans[0].progress, undefined);
     assert.ok(await AcademicImprovementPlan.findById(planId));
 
     const foreign = await call("GET", detailPath, otherAdvisor);

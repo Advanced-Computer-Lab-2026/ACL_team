@@ -31,9 +31,9 @@ export default function PlanMap({ target, current, courses, steps, onSteps, busy
         <h3>Grades to aim for</h3>
         <ul className="pm-grades">
           {courses.map((c) => (
-            <li key={c.code} className={c.state}>
+            <li key={c.code}>
               <span><b>{c.code}</b> {c.name}</span>
-              <em>{c.note ?? c.grade}</em>
+              <em>{c.grade}</em>
             </li>
           ))}
         </ul>

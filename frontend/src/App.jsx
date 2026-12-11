@@ -86,6 +86,7 @@ import PeerTutoring from "./pages/PeerTutoring.jsx";
 import TutorApplications from "./pages/TutorApplications.jsx";
 import TutoringOverview from "./pages/TutoringOverview.jsx";
 import TutoringMessages from "./pages/TutoringMessages.jsx";
+import AssignTutors from "./pages/AssignTutors.jsx";
 
 // Schedule Templates - Req 28 + Req 29
 import ScheduleTemplate from "./pages/ScheduleTemplate.jsx";
@@ -619,6 +620,7 @@ function App() {
                       <Route path="/tutoring/applications" element={<TutorApplications />} />
                       <Route path="/tutoring/overview" element={<TutoringOverview />} />
                       <Route path="/tutoring/messages" element={<TutoringMessages />} />
+                      <Route path="/tutoring/assign" element={<AssignTutors />} />
 
 
                       {/* =========================

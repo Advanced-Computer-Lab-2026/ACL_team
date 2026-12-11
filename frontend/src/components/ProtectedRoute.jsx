@@ -5,7 +5,7 @@ import { canAccessPath, homePathFor } from "../navigation.js";
 
 // Shows its children only to logged-in users. A visitor opening the site
 // itself sees the public home page; one opening a specific page goes to
-// /login and comes back to that page after logging in.
+// /login, and every login then opens the user's own dashboard.
 // A logged-in user who opens a page their role cannot use (e.g. by typing
 // its address) is sent to their own home page instead.
 function ProtectedRoute({ children }) {
@@ -17,7 +17,7 @@ function ProtectedRoute({ children }) {
   }
 
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    return <Navigate to="/login" replace />;
   }
 
   if (!canAccessPath(user, location.pathname)) {
