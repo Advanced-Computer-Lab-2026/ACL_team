@@ -542,3 +542,209 @@ div.pt-slot {
     grid-template-columns: 1fr;
   }
 }
+
+/* Tutor applications: each application is a row with the name and ID that opens to the details */
+.pt-app-list {
+  display: grid;
+  gap: 8px;
+}
+
+.gp-card.pt-app {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.pt-app-toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 18px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pt-app-toggle:hover {
+  background: color-mix(in srgb, var(--blue) 6%, transparent);
+}
+
+.pt-app-toggle:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+.pt-app-name {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.pt-app-name strong {
+  font-size: 1.02rem;
+}
+
+.pt-app-chevron {
+  color: var(--muted);
+  transition: transform 0.18s ease;
+}
+
+.pt-app.open .pt-app-chevron {
+  transform: rotate(180deg);
+}
+
+.pt-app-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 22px 20px;
+  border-top: 1px solid var(--glass-border, var(--border));
+  padding-top: 16px;
+}
+
+/* Assign tutors (Advisor): choosing the student, then the assignment form */
+.pt-pick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.pt-pick {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid var(--glass-border, var(--border));
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s, box-shadow 0.12s, transform 0.12s;
+}
+
+.pt-pick:hover,
+.pt-pick:focus-visible {
+  border-color: var(--blue);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.07);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.pt-pick-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pt-pick-courses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pt-chip {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pt-chip.assigned {
+  background: rgba(46, 125, 80, 0.14);
+  color: #2e7d50;
+}
+
+[data-theme="dark"] .pt-chip.assigned {
+  color: #7fd3a1;
+}
+
+.pt-pick-arrow {
+  color: var(--muted);
+}
+
+@media (max-width: 700px) {
+  .pt-pick {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .pt-pick-courses {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+.pt-back {
+  align-self: flex-start;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.pt-needs-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pt-needs-list li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 14px;
+  border: 1px solid var(--glass-border, var(--border));
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 0.88rem;
+}
+
+/* Stars: the empty ones were drawn in the border colour and could not be seen (dark mode especially) */
+.pt-stars {
+  color: var(--muted);
+}
+
+.pt-stars svg {
+  stroke-width: 1.8;
+}
+
+.pt-stars svg.filled {
+  color: #e8a317;
+  fill: currentColor;
+}
+
+.pt-stars.editable {
+  gap: 4px;
+}
+
+.pt-stars.editable button {
+  border-radius: 8px;
+  padding: 4px;
+  transition: transform 0.1s ease, background 0.1s ease;
+}
+
+.pt-stars.editable button:hover,
+.pt-stars.editable button:focus-visible {
+  transform: scale(1.15);
+  background: rgba(232, 163, 23, 0.12);
+  outline: none;
+}

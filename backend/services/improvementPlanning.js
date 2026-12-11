@@ -169,10 +169,17 @@ export function suggestions(ctx, targetCgpa = null) {
     .sort((a, b) => Number(b.failedBefore) - Number(a.failedBefore) || b.gain - a.gain)
     .slice(0, 3);
 
+  // GUC scale: lower is better. A target is never worse than the CGPA now (maxTarget), and never better than the
+  // best this record supports (minTarget, rounded towards the reachable side). When even the best realistic grades
+  // would not lower the CGPA, the only honest target is to keep the current one.
+  const current = round2(baseline.cgpa);
   const bestReach = rows.length ? projected(baseline, all("ceiling")) : baseline.cgpa;
-  const bounds = { realisticBest: round2(bestReach), minTarget: Math.ceil(bestReach * 20) / 20, maxTarget: round2(baseline.cgpa) };
+  const canImprove = bestReach < current - 1e-9;
+  const reachable = Math.ceil(bestReach * 100 - 1e-9) / 100;
+  const bounds = { realisticBest: round2(bestReach), minTarget: canImprove ? Math.min(reachable, current) : current, maxTarget: current, canImprove };
+  const within = (value) => Math.min(bounds.maxTarget, Math.max(bounds.minTarget, value));
   const stretch = rows.length ? round2(projected(baseline, all("stretch"))) : null;
-  const suggestedTarget = targetCgpa ?? (stretch === null ? null : Math.max(bounds.minTarget, stretch));
+  const suggestedTarget = targetCgpa ?? (stretch === null ? null : within(stretch));
 
   return {
     courses: rows.map((c) => ({

@@ -109,11 +109,16 @@ export default function AcademicImprovement() {
             <p className="sim-sub">{tab.hint} Advisor: <b>{data.advisor?.fullName ?? "none yet"}</b></p>
 
             {planning ? (
-              <div className="sim-field">
-                <label htmlFor="target">Target CGPA <b>{Number(target).toFixed(2)}</b></label>
-                <input id="target" type="range" min={planning.bounds.minTarget} max={planning.bounds.maxTarget} step="0.05" value={target ?? planning.bounds.maxTarget} onChange={(e) => setTarget(Number(e.target.value))} />
-                <small>You can aim between {planning.bounds.minTarget.toFixed(2)} (the best your record supports) and {planning.bounds.maxTarget.toFixed(2)} (where you are now). Lower is better.</small>
-              </div>
+              planning.bounds.canImprove ? (
+                <div className="sim-field">
+                  <label htmlFor="target">Target CGPA <b>{Number(target).toFixed(2)}</b></label>
+                  {/* Lower is better: the left end is the CGPA now, the right end the best this record supports */}
+                  <input id="target" type="range" min={-planning.bounds.maxTarget} max={-planning.bounds.minTarget} step="0.01" value={-(target ?? planning.bounds.maxTarget)} onChange={(e) => setTarget(Number((-Number(e.target.value)).toFixed(2)))} />
+                  <small>Lower is better. You can aim from {planning.bounds.maxTarget.toFixed(2)} (your CGPA now) down to {planning.bounds.minTarget.toFixed(2)} (the best your record supports).</small>
+                </div>
+              ) : (
+                <p className="sim-note">Your CGPA now is <b>{planning.bounds.maxTarget.toFixed(2)}</b>. With these courses, your past results do not yet show grades that would lower it, so your target is to keep <b>{planning.bounds.maxTarget.toFixed(2)}</b>. Your advisor can look at how to do better.</p>
+              )
             ) : <p className="ai-muted">Targets appear once your official CGPA and graded credits are on record.</p>}
 
             {mode === "semester" ? (

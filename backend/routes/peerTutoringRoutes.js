@@ -12,6 +12,7 @@ import {
   decideTutorApplication,
   rateMySession,
   showMyAssignments,
+  showAdvisorTutoringStudents,
   showMySessions,
   showSessionMessages,
   postSessionMessage,
@@ -93,6 +94,8 @@ router.get("/students/:studentId/assignments", staffView, showStudentTutoring);
 router.post("/students/:studentId/assignments", advisorOnly, createAssignment);
 router.post("/assignments/:id/close", advisorOnly, closeTutoringAssignment);
 router.get("/me/assignments", studentOnly, showMyAssignments);
+// The Advisor's own students, those who need tutoring first ("Assign tutors" in the sidebar)
+router.get("/advisor/students", advisorOnly, showAdvisorTutoringStudents);
 
 // Step 8: the Coordinator's overview and recruiting
 router.get("/coordinator/overview", coordinatorOnly, showTutoringOverview);

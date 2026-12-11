@@ -8,7 +8,6 @@ import { getMyAcademicImprovementPlans, reviewAcademicImprovementPlan, saveMyPla
 import "../styles/academic-improvement.css";
 
 const message = (error, fallback = "Something went wrong.") => error?.response?.data?.error?.message || error?.message || fallback;
-const STATE = { "Target met": "met", "Below target": "below" };
 
 /*
 | Student: the plan the advisor published, as a map. The target sits in the middle, the courses with their target grades
@@ -86,11 +85,7 @@ export default function MyAcademicImprovementPlan() {
       {plans?.map((plan) => {
         const c = plan.content;
         const picked = c.scenarios.find((s) => s.name === c.selectedScenarioName);
-        const progress = new Map(plan.progress.courses.map((p) => [p.code, p]));
-        const courses = (picked?.courses ?? []).map((line) => {
-          const p = progress.get(line.code);
-          return { code: line.code, name: line.name, grade: line.targetGrade, state: STATE[p?.status] ?? "waiting", note: p?.actualGrade ? `Got ${p.actualGrade}` : null };
-        });
+        const courses = (picked?.courses ?? []).map((line) => ({ code: line.code, name: line.name, grade: line.targetGrade }));
         const status = plan.studentReview.status;
         return (
           <article key={plan.id} className="ai-panel sim-card">
@@ -112,10 +107,6 @@ export default function MyAcademicImprovementPlan() {
             <CgpaJourney content={c} />
 
             <PlanMap target={c.targetCgpa} current={c.baselineCgpa} courses={courses} steps={plan.steps} onSteps={(steps) => saveSteps(plan, steps)} busy={busy === plan.id} />
-
-            {plan.progress.resultsAvailable && (
-              <p className="sim-progress">Results are in: your CGPA is <b>{plan.progress.cgpa.actualCgpa?.toFixed(2) ?? "not available"}</b> · {plan.progress.cgpa.status}.</p>
-            )}
 
             <details className="sim-more">
               <summary>How this was worked out</summary>

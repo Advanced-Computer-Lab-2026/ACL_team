@@ -16,6 +16,7 @@ import {
   listTutorCandidates,
   getTutorAvailability,
   listMyAssignments,
+  listAdvisorTutoringStudents,
   listMySessions,
   listSessionMessages,
   listMessageThreads,
@@ -198,3 +199,6 @@ export const createTutorInvitation = handle(
   async (req) => ({ message: "The invitation was sent.", ...(await inviteTutor(req.user, req.body)) }),
   201
 );
+
+// GET /api/tutoring/advisor/students (the Advisor's "Assign tutors" page)
+export const showAdvisorTutoringStudents = handle("showAdvisorTutoringStudents", (req) => listAdvisorTutoringStudents(req.user));

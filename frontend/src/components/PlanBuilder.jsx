@@ -46,35 +46,6 @@ export default function PlanBuilder({ planning, baseline, target, plan, onPlan, 
 
   return (
     <div className="pb">
-      <section className="pb-pool" aria-label="Courses to choose from">
-        <header>
-          <h3>Courses</h3>
-          {pool.length > 1 && <button type="button" className="sim-link" onClick={() => onPlan([...plan, ...pool.map((c) => ({ code: c.code, targetGrade: c.steady }))])}>Add all</button>}
-        </header>
-        <p className="pb-hint">A longer bar means a bigger effect on the CGPA. Heavier courses, and projects, lift it fastest.</p>
-        <ul>
-          {pool.map((c) => (
-            <li key={c.code} className="pb-card">
-              <div className="pb-card-top">
-                <div>
-                  <strong>{c.code}</strong>
-                  <span>{c.name}</span>
-                </div>
-                <button type="button" className="pb-add" onClick={() => add(c)} aria-label={`Add ${c.code} to the plan`}><Plus size={16} aria-hidden="true" /></button>
-              </div>
-              <div className="pb-tags">
-                <em>{c.creditHours} credits</em>
-                {c.project && <em className="gold">Project</em>}
-                {c.failedBefore && <em className="red">Failed before</em>}
-              </div>
-              <div className="pb-weight" title={`Can lower the CGPA by up to ${fmt(c.lift)}`}><i style={{ width: `${Math.max(6, (c.lift / top) * 100)}%` }} /></div>
-              <small>{c.why} · can lift the CGPA by up to {fmt(c.lift)}</small>
-            </li>
-          ))}
-          {!pool.length && <li className="pb-done">Every course is in the plan.</li>}
-        </ul>
-      </section>
-
       <section className="pb-plan" aria-label="The plan">
         <header><h3>Plan A <small>the plan the student will follow</small></h3></header>
 
@@ -114,9 +85,37 @@ export default function PlanBuilder({ planning, baseline, target, plan, onPlan, 
             })}
           </ul>
         ) : (
-          <div className="pb-empty"><b>Start building</b><span>Tap the + on a course to add it, then pick the grade the student should aim for.</span></div>
+          <p className="pb-empty">No courses yet. Pick courses below, then choose the grade the student should aim for in each.</p>
         )}
         {plan.length > 0 && <p className="pb-foot">An easier plan (one grade lower in each course) is added automatically so the student can compare.{result?.workloadFlags?.[0] ? ` ⚠ ${result.workloadFlags[0]}` : ""}</p>}
+      </section>
+
+      <section className="pb-pool" aria-label="Courses to add">
+        <header>
+          <h3>Add courses <small>{pool.length} left · a longer bar lowers the CGPA more</small></h3>
+          {pool.length > 1 && <button type="button" className="sim-link" onClick={() => onPlan([...plan, ...pool.map((c) => ({ code: c.code, targetGrade: c.steady }))])}>Add all</button>}
+        </header>
+        <ul className="pb-tiles">
+          {pool.map((c) => (
+            <li key={c.code}>
+              <button type="button" className="pb-tile" onClick={() => add(c)} aria-label={`Add ${c.code} to the plan`} title={`${c.name} · ${c.why} · can lower the CGPA by up to ${fmt(c.lift)}`}>
+                <span className="pb-tile-top">
+                  <strong>{c.code}</strong>
+                  <em>{c.creditHours} cr</em>
+                  {c.project && <em className="gold">Project</em>}
+                  {c.failedBefore && <em className="red">Retake</em>}
+                </span>
+                <span className="pb-tile-name">{c.name}</span>
+                <span className="pb-tile-lift">
+                  <span className="pb-weight"><i style={{ width: `${Math.max(6, (c.lift / top) * 100)}%` }} /></span>
+                  <small>up to −{fmt(c.lift)}</small>
+                </span>
+                <span className="pb-tile-plus" aria-hidden="true"><Plus size={14} /></span>
+              </button>
+            </li>
+          ))}
+          {!pool.length && <li className="pb-done">Every course is in the plan.</li>}
+        </ul>
       </section>
     </div>
   );

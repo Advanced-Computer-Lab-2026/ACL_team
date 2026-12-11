@@ -3,7 +3,6 @@ export const ACADEMIC_SIMULATION_POLICY = Object.freeze({
   repeatCoursePolicy: "all_attempts_count",
   cgpaSource: "User.gpa",
   minimumCourseSampleSize: 5,
-  closeTargetMargin: 0.1,
   heavyCreditLoad: 18,
   highFailureRate: 0.25,
   demandingCourseThreshold: 2,

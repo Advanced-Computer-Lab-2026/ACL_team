@@ -137,6 +137,21 @@ export default function AcademicImprovementAdvisorDetail() {
           <li><small>Student's target</small><b>{fmt(request.targetCgpa)}</b></li>
           <li><small>Best realistic</small><b>{planning ? fmt(planning.bounds.minTarget) : "—"}</b></li>
         </ul>
+        {request.strugglingCourses?.length > 0 && (
+          <div className="sim-field">
+            <span className="sim-label">{cumulative ? "Next courses proposed for the student" : "Courses the student needs help with"}</span>
+            <ul className="ai-chip-row ai-request-courses">
+              {request.strugglingCourses.map((c) => {
+                const retake = planning?.courses.find((p) => p.code === c.code)?.failedBefore;
+                return (
+                  <li key={c.code} className="ai-chip">
+                    {c.code}{c.name && c.name !== c.code ? ` · ${c.name}` : ""}{retake ? " · retake" : ""}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
         <p className="ai-request-concern">“{request.concerns}”</p>
         {plan?.studentReview?.status === "Change requested" && <p className="ai-warning">The student asked for changes: {plan.studentReview.note}</p>}
       </section>
@@ -154,13 +169,13 @@ export default function AcademicImprovementAdvisorDetail() {
                 {cumulative ? "Choose the next courses for the student." : "Choose this term's courses and retakes."} Each course shows its weight: credit hours, project, and how far it can move the CGPA. Add courses, then pick the grade the student should aim for in each.
               </p>
             </div>
-            {tooHigh && <p className="ai-warning">The target of {fmt(request.targetCgpa)} is more than this record supports. The best realistic is about {fmt(planning.bounds.minTarget)}.</p>}
+            {tooHigh && <p className="ai-warning">The target of {fmt(request.targetCgpa)} is better than this record supports (lower is better). The best realistic is about {fmt(planning.bounds.minTarget)}.</p>}
             <PlanBuilder planning={planning} baseline={data.baseline} target={edit.target} plan={edit.plan} onPlan={(next) => setEdit((e) => ({ ...e, plan: next }))} simulate={(body) => simulateAdvisorScenarios(requestId, body)} termLabel={cumulative ? "Next courses" : "This term"} />
             {!otherTarget && !tooHigh && !changed ? (
               <button type="button" className="sim-link" onClick={() => setOtherTarget(true)}>Suggest a different target</button>
             ) : (
               <div className="sim-two">
-                <label className="sim-field"><span className="sim-label">Plan target CGPA</span><input type="number" step="0.05" min="0.7" max="5" value={edit.target} onChange={(e) => setEdit((x) => ({ ...x, target: Number(e.target.value) }))} /></label>
+                <label className="sim-field"><span className="sim-label">Plan target CGPA</span><input type="number" step="0.01" min="0.7" max={data.baseline?.cgpa ?? 5} value={edit.target} onChange={(e) => setEdit((x) => ({ ...x, target: Number(e.target.value) }))} /></label>
                 {tooHigh && edit.target !== planning.bounds.minTarget && (
                   <div className="sim-field"><span className="sim-label">Counter-offer</span><button type="button" className="button secondary" onClick={() => setEdit((x) => ({ ...x, target: planning.bounds.minTarget }))}>Suggest {fmt(planning.bounds.minTarget)} instead</button></div>
                 )}
@@ -181,10 +196,10 @@ export default function AcademicImprovementAdvisorDetail() {
               <input value={custom} maxLength={120} onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }} placeholder="Add your own step" aria-label="Add your own step" />
               <button type="button" className="button secondary" disabled={!custom.trim()} onClick={addCustom}>Add</button>
             </div>
-            <label className="sim-field"><span className="sim-label">Note to the student {changed ? "(required: why a different target)" : "(optional)"}</span><input value={edit.note} maxLength={1000} onChange={(e) => setEdit((x) => ({ ...x, note: e.target.value }))} placeholder="For example: 3.40 is too high this term, so let us aim for 3.55." /></label>
-            <div className="sim-two">
+            <div className="sim-meta">
+              <label className="sim-field"><span className="sim-label">Note to the student {changed ? "(required: why a different target)" : "(optional)"}</span><input value={edit.note} maxLength={1000} onChange={(e) => setEdit((x) => ({ ...x, note: e.target.value }))} placeholder="For example: 3.40 is too high this term, so let us aim for 3.55." /></label>
               <label className="sim-field"><span className="sim-label">Review date</span><input type="date" value={edit.reviewDate} min={inDays(1)} onChange={(e) => setEdit((x) => ({ ...x, reviewDate: e.target.value }))} /></label>
-              {hasPlan && <label className="sim-field"><span className="sim-label">Why does the plan change?</span><input value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} placeholder="Required for an update" /></label>}
+              {hasPlan && <label className="sim-field sim-meta-wide"><span className="sim-label">Why does the plan change?</span><input value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} placeholder="Required for an update" /></label>}
             </div>
             <div className="sim-actions">
               <button type="button" className="button primary" disabled={busy} onClick={publish}><Rocket size={15} aria-hidden="true" /> {busy ? "Publishing..." : plan?.published ? "Publish update" : "Publish plan"}</button>

@@ -250,6 +250,10 @@ export async function submitRequest(user, body = {}) {
   }
   if (official) {
     const { bounds } = suggestions(await buildContext(academicSnapshot, official, [], mode));
+    // Lower is better on the GUC scale: a target above the CGPA now would mean planning to get worse
+    if (targetCgpa > bounds.maxTarget + 1e-9) {
+      fail(400, "TARGET_WORSE_THAN_CURRENT", `On the GUC scale a lower CGPA is better, so your target must be ${bounds.maxTarget.toFixed(2)} (your CGPA now) or lower.`);
+    }
     if (targetCgpa < bounds.minTarget - 1e-9) {
       fail(400, "UNREALISTIC_TARGET_CGPA", `${targetCgpa.toFixed(2)} is not realistic from your record for these courses. The best your record supports is about ${bounds.minTarget.toFixed(2)}.`);
     }
@@ -776,6 +780,9 @@ export async function savePlanDraft(user, requestId, body = {}) {
   if (body.targetCgpa !== undefined && body.targetCgpa !== null && body.targetCgpa !== "") {
     planTarget = Number(body.targetCgpa);
     if (!Number.isFinite(planTarget) || planTarget < 0.7 || planTarget > 5) fail(400, "INVALID_TARGET_CGPA", "Enter a target CGPA from 0.70 to 5.00.");
+    if (planTarget > baseline.cgpa + 1e-9) {
+      fail(400, "TARGET_WORSE_THAN_CURRENT", `On the GUC scale a lower CGPA is better, so the plan target must be ${baseline.cgpa.toFixed(2)} (the CGPA now) or lower.`);
+    }
     if (Math.abs(planTarget - request.targetCgpa) > 1e-9 && advisorNote.length < 5) {
       fail(400, "NOTE_REQUIRED", "Add a short note explaining why you suggest a different target.");
     }
@@ -837,53 +844,6 @@ export async function publishImprovementPlan(user, requestId) {
   return getAdvisorRequestDetail(user, requestId);
 }
 
-function progressForPlan(plan, user, attempts) {
-  const published = plan.published;
-  const publishedAt = published.publishedAt;
-  const newAttempts = attempts.filter(
-    (attempt) => attempt.createdAt && new Date(attempt.createdAt) > new Date(publishedAt)
-  );
-  const gradedAttempts = newAttempts.filter((attempt) => typeof attempt.gradePoints === "number");
-  const content = published.content;
-  const selected = content.scenarios.find((scenario) => scenario.name === content.selectedScenarioName);
-  const courseProgress = (selected?.courses ?? []).map((course) => {
-    const actual = gradedAttempts
-      .filter((attempt) => attempt.courseCode.toUpperCase() === course.code.toUpperCase())
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
-    return {
-      code: course.code,
-      name: course.name,
-      targetGrade: course.targetGrade,
-      actualGrade: actual?.grade ?? null,
-      status: !actual
-        ? "Awaiting results"
-        : actual.gradePoints <= course.gradePoints
-          ? "Target met"
-          : "Below target",
-    };
-  });
-
-  let cgpaProgress = { status: "Awaiting results", actualCgpa: null };
-  if (gradedAttempts.length && typeof user.gpa === "number") {
-    const difference = user.gpa - content.targetCgpa;
-    cgpaProgress = {
-      actualCgpa: user.gpa,
-      status: difference <= 0
-        ? "Target achieved"
-        : difference <= ACADEMIC_SIMULATION_POLICY.closeTargetMargin
-          ? "Close to target"
-          : "Below target",
-    };
-  }
-
-  return {
-    resultsAvailable: gradedAttempts.length > 0,
-    cgpa: cgpaProgress,
-    courses: courseProgress,
-    assumptions: "Scenario values are estimates, not guarantees. Actual CGPA uses the official student record.",
-  };
-}
-
 // The map's steps: every advisor action (always present, only the tick is the student's) plus the student's own steps
 function stepsFor(plan) {
   const saved = plan.steps ?? [];
@@ -922,23 +882,16 @@ export async function saveMySteps(user, planId, body = {}) {
 }
 
 export async function listMyImprovementPlans(user) {
-  const [plans, student, attempts] = await Promise.all([
-    AcademicImprovementPlan.find({ student: user._id, "published.content": { $exists: true } })
-      .sort({ "published.publishedAt": -1 })
-      .populate("request", "targetCgpa concerns strugglingCourses submittedAt")
-      .lean(),
-    User.findById(user._id).select("gpa").lean(),
-    AcademicRecord.find({ student: user._id, gradePoints: { $type: "number" } })
-      .select("courseCode grade gradePoints createdAt")
-      .lean(),
-  ]);
+  const plans = await AcademicImprovementPlan.find({ student: user._id, "published.content": { $exists: true } })
+    .sort({ "published.publishedAt": -1 })
+    .populate("request", "targetCgpa concerns strugglingCourses submittedAt")
+    .lean();
   return plans.map((plan) => ({
     id: String(plan._id),
     steps: stepsFor(plan),
     publishedAt: plan.published.publishedAt,
     content: plan.published.content,
     studentReview: plan.studentReview,
-    progress: progressForPlan(plan, student ?? {}, attempts),
     request: plan.request,
   }));
 }

@@ -1,34 +1,26 @@
 import { useState } from "react";
 import { useToast } from "../components/feedbackContext.js";
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { CalendarCheck, GraduationCap, Layers, ShieldCheck, Users } from "lucide-react";
 
 import { useAuth } from "../context/useAuth.js";
-import { canAccessPath, homePathFor } from "../navigation.js";
+import { homePathFor } from "../navigation.js";
 
-// Where to go after login: back to the page that sent the user here if their
-// role may open it, otherwise their own home page. This stops a new user from
-// landing on the previous user's page (e.g. an admin on a student page).
-function pathAfterLogin(user, from) {
-  return from && from !== "/" && canAccessPath(user, from) ? from : homePathFor(user);
-}
-
+// Every login opens the user's own dashboard. The page open before logging out
+// (or before a session expired) is never reopened, so a new user can never land
+// on the previous user's page.
 function Login() {
   const { user, login } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
-  const location = useLocation();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // The page the user tried to open before being sent to login
-  const from = location.state?.from?.pathname;
-
   if (user) {
-    return <Navigate to={pathAfterLogin(user, from)} replace />;
+    return <Navigate to={homePathFor(user)} replace />;
   }
 
   async function handleSubmit(event) {
@@ -39,7 +31,7 @@ function Login() {
     try {
       const loggedInUser = await login(email, password);
       toast.success(`Signed in as ${loggedInUser.fullName}.`, "Welcome back");
-      navigate(pathAfterLogin(loggedInUser, from), { replace: true });
+      navigate(homePathFor(loggedInUser), { replace: true });
     } catch (err) {
       const message =
         err.response?.data?.message ||

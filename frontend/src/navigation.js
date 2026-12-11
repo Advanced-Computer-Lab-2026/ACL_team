@@ -61,6 +61,7 @@ const ROUTE_ACCESS = [
   { path: "/tutoring/applications", roles: ["coordinator"] },
   { path: "/tutoring/overview", roles: ["coordinator"] },
   { path: "/tutoring/messages", roles: ["coordinator"] },
+  { path: "/tutoring/assign", roles: ["advisor"] },
 
   // Coordinators
   { path: "/advising", roles: ["coordinator"] },

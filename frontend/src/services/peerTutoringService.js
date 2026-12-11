@@ -163,3 +163,9 @@ export async function inviteTutor(studentId, courseCode, note) {
   const response = await api.post("/tutoring/coordinator/invitations", { studentId, courseCode, note });
   return response.data;
 }
+
+// The Advisor's own students for the "Assign tutors" page, those who need tutoring first
+export async function getAdvisorTutoringStudents() {
+  const response = await api.get("/tutoring/advisor/students");
+  return response.data.students;
+}

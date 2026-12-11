@@ -1934,3 +1934,70 @@ export async function inviteTutor(viewer, body = {}) {
   );
   return { studentId: candidate.id, courseCode: code };
 }
+
+/*
+| Assign tutors (Advisor sidebar): the Advisor's own students, those who need help first.
+| For each: the courses they failed and have not passed since (marking which have tutors)
+| and their open tutoring assignments.
+*/
+// GET /api/tutoring/advisor/students
+export async function listAdvisorTutoringStudents(viewer) {
+  if (viewer?.role !== "advisor") fail(403, "FORBIDDEN", "Only advisors can assign tutoring.");
+  const students = await User.find({ role: "student", assignedAdvisor: viewer._id, active: { $ne: false } })
+    .select("fullName studentId email major currentSemester gpa academicStanding")
+    .lean();
+  const ids = students.map((s) => s._id);
+
+  const [records, profiles, assignments] = await Promise.all([
+    AcademicRecord.find({ student: { $in: ids } }).select("student courseCode status").lean(),
+    TutorProfile.find({ "courses.status": "Approved" }).select("student courses").lean(),
+    TutoringAssignment.find({ student: { $in: ids }, active: true }).select("student courseCode").lean(),
+  ]);
+
+  // Approved tutors per course (a student never counts as their own tutor)
+  const tutorsByCourse = new Map();
+  for (const p of profiles) {
+    for (const c of p.courses) {
+      if (c.status !== "Approved") continue;
+      if (!tutorsByCourse.has(c.courseCode)) tutorsByCourse.set(c.courseCode, new Set());
+      tutorsByCourse.get(c.courseCode).add(String(p.student));
+    }
+  }
+
+  // Failed and not passed since, per student (same rule as coursesNeedingHelp)
+  const perStudent = new Map();
+  for (const r of records) {
+    const key = String(r.student);
+    if (!perStudent.has(key)) perStudent.set(key, new Map());
+    const byCode = perStudent.get(key);
+    const entry = byCode.get(r.courseCode) ?? { failed: false, passed: false, inProgress: false };
+    if (r.status === "failed" || r.status === "unattended") entry.failed = true;
+    if (r.status === "passed") entry.passed = true;
+    if (r.status === "inProgress") entry.inProgress = true;
+    byCode.set(r.courseCode, entry);
+  }
+
+  const openByStudent = new Map();
+  for (const a of assignments) {
+    const key = String(a.student);
+    openByStudent.set(key, [...(openByStudent.get(key) ?? []), a.courseCode]);
+  }
+
+  const rows = students.map((s) => {
+    const key = String(s._id);
+    const needs = [...(perStudent.get(key) ?? new Map()).entries()]
+      .filter(([, e]) => e.failed && !e.passed)
+      .map(([code, e]) => {
+        const tutors = tutorsByCourse.get(code) ?? new Set();
+        return { code, reason: e.inProgress ? "Repeating this term" : "Failed", tutors: tutors.size - (tutors.has(key) ? 1 : 0) };
+      })
+      .sort((a, b) => a.code.localeCompare(b.code));
+    const open = (openByStudent.get(key) ?? []).sort();
+    // Courses that could still be assigned: needed, have a tutor, and not already open
+    const assignable = needs.filter((n) => n.tutors > 0 && !open.includes(n.code)).length;
+    return { ...personSummary(s), academicStanding: s.academicStanding ?? null, needs, openAssignments: open, assignable };
+  });
+
+  rows.sort((a, b) => b.assignable - a.assignable || b.needs.length - a.needs.length || a.fullName.localeCompare(b.fullName));
+  return { students: rows };
+}
