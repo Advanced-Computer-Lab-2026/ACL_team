@@ -433,3 +433,58 @@
 /* page headers of the accessibility pages: actions sit at the top right, text keeps a readable width */
 .cp-page .page-heading { align-items: flex-start; }
 .cp-page .page-heading .page-description { max-width: 640px; }
+
+/* Special arrangements: the empty state, and the button above an existing list */
+.ar-toolbar { display: flex; margin-bottom: 12px; }
+
+.ar-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  max-width: 720px;
+  margin: 8px auto 0;
+  padding: 32px 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 20px);
+  background: var(--surface);
+  text-align: center;
+}
+.ar-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--sidebar-active);
+  color: var(--on-primary);
+}
+.ar-empty h2 { margin: 6px 0 0; font-size: 1.35rem; }
+.ar-empty-text { margin: 0; color: var(--muted); }
+.ar-empty-needs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  width: 100%;
+  margin: 10px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.ar-empty-needs li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 14px 12px;
+  border-radius: 14px;
+  background: var(--surface-soft);
+}
+.ar-empty-needs svg { color: var(--sidebar-active); }
+.ar-empty-needs strong { font-size: 0.92rem; }
+.ar-empty-needs span { color: var(--muted); font-size: 0.82rem; }
+.ar-empty-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
