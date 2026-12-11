@@ -96,7 +96,7 @@ export default function SchedulePlanner() {
             <p className="ag-who"><b>{AGENT.name}</b> · {AGENT.role}</p>
             <p className="pl-start-text">{AGENT.name} reads this student's timetable, measures every break and walk, and looks for better groups with a free seat.</p>
           </div>
-          <button type="button" className="button primary" onClick={ask}><Sparkles size={15} aria-hidden="true" /> Plan this week</button>
+          <button type="button" className="button primary" onClick={ask}><Sparkles size={15} aria-hidden="true" /> Plan</button>
         </section>
       )}
 

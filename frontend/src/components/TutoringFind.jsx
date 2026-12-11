@@ -65,7 +65,10 @@ function BookingPanel({ tutor, courseCode, onClose, onBooked }) {
     }
   }
 
-  const periods = availability?.days[0]?.periods ?? [];
+  // The day whose periods are shown: the one clicked, else the first day with a free period
+  const [day, setDay] = useState(null);
+  const days = availability?.days ?? [];
+  const shownDay = days.find((d) => d.date === day) ?? days.find((d) => d.periods.some((p) => p.free)) ?? days[0];
 
   return (
     <div className="gp-exit-form">
@@ -101,46 +104,53 @@ function BookingPanel({ tutor, courseCode, onClose, onBooked }) {
 
       {availability && (
         <div className="pt-slots">
-          <table>
-            <thead>
-              <tr>
-                <th>Day</th>
-                {periods.map((p) => (
-                  <th key={p.period}>
-                    {p.start}-{p.end}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {availability.days.map((day) => (
-                <tr key={day.date}>
-                  <th>{formatDay(day.date)}</th>
-                  {day.periods.map((p) => {
-                    const selected = choice?.date === day.date && choice?.period === p.period;
-                    return (
-                      <td key={p.period}>
-                        {p.free ? (
-                          <button
-                            type="button"
-                            className={`pt-slot${selected ? " selected" : ""}`}
-                            aria-pressed={selected}
-                            onClick={() => setChoice({ date: day.date, ...p })}
-                          >
-                            {selected ? "Selected" : "Free"}
-                          </button>
-                        ) : (
-                          <div className="pt-slot" title={p.reason}>
-                            {p.reason}
-                          </div>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="pt-days" role="tablist" aria-label="Choose a day">
+            {availability.days.map((day) => {
+              const free = day.periods.filter((p) => p.free).length;
+              const [weekday, ...date] = formatDay(day.date).split(" ");
+              const active = shownDay?.date === day.date;
+              return (
+                <button
+                  key={day.date}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={`pt-day${active ? " active" : ""}${free ? "" : " full"}${choice?.date === day.date ? " chosen" : ""}`}
+                  onClick={() => setDay(day.date)}
+                >
+                  <span className="pt-day-name">{weekday}</span>
+                  <span className="pt-day-date">{date.join(" ")}</span>
+                  <span className="pt-day-free">{free ? `${free} free` : "Full"}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {shownDay && (
+            <div className="pt-day-slots" role="tabpanel" aria-label={formatDay(shownDay.date)}>
+              {shownDay.periods.map((p) => {
+                const selected = choice?.date === shownDay.date && choice?.period === p.period;
+                const time = `${p.start}-${p.end}`;
+                return p.free ? (
+                  <button
+                    key={p.period}
+                    type="button"
+                    className={`pt-slot${selected ? " selected" : ""}`}
+                    aria-pressed={selected}
+                    onClick={() => setChoice({ date: shownDay.date, ...p })}
+                  >
+                    <span className="pt-slot-time">{time}</span>
+                    {selected ? "Selected" : "Free"}
+                  </button>
+                ) : (
+                  <div key={p.period} className="pt-slot" title={p.reason}>
+                    <span className="pt-slot-time">{time}</span>
+                    {p.reason}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -174,48 +184,56 @@ function BookingPanel({ tutor, courseCode, onClose, onBooked }) {
   );
 }
 
-function TutorCard({ tutor, courseFilter, booking, onBook, onClose, onBooked }) {
+// One tutor as a row of the tutors card; booking opens inside the row
+function TutorRow({ tutor, courseFilter, booking, onBook, onClose, onBooked }) {
   const { stats } = tutor;
+  const initials = tutor.fullName
+    .split(" ")
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("");
 
   return (
-    <article className="gp-card">
-      <div className="pt-person-head">
-        <div>
-          <h2>{tutor.fullName}</h2>
-          <span className="gp-muted">
-            {tutor.major}
-            {tutor.currentSemester ? `, semester ${tutor.currentSemester}` : ""} · up to {tutor.sessionsPerWeek}{" "}
-            {tutor.sessionsPerWeek === 1 ? "session" : "sessions"} a week
-          </span>
+    <li className={`pt-tutor${booking ? " open" : ""}`}>
+      <div className="pt-tutor-row">
+        <span className="pt-avatar" aria-hidden="true">
+          {initials}
+        </span>
+
+        <div className="pt-tutor-main">
+          <div className="pt-tutor-name">
+            <strong>{tutor.fullName}</strong>
+            <span className="gp-muted">
+              {tutor.major}
+              {tutor.currentSemester ? `, semester ${tutor.currentSemester}` : ""} · up to {tutor.sessionsPerWeek}{" "}
+              {tutor.sessionsPerWeek === 1 ? "session" : "sessions"} a week
+            </span>
+          </div>
+          {tutor.intro && <p className="pt-tutor-intro">{tutor.intro}</p>}
+          <div className="pt-tutor-meta">
+            {tutor.courses.map((c) => (
+              <span key={c.code} className="pt-chip" title={c.name}>
+                {c.code} <small>grade {c.grade}</small>
+              </span>
+            ))}
+            <span className="pt-tutor-stat">
+              <Users size={14} /> {stats.sessions} {stats.sessions === 1 ? "session" : "sessions"}
+            </span>
+            <span className="pt-tutor-stat">
+              <Star size={14} /> {stats.rating ? `${stats.rating} / 5 (${stats.ratings})` : "No ratings yet"}
+            </span>
+          </div>
         </div>
+
         {!booking && (
-          <button type="button" className="button primary" onClick={onBook}>
-            <CalendarCheck size={15} /> Book a session
+          <button type="button" className="button primary pt-tutor-book" onClick={onBook}>
+            <CalendarCheck size={15} /> Book
           </button>
         )}
       </div>
 
-      {tutor.intro && <p>{tutor.intro}</p>}
-
-      <div className="pt-tutor-courses">
-        {tutor.courses.map((c) => (
-          <span key={c.code} className="pt-chip" title={c.name}>
-            {c.code} <small>grade {c.grade}</small>
-          </span>
-        ))}
-      </div>
-
-      <div className="pt-stats">
-        <span>
-          <Users size={15} /> {stats.sessions} completed {stats.sessions === 1 ? "session" : "sessions"}
-        </span>
-        <span>
-          <Star size={15} /> {stats.rating ? `${stats.rating} / 5 (${stats.ratings} ${stats.ratings === 1 ? "rating" : "ratings"})` : "No ratings yet"}
-        </span>
-      </div>
-
       {booking && <BookingPanel tutor={tutor} courseCode={courseFilter} onClose={onClose} onBooked={onBooked} />}
-    </article>
+    </li>
   );
 }
 
@@ -314,8 +332,21 @@ function TutoringFind({ onBooked }) {
         </section>
       )}
 
-      <section className="gp-card pt-find-list" ref={listRef}>
-        <div className="gp-filters">
+      {/* Search, course filter and the tutors, all in one card */}
+      <section className="gp-card pt-find-list" ref={listRef} aria-labelledby="pt-tutors-title">
+        <div className="pt-finder-head">
+          <h2 id="pt-tutors-title">
+            <Users size={18} /> Tutors
+          </h2>
+          {!loading && !error && (
+            <span className="gp-muted">
+              {data.tutors.length} {data.tutors.length === 1 ? "tutor" : "tutors"}
+              {course ? ` for ${course}` : ""}
+            </span>
+          )}
+        </div>
+
+        <div className="pt-finder-tools">
           <div className="search-field pt-search">
             <Search size={18} />
             <input
@@ -325,51 +356,52 @@ function TutoringFind({ onBooked }) {
               aria-label="Search tutors"
             />
           </div>
-          <label>
-            Course
-            <select value={course} onChange={(e) => setCourse(e.target.value)}>
-              <option value="">All courses</option>
-              {data.courses.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.code} · {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <select value={course} onChange={(e) => setCourse(e.target.value)} aria-label="Course">
+            <option value="">All courses</option>
+            {data.courses.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.code} · {c.name}
+              </option>
+            ))}
+          </select>
         </div>
-      </section>
 
-      {error && (
-        <div className="error-card" role="alert">
-          <CircleAlert size={20} />
-          <div>
-            <strong>Something went wrong</strong>
-            <span>{error}</span>
+        {error && (
+          <div className="error-card" role="alert">
+            <CircleAlert size={20} />
+            <div>
+              <strong>Something went wrong</strong>
+              <span>{error}</span>
+            </div>
+            <button type="button" className="button secondary" onClick={load}>
+              Try again
+            </button>
           </div>
-          <button type="button" className="button secondary" onClick={load}>
-            Try again
-          </button>
-        </div>
-      )}
+        )}
 
-      {data.tutors.map((tutor) => (
-        <TutorCard
-          key={tutor.id}
-          tutor={tutor}
-          courseFilter={course}
-          booking={bookingId === tutor.id}
-          onBook={() => setBookingId(tutor.id)}
-          onClose={() => setBookingId(null)}
-          onBooked={() => {
-            setBookingId(null);
-            onBooked();
-          }}
-        />
-      ))}
+        {data.tutors.length > 0 && (
+          <ul className="pt-tutor-list">
+            {data.tutors.map((tutor) => (
+              <TutorRow
+                key={tutor.id}
+                tutor={tutor}
+                courseFilter={course}
+                booking={bookingId === tutor.id}
+                onBook={() => setBookingId(tutor.id)}
+                onClose={() => setBookingId(null)}
+                onBooked={() => {
+                  setBookingId(null);
+                  onBooked();
+                }}
+              />
+            ))}
+          </ul>
+        )}
 
-      {!loading && !error && data.tutors.length === 0 && (
-        <p className="gp-empty">{course || search ? "No tutors match your search." : "There are no tutors yet."}</p>
-      )}
+        {!loading && !error && data.tutors.length === 0 && (
+          <p className="gp-empty">{course || search ? "No tutors match your search." : "There are no tutors yet."}</p>
+        )}
+      </section>
     </>
   );
 }

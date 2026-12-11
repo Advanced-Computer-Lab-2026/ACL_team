@@ -316,7 +316,7 @@ export async function decide(user, id, { decision, note }) {
 }
 
 export async function evidenceFor(user, id) {
-  const r = mongoose.isValidObjectId(id) ? await AccommodationRequest.findById(id).select("+evidence.data student evidence").lean() : null;
+  const r = mongoose.isValidObjectId(id) ? await AccommodationRequest.findById(id).select("+evidence.data student evidence.fileName evidence.mime").lean() : null;
   if (!r?.evidence?.data) fail(404, "NOT_FOUND", "There is no file for that request.");
   if (!(await access(user, r)).see) fail(404, "NOT_FOUND", "There is no file for that request.");
   return { name: r.evidence.fileName, mime: r.evidence.mime, data: r.evidence.data.buffer ?? r.evidence.data };
